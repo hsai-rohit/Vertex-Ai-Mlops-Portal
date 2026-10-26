@@ -1,0 +1,21 @@
+# config.example.yaml - template for the portal's settings.
+# Copy it to config.yaml and fill in your real values:
+#     cp config.example.yaml config.yaml
+# config.yaml is in .gitignore, so real values never reach Git.
+
+# --- Google Cloud project ---
+project_id: "your-project-id"
+region: "asia-south1"
+
+# --- Resources created by setup.sh ---
+bucket: "your-project-id-mlops"
+artifact_repo: "mlops-repo"
+pipeline_service_account: "mlops-pipeline-sa@your-project-id.iam.gserviceaccount.com"
+
+# --- Billing export in BigQuery (Module 2, exact cost) ---
+# Full table name: project.dataset.table
+billing_table: "your-project-id.billing_export.gcp_billing_export_resource_v1_XXXXXX_XXXXXX_XXXXXX"
+
+# --- Mock mode ---
+# true = show sample data from backend/mock_data.json (no Google Cloud calls)
+use_mock_data: false

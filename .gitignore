@@ -1,0 +1,24 @@
+# --- Secrets and real settings (never commit) ---
+# config.yaml has real project values; config.example.yaml is the safe copy we commit
+config.yaml
+.env
+*-key.json
+
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Frontend (Node) ---
+node_modules/
+dist/
+
+# --- Pipeline and model outputs (big files, made by code) ---
+*.pkl
+*.joblib
+pipelines/*.json
+
+# --- Editor / OS clutter ---
+.vscode/
+.DS_Store
