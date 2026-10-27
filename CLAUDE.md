@@ -10,6 +10,9 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 - Files under ~200 lines, functions under ~30 lines.
 - Single-page dashboard: App.jsx swaps sections with React state. No router.
 - Build in small pieces; each piece must run before the next one starts.
+- Shared display helpers (times, durations, labels) live in frontend/src/format.js;
+  import them instead of writing new ones. Only add a helper there when two or
+  more sections need it.
 
 ## Stack
 - Frontend: React + Vite, plain JavaScript, Material UI, Recharts, plain fetch.
