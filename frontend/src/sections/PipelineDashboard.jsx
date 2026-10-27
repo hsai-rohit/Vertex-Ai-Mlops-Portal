@@ -1,25 +1,18 @@
 import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
-import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
-import MenuItem from '@mui/material/MenuItem'
 import Paper from '@mui/material/Paper'
-import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
 import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { getPipelines } from '../api.js'
 import { formatDuration, formatLabels, formatTime } from '../format.js'
-
-// Vertex AI pipeline states for the Status filter. The backend strips the
-// "PIPELINE_STATE_" prefix, so these match the status values it sends.
-const STATUSES = ['PENDING', 'QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLING', 'CANCELLED', 'PAUSED']
+import PipelineToolbar from './PipelineToolbar.jsx'
 
 // Keep runs whose name contains the search text (any case) and whose status matches.
 // 'ALL' means no status filter.
@@ -87,38 +80,6 @@ function PipelineTable({ runs }) {
         </TableBody>
       </Table>
     </TableContainer>
-  )
-}
-
-// Controls above the table. Shown in every state so Refresh can retry after an error.
-function PipelineToolbar({ searchText, onSearchTextChange, status, onStatusChange, loading, onRefresh }) {
-  return (
-    <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
-      <TextField
-        size="small"
-        label="Search pipeline name"
-        value={searchText}
-        onChange={(event) => onSearchTextChange(event.target.value)}
-      />
-      <TextField
-        select
-        size="small"
-        label="Status"
-        value={status}
-        onChange={(event) => onStatusChange(event.target.value)}
-        sx={{ minWidth: 150 }}
-      >
-        <MenuItem value="ALL">All</MenuItem>
-        {STATUSES.map((name) => (
-          <MenuItem key={name} value={name}>
-            {name}
-          </MenuItem>
-        ))}
-      </TextField>
-      <Button variant="contained" onClick={onRefresh} disabled={loading}>
-        Refresh
-      </Button>
-    </Stack>
   )
 }
 

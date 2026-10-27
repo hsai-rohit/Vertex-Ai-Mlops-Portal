@@ -6,7 +6,9 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 ## Coding rules
 - I am a beginner: code must be simple and easy to explain in the demo.
 - Plain functions, clear names, short comments explaining *why*. No clever tricks.
-- One PRD module = one backend file + one frontend section file.
+- One PRD module = one backend file + one frontend section file. If a section
+  passes ~200 lines, move a display-only part (no data fetching or logic) into
+  its own file in sections/, e.g. PipelineToolbar.jsx.
 - Files under ~200 lines, functions under ~30 lines.
 - Single-page dashboard: App.jsx swaps sections with React state. No router.
 - Build in small pieces; each piece must run before the next one starts.
