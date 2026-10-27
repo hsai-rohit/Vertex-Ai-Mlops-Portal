@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
+import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
 import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -70,6 +72,17 @@ function PipelineTable({ runs }) {
   )
 }
 
+// Controls above the table. Shown in every state so Refresh can retry after an error.
+function PipelineToolbar({ loading, onRefresh }) {
+  return (
+    <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
+      <Button variant="contained" onClick={onRefresh} disabled={loading}>
+        Refresh
+      </Button>
+    </Stack>
+  )
+}
+
 // Spinner, error, empty message or the table - whichever fits the current state.
 function PipelineContent({ runs, loading, error }) {
   if (loading) return <CircularProgress />
@@ -83,12 +96,24 @@ function PipelineDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  // Load the runs once, when the section first opens.
-  useEffect(() => {
+  // Fetch the runs. Only sets state after the request finishes, so it is safe to call from useEffect.
+  function loadRuns() {
     getPipelines()
       .then((data) => setRuns(data))
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false))
+  }
+
+  // Refresh button: show the spinner and clear any old error, then fetch again.
+  function handleRefresh() {
+    setLoading(true)
+    setError(null)
+    loadRuns()
+  }
+
+  // Load the runs once, when the section first opens.
+  useEffect(() => {
+    loadRuns()
   }, [])
 
   return (
@@ -96,6 +121,7 @@ function PipelineDashboard() {
       <Typography variant="h4" gutterBottom>
         Pipeline Dashboard
       </Typography>
+      <PipelineToolbar loading={loading} onRefresh={handleRefresh} />
       {runs.length > 0 && <Typography gutterBottom>Pipeline runs found: {runs.length}</Typography>}
       <PipelineContent runs={runs} loading={loading} error={error} />
     </>
