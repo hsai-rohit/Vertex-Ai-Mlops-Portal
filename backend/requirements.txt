@@ -1,0 +1,18 @@
+# Python packages for the portal backend.
+# Install inside the virtual environment:  uv pip install -r backend/requirements.txt
+
+# --- Web server ---
+fastapi>=0.115          # the API framework (routes like /api/health)
+uvicorn>=0.30           # runs the FastAPI app on port 8000
+
+# --- Settings ---
+pyyaml>=6.0             # reads config.yaml
+
+# --- Google Cloud (one library per service we call) ---
+google-cloud-aiplatform>=1.70   # Vertex AI: pipelines, models, endpoints (Modules 1, 4, 5, 6)
+google-cloud-bigquery>=3.25     # billing export queries (Module 2)
+google-cloud-logging>=3.11      # reading pipeline logs (Module 3)
+google-cloud-storage>=2.18      # uploading model files to the bucket (Module 4)
+
+# --- Testing ---
+pytest>=8.0
