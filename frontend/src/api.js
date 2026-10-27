@@ -5,7 +5,15 @@
 export async function getJson(path) {
   const response = await fetch(path)
   if (!response.ok) {
-    throw new Error(`Request to ${path} failed with status ${response.status}`)
+    let message = `Request to ${path} failed with status ${response.status}`
+    // FastAPI puts our error message (e.g. the 502 from Vertex AI) in "detail".
+    try {
+      const body = await response.json()
+      if (body.detail) message = body.detail
+    } catch {
+      // Body was not JSON (e.g. backend is down): keep the default message.
+    }
+    throw new Error(message)
   }
   return response.json()
 }
@@ -13,4 +21,9 @@ export async function getJson(path) {
 // Backend status plus project ID and region from config.yaml.
 export function getHealth() {
   return getJson('/api/health')
+}
+
+// All Vertex AI pipeline runs, newest first (Module 1).
+export function getPipelines() {
+  return getJson('/api/pipelines')
 }

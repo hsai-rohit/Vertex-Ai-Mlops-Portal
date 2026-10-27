@@ -89,7 +89,9 @@ function App() {
     <Box sx={{ display: 'flex' }}>
       <TopBar statusText={getStatusText(health, healthError)} />
       <SideMenu selectedSection={selectedSection} onSelect={setSelectedSection} />
-      <Box component="main" sx={{ flexGrow: 1, p: 3 }}>
+      {/* minWidth 0: flex items don't shrink below their content without it,
+          so only a wide table scrolls sideways, not the whole page */}
+      <Box component="main" sx={{ flexGrow: 1, p: 3, minWidth: 0 }}>
         <Toolbar />
         <CurrentSection />
       </Box>
