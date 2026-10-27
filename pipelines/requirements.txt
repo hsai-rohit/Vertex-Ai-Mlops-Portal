@@ -1,0 +1,5 @@
+# Python packages for the sample training pipeline.
+# Install inside the virtual environment:  uv pip install -r pipelines/requirements.txt
+
+kfp>=2.7,<3          # Kubeflow Pipelines SDK v2: write, compile and submit the sample pipeline
+scikit-learn==1.5.2  # trains the model; pinned so model.pkl matches the Vertex AI sklearn serving container later
