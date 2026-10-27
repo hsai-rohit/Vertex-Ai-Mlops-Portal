@@ -18,6 +18,12 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 - All project settings live in config.yaml (copy of config.example.yaml).
 - Mock mode: `use_mock_data: true` returns backend/mock_data.json.
 
-## GCP (free trial)
-- Project: project-fb1b6084-f1bf-4864-bbe, region asia-south1
+## GCP
+- Real settings (project, region, bucket, service account, billing table) live
+  only in config.yaml, which is git-ignored. Never write project IDs or
+  credentials into committed files; no service account key files.
+- Two gcloud profiles: `company` (main) and `trial` (backup). Switch with
+  `gcloud config configurations activate <name>`. ADC is switched separately.
 - Pipelines and endpoints run as the service account mlops-pipeline-sa.
+- gcloud/bq commands and pipeline runs are run by me in my own terminal,
+  not through Claude Code.
