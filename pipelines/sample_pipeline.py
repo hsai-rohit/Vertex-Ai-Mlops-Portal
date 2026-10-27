@@ -8,13 +8,19 @@ What it does, in three steps:
 Set fail_on_purpose=True to make the training step fail, so the dashboard
 has a failed run to show.
 
-How to run (from the repo root):
-  .venv/bin/python pipelines/sample_pipeline.py
-This only compiles the pipeline to pipelines/sample_pipeline.json.
+How to run (from the repo root, needs config.yaml):
+  .venv/bin/python pipelines/sample_pipeline.py          # normal run
+  .venv/bin/python pipelines/sample_pipeline.py --fail   # run that fails on purpose
+Each command compiles the pipeline to pipelines/sample_pipeline.json and
+submits it to Vertex AI (this starts a paid cloud run).
 """
 
 import os
+import sys
 
+# These imports run on the laptop, not inside the step containers
+import yaml
+from google.cloud import aiplatform
 from kfp import compiler, dsl
 from kfp.dsl import Dataset, Input, Model, Output
 
@@ -99,8 +105,57 @@ def sample_training_pipeline(bucket: str, fail_on_purpose: bool = False):
     save_task.set_cpu_limit("2").set_memory_limit("4G")
 
 
-if __name__ == "__main__":
-    # Build the path from this file's folder, so it works from any directory
-    output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sample_pipeline.json")
+# Build paths from this file's folder, so the script works from any directory
+PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_settings():
+    config_path = os.path.join(PIPELINES_DIR, "..", "config.yaml")
+    if not os.path.exists(config_path):
+        raise FileNotFoundError(
+            "config.yaml not found in the repo root. "
+            "Copy config.example.yaml to config.yaml and fill in your values."
+        )
+    with open(config_path) as file:
+        return yaml.safe_load(file)
+
+
+def compile_pipeline():
+    output_path = os.path.join(PIPELINES_DIR, "sample_pipeline.json")
     compiler.Compiler().compile(sample_training_pipeline, output_path)
     print(f"Pipeline compiled to {output_path}")
+    return output_path
+
+
+def submit_pipeline(settings, template_path, fail_on_purpose):
+    project_id = settings["project_id"]
+    region = settings["region"]
+    bucket = settings["bucket"]
+
+    aiplatform.init(project=project_id, location=region)
+    job = aiplatform.PipelineJob(
+        display_name="sample-training-pipeline",
+        template_path=template_path,
+        # Vertex AI stores each step's outputs (dataset, model) under this folder
+        pipeline_root=f"gs://{bucket}/pipeline-root",
+        parameter_values={"bucket": bucket, "fail_on_purpose": fail_on_purpose},
+        # Labels tag our runs so the portal can recognise them (shown in the Pipeline Dashboard)
+        labels={"app": "mlops-portal", "pipeline": "sample-training"},
+        # No caching, so every run really executes instead of reusing cached results
+        enable_caching=False,
+    )
+    # Run as the pipeline service account, not as the user (least privilege)
+    job.submit(service_account=settings["pipeline_service_account"])
+
+    print(f"Submitted pipeline job: {job.name}")
+    print(
+        f"Console: https://console.cloud.google.com/vertex-ai/pipelines/locations/"
+        f"{region}/runs/{job.name}?project={project_id}"
+    )
+
+
+if __name__ == "__main__":
+    fail_on_purpose = "--fail" in sys.argv
+    template_path = compile_pipeline()
+    settings = load_settings()
+    submit_pipeline(settings, template_path, fail_on_purpose)

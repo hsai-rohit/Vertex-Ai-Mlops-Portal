@@ -3,3 +3,8 @@
 
 kfp>=2.7,<3          # Kubeflow Pipelines SDK v2: write, compile and submit the sample pipeline
 scikit-learn==1.5.2  # trains the model; pinned so model.pkl matches the Vertex AI sklearn serving container later
+
+# --- Submitting the pipeline from the laptop ---
+# (also in backend/requirements.txt; listed so this folder works on its own)
+google-cloud-aiplatform>=1.70   # submits the compiled pipeline to Vertex AI
+pyyaml>=6.0                     # reads config.yaml
