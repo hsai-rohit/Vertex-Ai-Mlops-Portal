@@ -1,12 +1,18 @@
 """Entry point of the MLOps Portal backend (FastAPI)."""
 
+import warnings
+
+# Google warns that Python 3.11 support ends in Oct 2027; harmless, hidden for a clean demo terminal
+warnings.filterwarnings("ignore", category=FutureWarning, module="google.api_core")
+
 from fastapi import FastAPI
 
 from config import settings
+import pipelines
 
 app = FastAPI(title="MLOps Portal")
 
-# The module routers (pipelines, costs, ...) will be added here later.
+app.include_router(pipelines.router)
 
 # No CORS setup needed: the Vite dev server proxies /api to port 8000.
 

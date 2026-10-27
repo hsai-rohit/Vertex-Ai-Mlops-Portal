@@ -1,5 +1,6 @@
 """Loads the portal's settings from config.yaml in the repo root."""
 
+import json
 from pathlib import Path
 
 import yaml
@@ -7,6 +8,9 @@ import yaml
 # Find config.yaml relative to this file, so it works no matter
 # which folder the server is started from.
 CONFIG_PATH = Path(__file__).parent.parent / "config.yaml"
+
+# Sample data returned instead of real GCP data when use_mock_data is true.
+MOCK_DATA_PATH = Path(__file__).parent / "mock_data.json"
 
 
 def load_config():
@@ -19,6 +23,13 @@ def load_config():
         )
     with open(CONFIG_PATH) as config_file:
         return yaml.safe_load(config_file)
+
+
+def load_mock_data(section):
+    """Return one section of mock_data.json, e.g. load_mock_data("pipelines")."""
+    # Lives here, next to the settings, because every module (2-6) will reuse it.
+    with open(MOCK_DATA_PATH) as mock_file:
+        return json.load(mock_file)[section]
 
 
 # Load once at startup; other files use: from config import settings

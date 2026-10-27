@@ -1,0 +1,64 @@
+{
+  "pipelines": [
+    {
+      "pipeline_name": "demo-training-pipeline",
+      "run_id": "3333333333333333333",
+      "job_id": "demo-training-pipeline-20261022073000",
+      "status": "RUNNING",
+      "create_time": "2026-10-22T02:00:00.000000Z",
+      "start_time": "2026-10-22T02:00:04.000000Z",
+      "end_time": null,
+      "duration_seconds": 300,
+      "template_name": "demo-training-pipeline",
+      "region": "us-central1",
+      "trigger_type": "Scheduled",
+      "labels": {
+        "app": "mlops-portal",
+        "pipeline": "demo-training",
+        "vertex-ai-pipelines-run-billing-id": "3333333333333333333"
+      },
+      "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com",
+      "project_id": "demo-project"
+    },
+    {
+      "pipeline_name": "demo-training-pipeline",
+      "run_id": "2222222222222222222",
+      "job_id": "demo-training-pipeline-20261021170000",
+      "status": "FAILED",
+      "create_time": "2026-10-21T11:30:00.000000Z",
+      "start_time": "2026-10-21T11:30:03.000000Z",
+      "end_time": "2026-10-21T11:33:48.000000Z",
+      "duration_seconds": 225,
+      "template_name": "demo-training-pipeline",
+      "region": "us-central1",
+      "trigger_type": "Manual",
+      "labels": {
+        "app": "mlops-portal",
+        "pipeline": "demo-training",
+        "vertex-ai-pipelines-run-billing-id": "2222222222222222222"
+      },
+      "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com",
+      "project_id": "demo-project"
+    },
+    {
+      "pipeline_name": "demo-training-pipeline",
+      "run_id": "1111111111111111111",
+      "job_id": "demo-training-pipeline-20261020143000",
+      "status": "SUCCEEDED",
+      "create_time": "2026-10-20T09:00:00.000000Z",
+      "start_time": "2026-10-20T09:00:02.000000Z",
+      "end_time": "2026-10-20T09:07:12.000000Z",
+      "duration_seconds": 430,
+      "template_name": "demo-training-pipeline",
+      "region": "us-central1",
+      "trigger_type": "Manual",
+      "labels": {
+        "app": "mlops-portal",
+        "pipeline": "demo-training",
+        "vertex-ai-pipelines-run-billing-id": "1111111111111111111"
+      },
+      "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com",
+      "project_id": "demo-project"
+    }
+  ]
+}
