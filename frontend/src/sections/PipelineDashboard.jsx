@@ -14,15 +14,23 @@ import { getPipelines } from '../api.js'
 import { formatDuration, formatLabels, formatTime } from '../format.js'
 import PipelineToolbar from './PipelineToolbar.jsx'
 
-// Keep runs whose name contains the search text (any case) and whose status matches.
-// 'ALL' means no status filter.
-function filterRuns(runs, searchText, status) {
+// Keep runs whose name contains the search text (any case), whose status matches,
+// and whose creation time is between fromDate and toDate (both days included).
+// 'ALL' means no status filter; an empty date means no limit on that side.
+function filterRuns(runs, searchText, status, fromDate, toDate) {
   const search = searchText.trim().toLowerCase()
+  // Adding the time makes JavaScript read the date in local time;
+  // a bare "2026-10-27" would be read as UTC.
+  const fromLimit = new Date(fromDate + 'T00:00:00')
+  const toLimit = new Date(toDate + 'T23:59:59.999')
   return runs.filter((run) => {
     const name = (run.pipeline_name || '').toLowerCase()
     const nameMatches = name.includes(search)
     const statusMatches = status === 'ALL' || run.status === status
-    return nameMatches && statusMatches
+    const created = new Date(run.create_time)
+    const fromMatches = fromDate === '' || created >= fromLimit
+    const toMatches = toDate === '' || created <= toLimit
+    return nameMatches && statusMatches && fromMatches && toMatches
   })
 }
 
@@ -105,6 +113,8 @@ function PipelineDashboard() {
   const [error, setError] = useState(null)
   const [searchText, setSearchText] = useState('')
   const [status, setStatus] = useState('ALL')
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
 
   // Fetch the runs. Only sets state after the request finishes, so it is safe to call from useEffect.
   function loadRuns() {
@@ -127,7 +137,7 @@ function PipelineDashboard() {
   }, [])
 
   // Worked out on every render from the current state, so it never gets out of date.
-  const visibleRuns = filterRuns(runs, searchText, status)
+  const visibleRuns = filterRuns(runs, searchText, status, fromDate, toDate)
 
   return (
     <>
@@ -139,6 +149,10 @@ function PipelineDashboard() {
         onSearchTextChange={setSearchText}
         status={status}
         onStatusChange={setStatus}
+        fromDate={fromDate}
+        onFromDateChange={setFromDate}
+        toDate={toDate}
+        onToDateChange={setToDate}
         loading={loading}
         onRefresh={handleRefresh}
       />

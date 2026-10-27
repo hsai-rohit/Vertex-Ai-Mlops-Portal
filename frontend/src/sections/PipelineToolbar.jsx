@@ -8,7 +8,18 @@ import TextField from '@mui/material/TextField'
 const STATUSES = ['PENDING', 'QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLING', 'CANCELLED', 'PAUSED']
 
 // Controls above the table. Shown in every state so Refresh can retry after an error.
-function PipelineToolbar({ searchText, onSearchTextChange, status, onStatusChange, loading, onRefresh }) {
+function PipelineToolbar({
+  searchText,
+  onSearchTextChange,
+  status,
+  onStatusChange,
+  fromDate,
+  onFromDateChange,
+  toDate,
+  onToDateChange,
+  loading,
+  onRefresh,
+}) {
   return (
     <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', alignItems: 'center', mb: 2 }}>
       <TextField
@@ -32,6 +43,23 @@ function PipelineToolbar({ searchText, onSearchTextChange, status, onStatusChang
           </MenuItem>
         ))}
       </TextField>
+      {/* shrink: true keeps the label from covering the date. */}
+      <TextField
+        type="date"
+        size="small"
+        label="Created from"
+        value={fromDate}
+        onChange={(event) => onFromDateChange(event.target.value)}
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
+      <TextField
+        type="date"
+        size="small"
+        label="Created to"
+        value={toDate}
+        onChange={(event) => onToDateChange(event.target.value)}
+        slotProps={{ inputLabel: { shrink: true } }}
+      />
       <Button variant="contained" onClick={onRefresh} disabled={loading}>
         Refresh
       </Button>
