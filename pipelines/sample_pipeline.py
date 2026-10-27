@@ -17,6 +17,10 @@ submits it to Vertex AI (this starts a paid cloud run).
 
 import os
 import sys
+import warnings
+
+# Google warns that Python 3.11 support ends in Oct 2027; harmless, hidden for a clean demo terminal
+warnings.filterwarnings("ignore", category=FutureWarning, module="google.api_core")
 
 # These imports run on the laptop, not inside the step containers
 import yaml
