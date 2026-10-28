@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
-import Chip from '@mui/material/Chip'
 import CircularProgress from '@mui/material/CircularProgress'
 import Paper from '@mui/material/Paper'
 import Table from '@mui/material/Table'
@@ -13,6 +12,7 @@ import Typography from '@mui/material/Typography'
 import { getPipelines } from '../api.js'
 import { formatDuration, formatLabels, formatTime } from '../format.js'
 import PipelineToolbar from './PipelineToolbar.jsx'
+import StatusChip from './StatusChip.jsx'
 
 // Keep runs whose name contains the search text (any case), whose status matches,
 // and whose creation time is between fromDate and toDate (both days included).
@@ -42,19 +42,6 @@ function sortRuns(runs, newestFirst) {
     const oldestFirstOrder = new Date(a.create_time) - new Date(b.create_time)
     return newestFirst ? -oldestFirstOrder : oldestFirstOrder
   })
-}
-
-// MUI colour for each status; any status not listed here stays grey.
-const STATUS_COLORS = {
-  SUCCEEDED: 'success',
-  FAILED: 'error',
-  RUNNING: 'info',
-  CANCELLED: 'warning',
-  CANCELLING: 'warning',
-}
-
-function StatusChip({ status }) {
-  return <Chip label={status || '-'} color={STATUS_COLORS[status] || 'default'} size="small" />
 }
 
 // One entry per table column, in PRD order. Header and cells are both built from this list.

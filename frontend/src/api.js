@@ -27,3 +27,9 @@ export function getHealth() {
 export function getPipelines() {
   return getJson('/api/pipelines')
 }
+
+// One pipeline run's tasks, parameters and Cloud Logging links (Module 1 details).
+// encodeURIComponent keeps the URL valid whatever characters the Job ID has.
+export function getPipelineDetails(jobId) {
+  return getJson(`/api/pipelines/${encodeURIComponent(jobId)}`)
+}

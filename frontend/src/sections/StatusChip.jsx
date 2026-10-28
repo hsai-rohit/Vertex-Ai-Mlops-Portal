@@ -1,0 +1,17 @@
+// Shared by the runs table and the pipeline details dialog, so it lives in its own display-only file.
+import Chip from '@mui/material/Chip'
+
+// MUI colour for each status; any status not listed here stays grey.
+const STATUS_COLORS = {
+  SUCCEEDED: 'success',
+  FAILED: 'error',
+  RUNNING: 'info',
+  CANCELLED: 'warning',
+  CANCELLING: 'warning',
+}
+
+function StatusChip({ status }) {
+  return <Chip label={status || '-'} color={STATUS_COLORS[status] || 'default'} size="small" />
+}
+
+export default StatusChip
