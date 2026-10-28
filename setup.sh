@@ -44,7 +44,8 @@ gcloud services enable --project="$PROJECT_ID" \
   artifactregistry.googleapis.com \
   compute.googleapis.com \
   cloudbuild.googleapis.com \
-  iam.googleapis.com
+  iam.googleapis.com > /dev/null 2>&1 \
+  || echo "  Could not enable APIs (needs Service Usage Admin). Ask the project owner to check they are on."
 
 # ---------- 3. Cloud Storage bucket (pipeline files + model artifacts) ----------
 if gcloud storage buckets describe "gs://$BUCKET" > /dev/null 2>&1; then
@@ -77,6 +78,8 @@ else
 fi
 
 # Least privilege: only the roles a pipeline step actually needs.
+# Granting project-wide roles needs Project IAM Admin. In the company project
+# only the owner has that, so if it fails we print a message and carry on.
 #   aiplatform.user         -> run Vertex AI jobs
 #   logging.logWriter       -> write logs (our logging SDK)
 #   artifactregistry.reader -> pull our Docker images
@@ -87,7 +90,8 @@ for ROLE in roles/aiplatform.user roles/logging.logWriter \
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
     --member="serviceAccount:$SA_EMAIL" \
     --role="$ROLE" \
-    --condition=None > /dev/null   # no time/resource conditions; hide the long output
+    --condition=None > /dev/null 2>&1 \
+    || echo "  Not allowed to grant $ROLE (needs Project IAM Admin). Ask the project owner."
 done
 
 echo "Granting roles/storage.objectAdmin on gs://$BUCKET only"
