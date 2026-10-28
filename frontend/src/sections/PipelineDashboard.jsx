@@ -34,6 +34,16 @@ function filterRuns(runs, searchText, status, fromDate, toDate) {
   })
 }
 
+// Sort by creation time, because a pending or queued run has no start time yet.
+// We copy first because .sort() changes the list in place,
+// and React state must never be changed directly.
+function sortRuns(runs, newestFirst) {
+  return [...runs].sort((a, b) => {
+    const oldestFirstOrder = new Date(a.create_time) - new Date(b.create_time)
+    return newestFirst ? -oldestFirstOrder : oldestFirstOrder
+  })
+}
+
 // MUI colour for each status; any status not listed here stays grey.
 const STATUS_COLORS = {
   SUCCEEDED: 'success',
@@ -115,6 +125,7 @@ function PipelineDashboard() {
   const [status, setStatus] = useState('ALL')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [newestFirst, setNewestFirst] = useState(true)
 
   // Fetch the runs. Only sets state after the request finishes, so it is safe to call from useEffect.
   function loadRuns() {
@@ -137,7 +148,7 @@ function PipelineDashboard() {
   }, [])
 
   // Worked out on every render from the current state, so it never gets out of date.
-  const visibleRuns = filterRuns(runs, searchText, status, fromDate, toDate)
+  const visibleRuns = sortRuns(filterRuns(runs, searchText, status, fromDate, toDate), newestFirst)
 
   return (
     <>
@@ -153,6 +164,8 @@ function PipelineDashboard() {
         onFromDateChange={setFromDate}
         toDate={toDate}
         onToDateChange={setToDate}
+        newestFirst={newestFirst}
+        onNewestFirstChange={setNewestFirst}
         loading={loading}
         onRefresh={handleRefresh}
       />

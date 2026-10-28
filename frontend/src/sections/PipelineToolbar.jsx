@@ -17,6 +17,8 @@ function PipelineToolbar({
   onFromDateChange,
   toDate,
   onToDateChange,
+  newestFirst,
+  onNewestFirstChange,
   loading,
   onRefresh,
 }) {
@@ -60,6 +62,10 @@ function PipelineToolbar({
         onChange={(event) => onToDateChange(event.target.value)}
         slotProps={{ inputLabel: { shrink: true } }}
       />
+      {/* The label shows the current order. */}
+      <Button variant="outlined" onClick={() => onNewestFirstChange(!newestFirst)}>
+        {newestFirst ? 'Newest first' : 'Oldest first'}
+      </Button>
       <Button variant="contained" onClick={onRefresh} disabled={loading}>
         Refresh
       </Button>
