@@ -36,3 +36,10 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 - Pipelines and endpoints run as the service account mlops-pipeline-sa.
 - gcloud/bq commands and pipeline runs are run by me in my own terminal,
   not through Claude Code.
+
+## Workflow (agreed 29 Oct)
+- After every piece, run the checks yourself: pytest (in .venv), npm run lint (inside frontend/), and curl to read-only routes on localhost:8000. Fix failures before reporting back.
+- For cost calculations, use the expected values given in the prompt; don't derive them from the code.
+- Commit each piece only after checks pass. Message starts with the part prefix (e.g. "2a: ..."). Run git status first, add files by name (never git add -A or git add .), and never commit config.yaml, .venv, node_modules, frontend/dist, keys or tokens.
+- Never run git push --force, git reset --hard, rebase or amend without asking.
+- Never run gcloud, bq or gsutil, and never start anything that costs money or deletes cloud resources. Write the command for me instead and I'll run it.

@@ -21,4 +21,6 @@ pipelines/*.json
 
 # --- Editor / OS clutter ---
 .vscode/
+# personal Claude Code permissions, not shared
+.claude/settings.local.json
 .DS_Store
