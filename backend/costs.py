@@ -6,7 +6,9 @@ Approach 1's maths and BigQuery query live in billing.py. Only the functions
 at the bottom read settings. No rounding here: the frontend rounds for display.
 """
 
-from fastapi import APIRouter
+from datetime import date
+
+from fastapi import APIRouter, HTTPException
 
 import billing
 from config import load_mock_data, settings
@@ -144,6 +146,18 @@ def load_billing_rows(run_id, create_time):
     )
 
 
+def load_all_billing_rows():
+    """Billing rows of every pipeline run in the last 90 days, from mock_data.json or BigQuery."""
+    if settings["use_mock_data"]:
+        # No date window in mock mode, so the tests don't depend on today's date.
+        return load_mock_data("billing_rows")
+    from_date, to_date = billing.trends_partition_window(date.today())
+    # run_id is left as "", which means all runs.
+    return billing.query_billing_rows(
+        settings["project_id"], settings["billing_table"], from_date, to_date
+    )
+
+
 def actual_cost_of_run(details, estimate):
     """(actual cost summary, error message); both None if there is no actual cost yet."""
     if not billing_configured():
@@ -180,4 +194,24 @@ def get_run_cost(job_id: str):
         **comparison,
         "actual": actual,
         "actual_error": actual_error,
+    }
+
+
+# Its own path on purpose: /api/costs/trends would clash with /api/costs/{job_id}.
+@router.get("/api/cost-trends")
+def get_cost_trends():
+    """Daily and monthly cost trend and cost per pipeline, for all pipeline runs."""
+    if not billing_configured():
+        return {"billing_export_configured": False, "currency": None, "daily": [], "monthly": [], "per_pipeline": []}
+    try:
+        rows = load_all_billing_rows()
+    except Exception as error:
+        # Unlike /api/costs/{job_id} there is no estimate here to keep, so an error status is honest.
+        raise HTTPException(status_code=502, detail=f"Could not read the billing export: {error}")
+    return {
+        "billing_export_configured": True,
+        "currency": rows[0]["currency"] if rows else None,
+        "daily": billing.daily_trend(rows),
+        "monthly": billing.monthly_trend(rows),
+        "per_pipeline": billing.cost_per_pipeline(rows),
     }

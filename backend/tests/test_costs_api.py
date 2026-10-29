@@ -138,3 +138,53 @@ def test_billing_error_does_not_hide_estimate(monkeypatch):
 def test_pipeline_details_now_include_status():
     details = client.get(f"/api/pipelines/{FAILED_RUN}").json()
     assert details["status"] == "FAILED"
+
+
+def test_cost_trends_daily_and_monthly():
+    response = client.get("/api/cost-trends")
+    assert response.status_code == 200
+    trends = response.json()
+    assert trends["billing_export_configured"] is True
+    assert trends["currency"] == "INR"
+    daily = trends["daily"]
+    assert [day["date"] for day in daily] == ["2026-09-15", "2026-09-28", "2026-10-20", "2026-10-21"]
+    assert [day["cost"] for day in daily] == [close(3.534327), close(3.538499), close(3.530160), close(3.430082)]
+    assert [day["cost_usd"] for day in daily] == [
+        close(0.03682022), close(0.03686368), close(0.03677681), close(0.03573421)
+    ]
+    monthly = trends["monthly"]
+    assert [month["month"] for month in monthly] == ["2026-09", "2026-10"]
+    assert [month["cost"] for month in monthly] == [close(7.072826), close(6.960242)]
+    assert [month["cost_usd"] for month in monthly] == [close(0.07368391), close(0.07251102)]
+
+
+def test_cost_trends_per_pipeline():
+    per_pipeline = client.get("/api/cost-trends").json()["per_pipeline"]
+    assert len(per_pipeline) == 1
+    assert per_pipeline[0]["pipeline"] == "demo-training"
+    assert per_pipeline[0]["runs"] == 4
+    assert per_pipeline[0]["cost"] == close(14.033068)
+    assert per_pipeline[0]["cost_usd"] == close(0.14619493)
+
+
+def test_cost_trends_without_billing_table(monkeypatch):
+    # Real mode with no billing table: returns empty lists, no Google call happens.
+    monkeypatch.setitem(settings, "use_mock_data", False)
+    monkeypatch.setitem(settings, "billing_table", "")
+    response = client.get("/api/cost-trends")
+    assert response.status_code == 200
+    trends = response.json()
+    assert trends["billing_export_configured"] is False
+    assert trends["daily"] == []
+    assert trends["monthly"] == []
+    assert trends["per_pipeline"] == []
+
+
+def test_cost_trends_billing_error_is_502(monkeypatch):
+    def broken_billing():
+        raise Exception("boom")
+
+    monkeypatch.setattr(costs, "load_all_billing_rows", broken_billing)
+    response = client.get("/api/cost-trends")
+    assert response.status_code == 502
+    assert "boom" in response.json()["detail"]
