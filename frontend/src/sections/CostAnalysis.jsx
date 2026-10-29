@@ -4,8 +4,9 @@ import CircularProgress from '@mui/material/CircularProgress'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { getPipelines, getRunCost } from '../api.js'
+import { getCostTrends, getPipelines, getRunCost } from '../api.js'
 import CostBreakdown from './CostBreakdown.jsx'
+import CostTrends from './CostTrends.jsx'
 
 // 0.0703248 -> "$0.0703", 3.53016 INR -> "₹3.5302". Four decimals because one run costs only a few cents.
 // signed = true adds "+" to positive values (for Difference). The browser's own formatter
@@ -69,6 +70,9 @@ function CostAnalysis() {
   const [cost, setCost] = useState(null)
   const [costLoading, setCostLoading] = useState(false)
   const [error, setError] = useState(null)
+  // Trends cover all runs, so they have their own state: a trends error never hides the run cost.
+  const [trends, setTrends] = useState(null)
+  const [trendsError, setTrendsError] = useState(null)
 
   // Called from the run picker (and once after the runs load), never directly in useEffect.
   // Clears the old cost first, so the screen never shows one run's name with another's cost.
@@ -94,6 +98,10 @@ function CostAnalysis() {
       })
       .catch((err) => setError(err.message))
       .finally(() => setRunsLoading(false))
+    // Trends don't depend on the selected run, so they load once, separately.
+    getCostTrends()
+      .then((data) => setTrends(data))
+      .catch((err) => setTrendsError(err.message))
   }, [])
 
   return (
@@ -115,6 +123,7 @@ function CostAnalysis() {
         error={error}
         cost={cost}
       />
+      <CostTrends trends={trends} error={trendsError} formatCost={formatCost} />
     </>
   )
 }

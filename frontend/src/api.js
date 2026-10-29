@@ -34,7 +34,12 @@ export function getPipelineDetails(jobId) {
   return getJson(`/api/pipelines/${encodeURIComponent(jobId)}`)
 }
 
-// Estimated cost of one pipeline run, split by Compute / Accelerator / Storage (Module 2).
+// Estimated cost of one pipeline run, plus the actual cost if there is a billing export (Module 2).
 export function getRunCost(jobId) {
   return getJson(`/api/costs/${encodeURIComponent(jobId)}`)
+}
+
+// Daily and monthly cost trend and cost per pipeline, for all runs (Module 2, billing export).
+export function getCostTrends() {
+  return getJson('/api/cost-trends')
 }

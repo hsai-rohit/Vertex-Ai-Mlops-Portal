@@ -1,6 +1,8 @@
 // Display-only: shows one run's cost. No fetching or state; CostAnalysis passes everything in.
+import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Paper from '@mui/material/Paper'
+import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -8,6 +10,7 @@ import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
+import { downloadCsv } from '../csv.js'
 import { formatDuration } from '../format.js'
 import ActualCostCards from './ActualCostCards.jsx'
 import { CardRow, SummaryCard } from './SummaryCard.jsx'
@@ -44,16 +47,30 @@ const TASK_COLUMNS = [
 
 // The estimated steps, each with its allocated actual cost, plus a "Run level" row
 // for the pipeline fee, so both money columns add up to their total cards.
+// Used by both the table and the CSV export, so they always show the same rows.
 function tableRows(cost) {
   const actualTasks = cost.actual ? cost.actual.tasks : []
-  const actualUsd = (name) => actualTasks.find((entry) => entry.task_name === name)?.actual_cost_usd
-  const rows = cost.tasks.map((task) => ({ ...task, actual_cost_usd: actualUsd(task.task_name) }))
-  rows.push({
-    task_name: 'Run level',
-    total_cost: cost.pipeline_run_fee,
-    actual_cost_usd: actualUsd('Run level'),
-  })
+  // Both actual amounts of one step: export currency (for the CSV) and USD.
+  const actualOf = (name) => {
+    const entry = actualTasks.find((item) => item.task_name === name)
+    return { actual_cost: entry?.actual_cost, actual_cost_usd: entry?.actual_cost_usd }
+  }
+  const rows = cost.tasks.map((task) => ({ ...task, ...actualOf(task.task_name) }))
+  rows.push({ task_name: 'Run level', total_cost: cost.pipeline_run_fee, ...actualOf('Run level') })
   return rows
+}
+
+function exportStepCosts(cost) {
+  // Without an actual cost these columns stay empty (csv.js writes undefined as an empty cell).
+  const actualCurrency = cost.actual ? cost.actual.currency : 'export currency'
+  downloadCsv(`cost-per-step-${cost.job_id}.csv`, tableRows(cost), [
+    { label: 'Task', value: (row) => row.task_name },
+    { label: 'Machine Type', value: (row) => row.machine_type },
+    { label: 'Runtime (s)', value: (row) => row.duration_seconds },
+    { label: 'Estimated (USD)', value: (row) => row.total_cost },
+    { label: `Actual allocated (${actualCurrency})`, value: (row) => row.actual_cost },
+    { label: 'Actual allocated (USD)', value: (row) => row.actual_cost_usd },
+  ])
 }
 
 function TaskCostTable({ rows, money, usd }) {
@@ -110,9 +127,12 @@ function CostBreakdown({ cost, formatCost }) {
         />
       </CardRow>
       <ActualCostCards cost={cost} formatCost={formatCost} />
-      <Typography variant="h6" sx={{ mt: 3 }}>
-        Cost per step
-      </Typography>
+      <Stack direction="row" spacing={2} sx={{ mt: 3, mb: 1, alignItems: 'center' }}>
+        <Typography variant="h6">Cost per step</Typography>
+        <Button variant="outlined" size="small" onClick={() => exportStepCosts(cost)}>
+          Export CSV
+        </Button>
+      </Stack>
       <TaskCostTable
         rows={tableRows(cost)}
         money={cellFormatter(formatCost, cost.currency)}
