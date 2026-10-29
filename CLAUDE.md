@@ -9,6 +9,10 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 - One PRD module = one backend file + one frontend section file. If a section
   passes ~200 lines, move a display-only part (no data fetching or logic) into
   its own file in sections/, e.g. PipelineToolbar.jsx.
+  Exception: a details dialog for one item (e.g. PipelineDetails.jsx) may load
+  that item's own data; the section only remembers which item is selected. A
+  small component used by two files (e.g. StatusChip.jsx) gets its own
+  display-only file.
 - Files under ~200 lines, functions under ~30 lines.
 - Single-page dashboard: App.jsx swaps sections with React state. No router.
 - Build in small pieces; each piece must run before the next one starts.

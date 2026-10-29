@@ -8,7 +8,91 @@ import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
+import Link from '@mui/material/Link'
+import Paper from '@mui/material/Paper'
+import Table from '@mui/material/Table'
+import TableBody from '@mui/material/TableBody'
+import TableCell from '@mui/material/TableCell'
+import TableContainer from '@mui/material/TableContainer'
+import TableHead from '@mui/material/TableHead'
+import TableRow from '@mui/material/TableRow'
+import Typography from '@mui/material/Typography'
 import { getPipelineDetails } from '../api.js'
+import { formatDuration, formatTime } from '../format.js'
+import StatusChip from './StatusChip.jsx'
+
+function ParametersTable({ parameters }) {
+  const entries = Object.entries(parameters)
+  if (entries.length === 0) return <Typography>No parameters</Typography>
+  return (
+    <TableContainer component={Paper}>
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Name</TableCell>
+            <TableCell>Value</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {entries.map(([name, value]) => (
+            <TableRow key={name}>
+              <TableCell>{name}</TableCell>
+              {/* String() because React shows nothing for true/false. */}
+              <TableCell>{String(value)}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  )
+}
+
+// A step that never ran (NOT_TRIGGERED) has no times, machine type or logs link,
+// so those cells show "-".
+function renderTaskLogs(task) {
+  if (!task.logging_url) return '-'
+  return (
+    <Link href={task.logging_url} target="_blank" rel="noopener noreferrer">
+      View logs
+    </Link>
+  )
+}
+
+// One entry per table column. Header and cells are both built from this list.
+const TASK_COLUMNS = [
+  { label: 'Task', render: (task) => task.task_name },
+  { label: 'Status', render: (task) => <StatusChip status={task.status} /> },
+  { label: 'Machine Type', render: (task) => task.machine_type || '-' },
+  { label: 'Start Time', render: (task) => formatTime(task.start_time) },
+  { label: 'End Time', render: (task) => formatTime(task.end_time) },
+  { label: 'Runtime', render: (task) => formatDuration(task.duration_seconds) },
+  { label: 'Logs', render: renderTaskLogs },
+]
+
+function TasksTable({ tasks }) {
+  return (
+    <TableContainer component={Paper}>
+      <Table size="small" sx={{ whiteSpace: 'nowrap' }}>
+        <TableHead>
+          <TableRow>
+            {TASK_COLUMNS.map((column) => (
+              <TableCell key={column.label}>{column.label}</TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {tasks.map((task) => (
+            <TableRow key={task.task_name}>
+              {TASK_COLUMNS.map((column) => (
+                <TableCell key={column.label}>{column.render(task)}</TableCell>
+              ))}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
+  )
+}
 
 // Spinner, error or the run's details - whichever fits the current state.
 function DetailsContent({ details, loading, error }) {
@@ -27,7 +111,14 @@ function DetailsContent({ details, loading, error }) {
           Open run logs in Cloud Logging
         </Button>
       )}
-      {/* Parameters and tasks tables come in step 3 */}
+      <Typography variant="h6" sx={{ mt: 3 }}>
+        Parameters
+      </Typography>
+      <ParametersTable parameters={details.parameters} />
+      <Typography variant="h6" sx={{ mt: 3 }}>
+        Tasks
+      </Typography>
+      <TasksTable tasks={details.tasks} />
     </>
   )
 }
