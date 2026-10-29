@@ -1,7 +1,8 @@
 """Module 2 (Approach 1): exact cost of pipeline runs from the billing export.
 
-This file only does the maths on billing rows; the BigQuery query that finds
-the rows is added later. Each billing row is a plain dict:
+The BigQuery query at the bottom only finds the rows; the plain functions above
+it do the maths, so pytest can check them without Google. Each billing row is a
+plain dict:
 
     {"run_id": "3022963184546873344", "pipeline": "sample-training" or None,
      "sku_description": "Vertex AI: Training/Pipelines on E2 Instance Core running in Mumbai",
@@ -18,6 +19,8 @@ frontend rounds for display.
 """
 
 from datetime import date, datetime, timedelta
+
+from google.cloud import bigquery
 
 CATEGORIES = ["compute", "storage", "network", "accelerator"]
 
@@ -93,11 +96,13 @@ def allocate_to_tasks(rows, estimated_tasks):
             "actual_cost_usd": training_usd * share,
         })
 
-    left_over = 0 if estimated_total else 1
+    # Nothing to share by: the training cost stays at run level.
+    run_level_cost = 0 if estimated_total else training_cost
+    run_level_usd = 0 if estimated_total else training_usd
     entries.append({
         "task_name": "Run level",
-        "actual_cost": sum(row["cost"] for row in fee_rows) + training_cost * left_over,
-        "actual_cost_usd": sum(row_cost_usd(row) for row in fee_rows) + training_usd * left_over,
+        "actual_cost": sum(row["cost"] for row in fee_rows) + run_level_cost,
+        "actual_cost_usd": sum(row_cost_usd(row) for row in fee_rows) + run_level_usd,
     })
     return entries
 
@@ -143,3 +148,75 @@ def run_partition_window(create_time):
 def trends_partition_window(today):
     """The last 90 days including today, as (from_date, to_date); to_date is exclusive."""
     return str(today - timedelta(days=89)), str(today + timedelta(days=1))
+
+
+# --- BigQuery query ---
+
+# BigQuery refuses a query that would bill more than 100 MB instead of charging;
+# worst case about $0.0006.
+MAX_BYTES_BILLED = 100_000_000
+
+# A table name can't be a query parameter, so {table} comes from config.yaml,
+# which only the owner edits. All values are parameters (@run_id, ...), which
+# protects against SQL injection.
+# - _PARTITIONTIME: BigQuery reads only the days asked for, not the whole table.
+# - Grouping by rate and day keeps rows with different exchange rates apart
+#   and keeps the daily trend correct.
+# - run_id '' means all runs (used by the trends).
+BILLING_QUERY = """
+WITH billing AS (
+  SELECT
+    (SELECT value FROM UNNEST(labels) WHERE key = 'vertex-ai-pipelines-run-billing-id') AS run_id,
+    (SELECT value FROM UNNEST(labels) WHERE key = 'pipeline') AS pipeline,
+    sku.description AS sku_description,
+    currency, cost, currency_conversion_rate,
+    (SELECT IFNULL(SUM(c.amount), 0) FROM UNNEST(credits) AS c) AS credits,
+    invoice.month AS invoice_month,
+    DATE(usage_start_time) AS usage_date,
+    usage_start_time, usage_end_time
+  FROM `{table}`
+  WHERE _PARTITIONTIME >= TIMESTAMP(@from_date)
+    AND _PARTITIONTIME < TIMESTAMP(@to_date)
+    AND service.description = 'Vertex AI'
+)
+SELECT run_id, pipeline, sku_description, currency, currency_conversion_rate, invoice_month,
+  SUM(cost) AS cost, SUM(credits) AS credits,
+  MIN(usage_start_time) AS usage_start, MAX(usage_end_time) AS usage_end
+FROM billing
+WHERE run_id IS NOT NULL AND (@run_id = '' OR run_id = @run_id)
+GROUP BY run_id, pipeline, sku_description, currency, currency_conversion_rate, invoice_month, usage_date
+"""
+
+
+def time_to_text(value):
+    """A UTC datetime from BigQuery -> "2026-10-27T10:00:00Z", the shape billing rows use."""
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def query_billing_rows(project_id, table, from_date, to_date, run_id=""):
+    """Vertex AI billing rows between two dates (to_date exclusive), for one run or all runs."""
+    client = bigquery.Client(project=project_id)
+    job_config = bigquery.QueryJobConfig(
+        query_parameters=[
+            bigquery.ScalarQueryParameter("run_id", "STRING", run_id),
+            bigquery.ScalarQueryParameter("from_date", "STRING", from_date),
+            bigquery.ScalarQueryParameter("to_date", "STRING", to_date),
+        ],
+        maximum_bytes_billed=MAX_BYTES_BILLED,
+    )
+    results = client.query(BILLING_QUERY.format(table=table), job_config=job_config).result()
+    return [
+        {
+            "run_id": row["run_id"],
+            "pipeline": row["pipeline"],
+            "sku_description": row["sku_description"],
+            "currency": row["currency"],
+            "cost": float(row["cost"]),
+            "currency_conversion_rate": float(row["currency_conversion_rate"]),
+            "credits": float(row["credits"]),
+            "invoice_month": row["invoice_month"],
+            "usage_start": time_to_text(row["usage_start"]),
+            "usage_end": time_to_text(row["usage_end"]),
+        }
+        for row in results
+    ]

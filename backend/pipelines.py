@@ -191,6 +191,9 @@ def job_details_to_dict(job):
     )
     return {
         "job_id": job_id,
+        # Same as job_to_dict; costs.py uses these two to find the run's billing rows.
+        "run_id": (job_data.get("labels") or {}).get("vertex-ai-pipelines-run-billing-id", job_id),
+        "create_time": job_data.get("createTime"),
         "status": short_status(job_data.get("state")),
         "parameters": job_data.get("runtimeConfig", {}).get("parameterValues", {}),
         "logging_url": logging_url(run_filter, run_start, run_end),

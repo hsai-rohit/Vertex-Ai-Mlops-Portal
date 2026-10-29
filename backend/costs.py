@@ -1,13 +1,15 @@
-"""Module 2 (Approach 2): estimate a pipeline run's cost from the pricing table.
+"""Module 2: a pipeline run's estimated cost (Approach 2) and exact cost (Approach 1).
 
-The estimate functions get the pricing dict as an argument, so the tests can
-use fixed agreed prices instead of config.yaml. Only the route at the bottom
-reads settings. No rounding here: the frontend rounds for display.
+Approach 2 lives here: the estimate functions get the pricing dict as an
+argument, so the tests can use fixed agreed prices instead of config.yaml.
+Approach 1's maths and BigQuery query live in billing.py. Only the functions
+at the bottom read settings. No rounding here: the frontend rounds for display.
 """
 
 from fastapi import APIRouter
 
-from config import settings
+import billing
+from config import load_mock_data, settings
 import pipelines
 
 router = APIRouter()
@@ -124,21 +126,58 @@ def compare_costs(estimated_cost, actual_cost):
     }
 
 
-# --- API route (reads settings; the functions above stay pure) ---
+# --- Exact cost and API route (read settings; the functions above stay pure) ---
+
+def billing_configured():
+    """True if there is a billing export to read (mock mode has mock billing rows)."""
+    return bool(settings["use_mock_data"] or settings.get("billing_table"))
+
+
+def load_billing_rows(run_id, create_time):
+    """One run's billing rows, from mock_data.json or from BigQuery."""
+    if settings["use_mock_data"]:
+        # No date window in mock mode, so the tests don't depend on today's date.
+        return [row for row in load_mock_data("billing_rows") if row["run_id"] == run_id]
+    from_date, to_date = billing.run_partition_window(create_time)
+    return billing.query_billing_rows(
+        settings["project_id"], settings["billing_table"], from_date, to_date, run_id
+    )
+
+
+def actual_cost_of_run(details, estimate):
+    """(actual cost summary, error message); both None if there is no actual cost yet."""
+    if not billing_configured():
+        return None, None
+    try:
+        rows = load_billing_rows(details["run_id"], details["create_time"])
+    except Exception as error:
+        # A BigQuery problem must not hide the estimate, so report it instead of failing.
+        return None, f"Could not read the billing export: {error}"
+    summary = billing.summarize_billing_rows(rows)
+    if summary is None:
+        # No rows yet: the billing export can lag up to a day behind a run.
+        return None, None
+    summary["tasks"] = billing.allocate_to_tasks(rows, estimate["tasks"])
+    return summary, None
+
 
 @router.get("/api/costs/{job_id}")
 def get_run_cost(job_id: str):
-    """Estimated cost of one pipeline run, split into Compute / Accelerator / Storage."""
+    """Estimated and (if available) actual cost of one pipeline run."""
     # A route is a plain function, so this reuses 1c's mock mode and 404 / 502 handling.
     details = pipelines.get_pipeline_details(job_id)
     estimate = estimate_run_cost(details["tasks"], details["status"], settings["pricing"])
-    # No billing export yet, so there is no actual cost; 2b fills it in.
-    comparison = compare_costs(estimate["estimated_cost"], None)
+    actual, actual_error = actual_cost_of_run(details, estimate)
+    # Compared in USD, the estimate's currency.
+    comparison = compare_costs(estimate["estimated_cost"], actual["total_cost_usd"] if actual else None)
     return {
         "job_id": job_id,
+        "run_id": details["run_id"],
         "status": details["status"],
         # Lets the frontend say why Actual Cost is "not available".
-        "billing_export_configured": bool(settings.get("billing_table")),
+        "billing_export_configured": billing_configured(),
         **estimate,
         **comparison,
+        "actual": actual,
+        "actual_error": actual_error,
     }

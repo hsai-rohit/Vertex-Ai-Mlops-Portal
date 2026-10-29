@@ -6,6 +6,7 @@ Expected values were worked out by hand from mock_data.json and agreed on 29 Oct
 import pytest
 from fastapi.testclient import TestClient
 
+import costs
 from config import settings
 from main import app
 
@@ -28,6 +29,11 @@ def close(value):
     return pytest.approx(value, abs=1e-6)
 
 
+def percent(value):
+    """Compare a percentage to 3 decimal places."""
+    return pytest.approx(value, abs=1e-3)
+
+
 def test_failed_run_cost():
     response = client.get(f"/api/costs/{FAILED_RUN}")
     assert response.status_code == 200
@@ -39,9 +45,10 @@ def test_failed_run_cost():
     assert cost["estimated_cost"] == close(0.03932921)
     assert cost["confidence"] == "High"
     assert cost["currency"] == "USD"
-    assert cost["actual_cost"] is None
-    assert cost["difference"] is None
-    assert cost["percent_error"] is None
+    # Null before 2b on purpose; now the mock billing rows give an actual cost.
+    assert cost["actual_cost"] == close(0.03573421)
+    assert cost["difference"] == close(0.00359500)
+    assert cost["percent_error"] == percent(10.0604)
     assert [task["task_name"] for task in cost["tasks"]] == ["load-data", "train-model", "save-model"]
     assert cost["tasks"][0]["machine_type"] == "e2-highmem-2"
     assert cost["tasks"][0]["duration_seconds"] == 132
@@ -67,9 +74,65 @@ def test_unknown_run_is_404():
 
 
 def test_no_billing_table_means_export_not_configured(monkeypatch):
+    # Mock mode always has mock billing rows, so check the real-mode rule directly (no GCP call).
+    monkeypatch.setitem(settings, "use_mock_data", False)
     monkeypatch.setitem(settings, "billing_table", "")
-    cost = client.get(f"/api/costs/{FAILED_RUN}").json()
-    assert cost["billing_export_configured"] is False
+    assert costs.billing_configured() is False
+
+
+def test_succeeded_run_actual_cost():
+    cost = client.get(f"/api/costs/{SUCCEEDED_RUN}").json()
+    assert cost["billing_export_configured"] is True
+    actual = cost["actual"]
+    assert actual["total_cost"] == close(3.530160)
+    assert actual["compute_cost"] == close(3.399001)
+    assert actual["storage_cost"] == close(0.131159)
+    assert actual["network_cost"] == close(0)
+    assert actual["accelerator_cost"] == close(0)
+    assert actual["currency"] == "INR"
+    assert actual["credits"] == close(-3.530160)
+    assert actual["billing_period"] == "October 2026"
+    assert actual["total_cost_usd"] == close(0.03677681)
+    assert cost["actual_cost"] == close(0.03677681)
+    assert cost["difference"] == close(0.01118410)
+    assert cost["percent_error"] == percent(30.4107)
+    names = [task["task_name"] for task in actual["tasks"]]
+    assert names == ["load-data", "train-model", "save-model", "Run level"]
+    task_costs = [task["actual_cost"] for task in actual["tasks"]]
+    assert task_costs == [close(0.224200), close(0.307881), close(0.118416), close(2.879663)]
+    assert cost["actual_error"] is None
+
+
+def test_failed_run_allocation():
+    actual = client.get(f"/api/costs/{FAILED_RUN}").json()["actual"]
+    assert actual["storage_cost"] == close(0.110980)
+    assert actual["compute_cost"] == close(3.319102)
+    task_costs = [task["actual_cost"] for task in actual["tasks"]]
+    assert task_costs == [close(0.339511), close(0.210909), close(0), close(2.879662)]
+
+
+def test_running_run_has_no_billing_rows_yet():
+    cost = client.get(f"/api/costs/{RUNNING_RUN}").json()
+    assert cost["actual"] is None
+    assert cost["actual_cost"] is None
+    assert cost["difference"] is None
+    assert cost["percent_error"] is None
+    assert cost["actual_error"] is None
+    assert cost["estimated_cost"] == close(0.04259879)
+
+
+def test_billing_error_does_not_hide_estimate(monkeypatch):
+    def broken_billing(run_id, create_time):
+        raise Exception("boom")
+
+    monkeypatch.setattr(costs, "load_billing_rows", broken_billing)
+    response = client.get(f"/api/costs/{FAILED_RUN}")
+    assert response.status_code == 200
+    cost = response.json()
+    assert cost["estimated_cost"] == close(0.03932921)
+    assert cost["actual"] is None
+    assert cost["actual_cost"] is None
+    assert "boom" in cost["actual_error"]
 
 
 def test_pipeline_details_now_include_status():
