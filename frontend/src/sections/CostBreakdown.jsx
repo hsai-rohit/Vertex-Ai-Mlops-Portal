@@ -1,7 +1,6 @@
 // Display-only: shows one run's cost. No fetching or state; CostAnalysis passes everything in.
 import Chip from '@mui/material/Chip'
 import Paper from '@mui/material/Paper'
-import Stack from '@mui/material/Stack'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
 import TableCell from '@mui/material/TableCell'
@@ -10,6 +9,8 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { formatDuration } from '../format.js'
+import ActualCostCards from './ActualCostCards.jsx'
+import { CardRow, SummaryCard } from './SummaryCard.jsx'
 
 // MUI colour and a one-line explanation for each confidence level (set in backend/costs.py).
 const CONFIDENCE_COLORS = { High: 'success', Medium: 'warning', Low: 'error' }
@@ -19,42 +20,9 @@ const CONFIDENCE_CAPTIONS = {
   Low: 'A machine type is missing from the pricing table',
 }
 
-// 8.923 -> "8.92%"
-function formatPercent(value) {
-  if (value === null || value === undefined) return 'Not available'
-  return `${value.toFixed(2)}%`
-}
-
-// One summary card. value can be text or a component (the confidence chip).
-function SummaryCard({ title, value, caption }) {
-  return (
-    // flex lets the cards share a row and wrap onto the next line on narrow screens.
-    <Paper sx={{ p: 2, flex: '1 1 180px' }}>
-      <Typography variant="body2" color="text.secondary">
-        {title}
-      </Typography>
-      <Typography variant="h5" component="div">
-        {value}
-      </Typography>
-      {caption && (
-        <Typography variant="caption" color="text.secondary">
-          {caption}
-        </Typography>
-      )}
-    </Paper>
-  )
-}
-
-function CardRow({ children }) {
-  return (
-    <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', mb: 2 }}>
-      {children}
-    </Stack>
-  )
-}
-
 // One entry per table column. Header and cells are both built from this list.
-// money(value) formats a cost in the run's currency.
+// money(value) formats a cost in the run's currency; usd(value) in USD.
+// Both show "-" for an empty cell (e.g. the Run level row has no machine or runtime).
 const TASK_COLUMNS = [
   { label: 'Task', render: (task) => task.task_name },
   { label: 'Machine Type', render: (task) => task.machine_type || '-' },
@@ -62,11 +30,33 @@ const TASK_COLUMNS = [
   { label: 'Compute', render: (task, money) => money(task.compute_cost) },
   { label: 'Accelerator', render: (task, money) => money(task.accelerator_cost) },
   { label: 'Storage', render: (task, money) => money(task.storage_cost) },
-  { label: 'Total', render: (task, money) => money(task.total_cost) },
-  { label: 'Price known', render: (task) => (task.price_known ? 'Yes' : 'No') },
+  { label: 'Estimated', render: (task, money) => money(task.total_cost) },
+  // USD, so it compares with Estimated row by row.
+  { label: 'Actual (allocated)', render: (task, money, usd) => usd(task.actual_cost_usd) },
+  {
+    label: 'Price known',
+    render: (task) => {
+      if (task.price_known === undefined) return '-'
+      return task.price_known ? 'Yes' : 'No'
+    },
+  },
 ]
 
-function TaskCostTable({ tasks, money }) {
+// The estimated steps, each with its allocated actual cost, plus a "Run level" row
+// for the pipeline fee, so both money columns add up to their total cards.
+function tableRows(cost) {
+  const actualTasks = cost.actual ? cost.actual.tasks : []
+  const actualUsd = (name) => actualTasks.find((entry) => entry.task_name === name)?.actual_cost_usd
+  const rows = cost.tasks.map((task) => ({ ...task, actual_cost_usd: actualUsd(task.task_name) }))
+  rows.push({
+    task_name: 'Run level',
+    total_cost: cost.pipeline_run_fee,
+    actual_cost_usd: actualUsd('Run level'),
+  })
+  return rows
+}
+
+function TaskCostTable({ rows, money, usd }) {
   return (
     <TableContainer component={Paper}>
       <Table size="small" sx={{ whiteSpace: 'nowrap' }}>
@@ -78,10 +68,10 @@ function TaskCostTable({ tasks, money }) {
           </TableRow>
         </TableHead>
         <TableBody>
-          {tasks.map((task) => (
+          {rows.map((task) => (
             <TableRow key={task.task_name}>
               {TASK_COLUMNS.map((column) => (
-                <TableCell key={column.label}>{column.render(task, money)}</TableCell>
+                <TableCell key={column.label}>{column.render(task, money, usd)}</TableCell>
               ))}
             </TableRow>
           ))}
@@ -91,6 +81,11 @@ function TaskCostTable({ tasks, money }) {
   )
 }
 
+// Formats a table cell, or "-" when the cell has no value.
+function cellFormatter(formatCost, currency) {
+  return (value) => (value === null || value === undefined ? '-' : formatCost(value, currency))
+}
+
 function CostBreakdown({ cost, formatCost }) {
   const money = (value) => formatCost(value, cost.currency)
   const confidenceChip = (
@@ -98,6 +93,7 @@ function CostBreakdown({ cost, formatCost }) {
   )
   return (
     <>
+      <Typography variant="h6">Estimated cost (Approach 2)</Typography>
       <CardRow>
         <SummaryCard title="Estimated Cost" value={money(cost.estimated_cost)} />
         <SummaryCard
@@ -113,15 +109,21 @@ function CostBreakdown({ cost, formatCost }) {
           caption={CONFIDENCE_CAPTIONS[cost.confidence]}
         />
       </CardRow>
-      <CardRow>
-        <SummaryCard title="Actual Cost" value={money(cost.actual_cost)} />
-        <SummaryCard title="Difference" value={money(cost.difference)} />
-        <SummaryCard title="Percentage Error" value={formatPercent(cost.percent_error)} />
-      </CardRow>
+      <ActualCostCards cost={cost} formatCost={formatCost} />
       <Typography variant="h6" sx={{ mt: 3 }}>
         Cost per step
       </Typography>
-      <TaskCostTable tasks={cost.tasks} money={money} />
+      <TaskCostTable
+        rows={tableRows(cost)}
+        money={cellFormatter(formatCost, cost.currency)}
+        usd={cellFormatter(formatCost, 'USD')}
+      />
+      {cost.actual && (
+        <Typography variant="caption" color="text.secondary">
+          Billing doesn't split by step, so the run's actual cost is shared out by each
+          step's estimated share. The run fee is billed once per run (Run level).
+        </Typography>
+      )}
     </>
   )
 }

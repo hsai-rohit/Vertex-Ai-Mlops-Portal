@@ -97,6 +97,7 @@ def test_succeeded_run_from_1c():
     assert run["storage_cost"] == close(0.00834600)
     assert run["estimated_cost"] == close(0.07080440)
     assert run["confidence"] == "High"
+    assert run["pipeline_run_fee"] == close(0.03)
 
 
 def test_running_run_is_medium_confidence():

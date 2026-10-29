@@ -111,6 +111,8 @@ def estimate_run_cost(tasks, run_status, pricing):
         "accelerator_cost": totals["accelerator_cost"],
         "storage_cost": totals["storage_cost"],
         "currency": pricing["currency"],
+        # Lets the screen show the fee on its own "Run level" row, so the per-step Estimated column adds up to the total.
+        "pipeline_run_fee": pricing["pipeline_run_fee"],
         "confidence": work_out_confidence(task_costs, run_status),
         "tasks": task_costs,
     }

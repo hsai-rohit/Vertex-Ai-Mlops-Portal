@@ -61,6 +61,7 @@ def test_succeeded_run_cost():
     cost = client.get(f"/api/costs/{SUCCEEDED_RUN}").json()
     assert cost["estimated_cost"] == close(0.04796091)
     assert cost["confidence"] == "High"
+    assert cost["pipeline_run_fee"] == close(0.03)
 
 
 def test_running_run_is_medium_confidence():

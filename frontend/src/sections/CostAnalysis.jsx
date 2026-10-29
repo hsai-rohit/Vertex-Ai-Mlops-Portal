@@ -7,12 +7,19 @@ import Typography from '@mui/material/Typography'
 import { getPipelines, getRunCost } from '../api.js'
 import CostBreakdown from './CostBreakdown.jsx'
 
-// 0.0703248 -> "$0.0703". Four decimals because one run costs only a few cents.
+// 0.0703248 -> "$0.0703", 3.53016 INR -> "₹3.5302". Four decimals because one run costs only a few cents.
+// signed = true adds "+" to positive values (for Difference). The browser's own formatter
+// puts the minus sign and currency symbol in the right place ("-$0.0058", not "$-0.0058").
 // Moves to format.js when a second section (Module 5 deployment cost) needs it.
-function formatCost(value, currency) {
+function formatCost(value, currency, signed = false) {
   if (value === null || value === undefined) return 'Not available'
-  if (currency === 'USD') return `$${value.toFixed(4)}`
-  return `${value.toFixed(4)} ${currency}`
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  }).format(value)
 }
 
 function RunPicker({ runs, selectedJobId, onChange, disabled }) {
