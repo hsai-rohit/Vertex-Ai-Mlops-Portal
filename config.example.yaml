@@ -16,6 +16,24 @@ pipeline_service_account: "mlops-pipeline-sa@your-project-id.iam.gserviceaccount
 # Full table name: project.dataset.table
 billing_table: "your-project-id.billing_export.gcp_billing_export_resource_v1_XXXXXX_XXXXXX_XXXXXX"
 
+# --- Pricing for estimated cost (Module 2, Approach 2) ---
+# Vertex AI custom training, asia-south1, on-demand list prices, USD per hour.
+# Checked 29 Oct 2026 on the Vertex AI pricing page (Mumbai).
+pricing:
+  currency: "USD"
+  # Per pipeline run. Added to Compute (not its own line), because the PRD only
+  # lists Compute / Accelerator / Storage and those lines must add up to the total.
+  pipeline_run_fee: 0.03
+  machine_types:
+    e2-highmem-2:  { vcpus: 2, memory_gb: 16, vcpu_hour: 0.0301, memory_gb_hour: 0.00404 }  # our steps (found in 1c)
+    e2-standard-4: { vcpus: 4, memory_gb: 16, vcpu_hour: 0.0301, memory_gb_hour: 0.00404 }  # Vertex default for steps
+    n1-standard-4: { vcpus: 4, memory_gb: 15, vcpu_hour: 0.0436, memory_gb_hour: 0.00585 }  # GPUs only attach to N1
+  accelerator_hour:
+    NVIDIA_TESLA_T4: 0.4715
+  disk_gb_hour:
+    pd-ssd: 0.000321
+  default_disk: { type: "pd-ssd", size_gb: 100 }   # Vertex's default boot disk
+
 # --- Mock mode ---
 # true = show sample data from backend/mock_data.json (no Google Cloud calls)
 use_mock_data: false
