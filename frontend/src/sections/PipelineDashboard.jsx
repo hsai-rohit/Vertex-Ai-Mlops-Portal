@@ -11,6 +11,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { getPipelines } from '../api.js'
 import { formatDuration, formatLabels, formatTime } from '../format.js'
+import PipelineDetails from './PipelineDetails.jsx'
 import PipelineToolbar from './PipelineToolbar.jsx'
 import StatusChip from './StatusChip.jsx'
 
@@ -62,7 +63,7 @@ const COLUMNS = [
   { label: 'Project ID', render: (run) => run.project_id },
 ]
 
-function PipelineTable({ runs }) {
+function PipelineTable({ runs, onRunClick }) {
   return (
     // Paper container scrolls sideways; nowrap keeps each cell on one line.
     <TableContainer component={Paper}>
@@ -76,7 +77,13 @@ function PipelineTable({ runs }) {
         </TableHead>
         <TableBody>
           {runs.map((run) => (
-            <TableRow key={run.job_id}>
+            // hover + pointer cursor show users that a row can be clicked.
+            <TableRow
+              key={run.job_id}
+              hover
+              onClick={() => onRunClick(run.job_id)}
+              sx={{ cursor: 'pointer' }}
+            >
               {COLUMNS.map((column) => (
                 <TableCell key={column.label}>{column.render(run)}</TableCell>
               ))}
@@ -90,7 +97,7 @@ function PipelineTable({ runs }) {
 
 // Spinner, error, empty message or the table - whichever fits the current state.
 // runs is the filtered list; totalCount is how many runs were loaded before filtering.
-function PipelineContent({ runs, totalCount, loading, error }) {
+function PipelineContent({ runs, totalCount, loading, error, onRunClick }) {
   if (loading) return <CircularProgress />
   if (error) return <Alert severity="error">{error}</Alert>
   if (runs.length === 0) return <Typography>No pipeline runs match</Typography>
@@ -99,7 +106,7 @@ function PipelineContent({ runs, totalCount, loading, error }) {
       <Typography gutterBottom>
         Showing {runs.length} of {totalCount} runs
       </Typography>
-      <PipelineTable runs={runs} />
+      <PipelineTable runs={runs} onRunClick={onRunClick} />
     </>
   )
 }
@@ -113,6 +120,8 @@ function PipelineDashboard() {
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [newestFirst, setNewestFirst] = useState(true)
+  // job_id of the run whose details dialog is open (null = no dialog open).
+  const [selectedJobId, setSelectedJobId] = useState(null)
 
   // Fetch the runs. Only sets state after the request finishes, so it is safe to call from useEffect.
   function loadRuns() {
@@ -156,7 +165,21 @@ function PipelineDashboard() {
         loading={loading}
         onRefresh={handleRefresh}
       />
-      <PipelineContent runs={visibleRuns} totalCount={runs.length} loading={loading} error={error} />
+      <PipelineContent
+        runs={visibleRuns}
+        totalCount={runs.length}
+        loading={loading}
+        error={error}
+        onRunClick={setSelectedJobId}
+      />
+      {/* key = a fresh dialog (fresh state) for every run, so it never shows the previous run's data. */}
+      {selectedJobId && (
+        <PipelineDetails
+          key={selectedJobId}
+          jobId={selectedJobId}
+          onClose={() => setSelectedJobId(null)}
+        />
+      )}
     </>
   )
 }
