@@ -64,6 +64,7 @@
   "pipeline_details": {
     "demo-training-pipeline-20261022073000": {
       "job_id": "demo-training-pipeline-20261022073000",
+      "status": "RUNNING",
       "parameters": {
         "fail_on_purpose": false,
         "bucket": "demo-project-mlops"
@@ -94,6 +95,7 @@
     },
     "demo-training-pipeline-20261021170000": {
       "job_id": "demo-training-pipeline-20261021170000",
+      "status": "FAILED",
       "parameters": {
         "fail_on_purpose": true,
         "bucket": "demo-project-mlops"
@@ -134,6 +136,7 @@
     },
     "demo-training-pipeline-20261020143000": {
       "job_id": "demo-training-pipeline-20261020143000",
+      "status": "SUCCEEDED",
       "parameters": {
         "fail_on_purpose": false,
         "bucket": "demo-project-mlops"

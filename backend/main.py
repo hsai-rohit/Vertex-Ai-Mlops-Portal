@@ -8,11 +8,13 @@ warnings.filterwarnings("ignore", category=FutureWarning, module="google.api_cor
 from fastapi import FastAPI
 
 from config import settings
+import costs
 import pipelines
 
 app = FastAPI(title="MLOps Portal")
 
 app.include_router(pipelines.router)
+app.include_router(costs.router)
 
 # No CORS setup needed: the Vite dev server proxies /api to port 8000.
 

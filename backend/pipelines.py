@@ -191,6 +191,7 @@ def job_details_to_dict(job):
     )
     return {
         "job_id": job_id,
+        "status": short_status(job_data.get("state")),
         "parameters": job_data.get("runtimeConfig", {}).get("parameterValues", {}),
         "logging_url": logging_url(run_filter, run_start, run_end),
         "tasks": oldest_first(tasks),

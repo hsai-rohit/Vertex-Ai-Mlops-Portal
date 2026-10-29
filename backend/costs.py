@@ -1,9 +1,16 @@
 """Module 2 (Approach 2): estimate a pipeline run's cost from the pricing table.
 
-Every function gets the pricing dict as an argument instead of importing
-config, so the maths can be tested without Google Cloud or config.yaml.
-No rounding here: the frontend rounds for display.
+The estimate functions get the pricing dict as an argument, so the tests can
+use fixed agreed prices instead of config.yaml. Only the route at the bottom
+reads settings. No rounding here: the frontend rounds for display.
 """
+
+from fastapi import APIRouter
+
+from config import settings
+import pipelines
+
+router = APIRouter()
 
 # A run in one of these states will not grow any more, so its cost is final.
 FINISHED_STATUSES = ["SUCCEEDED", "FAILED", "CANCELLED"]
@@ -108,4 +115,24 @@ def compare_costs(estimated_cost, actual_cost):
         "actual_cost": actual_cost,
         "difference": difference,
         "percent_error": difference / actual_cost * 100,
+    }
+
+
+# --- API route (reads settings; the functions above stay pure) ---
+
+@router.get("/api/costs/{job_id}")
+def get_run_cost(job_id: str):
+    """Estimated cost of one pipeline run, split into Compute / Accelerator / Storage."""
+    # A route is a plain function, so this reuses 1c's mock mode and 404 / 502 handling.
+    details = pipelines.get_pipeline_details(job_id)
+    estimate = estimate_run_cost(details["tasks"], details["status"], settings["pricing"])
+    # No billing export yet, so there is no actual cost; 2b fills it in.
+    comparison = compare_costs(estimate["estimated_cost"], None)
+    return {
+        "job_id": job_id,
+        "status": details["status"],
+        # Lets the frontend say why Actual Cost is "not available".
+        "billing_export_configured": bool(settings.get("billing_table")),
+        **estimate,
+        **comparison,
     }

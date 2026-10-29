@@ -16,3 +16,4 @@ google-cloud-storage>=2.18      # uploading model files to the bucket (Module 4)
 
 # --- Testing ---
 pytest>=8.0
+httpx>=0.27             # needed by FastAPI's TestClient (mock-mode API tests)
