@@ -1,13 +1,113 @@
+import { useEffect, useState } from 'react'
+import Alert from '@mui/material/Alert'
+import CircularProgress from '@mui/material/CircularProgress'
+import MenuItem from '@mui/material/MenuItem'
+import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import { getPipelines, getRunCost } from '../api.js'
+import CostBreakdown from './CostBreakdown.jsx'
 
-// Placeholder until this module is built.
+// 0.0703248 -> "$0.0703". Four decimals because one run costs only a few cents.
+// Moves to format.js when a second section (Module 5 deployment cost) needs it.
+function formatCost(value, currency) {
+  if (value === null || value === undefined) return 'Not available'
+  if (currency === 'USD') return `$${value.toFixed(4)}`
+  return `${value.toFixed(4)} ${currency}`
+}
+
+function RunPicker({ runs, selectedJobId, onChange, disabled }) {
+  return (
+    <TextField
+      select
+      size="small"
+      label="Pipeline run"
+      value={selectedJobId}
+      onChange={(event) => onChange(event.target.value)}
+      // Disabled while a cost is loading, so a slow answer for an old run
+      // can never overwrite the cost of a newer one.
+      disabled={disabled}
+      sx={{ minWidth: 420, mb: 2 }}
+    >
+      {runs.map((run) => (
+        <MenuItem key={run.job_id} value={run.job_id}>
+          {`${run.job_id} (${run.status})`}
+        </MenuItem>
+      ))}
+    </TextField>
+  )
+}
+
+// Spinner, error, empty message or the cost - whichever fits the current state.
+function CostContent({ runs, loading, error, cost }) {
+  if (loading) return <CircularProgress />
+  if (error) return <Alert severity="error">{error}</Alert>
+  if (runs.length === 0) return <Typography>No pipeline runs yet</Typography>
+  if (!cost) return null
+  return (
+    <>
+      {!cost.billing_export_configured && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Billing export not configured, so estimated cost is shown (PRD Approach 2).
+        </Alert>
+      )}
+      <CostBreakdown cost={cost} formatCost={formatCost} />
+    </>
+  )
+}
+
 function CostAnalysis() {
+  const [runs, setRuns] = useState([])
+  const [runsLoading, setRunsLoading] = useState(true)
+  const [selectedJobId, setSelectedJobId] = useState('')
+  const [cost, setCost] = useState(null)
+  const [costLoading, setCostLoading] = useState(false)
+  const [error, setError] = useState(null)
+
+  // Called from the run picker (and once after the runs load), never directly in useEffect.
+  // Clears the old cost first, so the screen never shows one run's name with another's cost.
+  function loadCost(jobId) {
+    setSelectedJobId(jobId)
+    setCost(null)
+    setError(null)
+    setCostLoading(true)
+    getRunCost(jobId)
+      .then((data) => setCost(data))
+      .catch((err) => setError(err.message))
+      .finally(() => setCostLoading(false))
+  }
+
+  // Load the runs once. State is only set after the request finishes
+  // (same pattern as PipelineDashboard), so it is safe inside useEffect.
+  useEffect(() => {
+    getPipelines()
+      .then((data) => {
+        setRuns(data)
+        // The list is newest first, so show the newest run's cost straight away.
+        if (data.length > 0) loadCost(data[0].job_id)
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setRunsLoading(false))
+  }, [])
+
   return (
     <>
       <Typography variant="h4" gutterBottom>
         Cost Analysis
       </Typography>
-      <Typography>Coming soon</Typography>
+      {runs.length > 0 && (
+        <RunPicker
+          runs={runs}
+          selectedJobId={selectedJobId}
+          onChange={loadCost}
+          disabled={costLoading}
+        />
+      )}
+      <CostContent
+        runs={runs}
+        loading={runsLoading || costLoading}
+        error={error}
+        cost={cost}
+      />
     </>
   )
 }

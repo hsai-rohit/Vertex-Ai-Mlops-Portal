@@ -33,3 +33,8 @@ export function getPipelines() {
 export function getPipelineDetails(jobId) {
   return getJson(`/api/pipelines/${encodeURIComponent(jobId)}`)
 }
+
+// Estimated cost of one pipeline run, split by Compute / Accelerator / Storage (Module 2).
+export function getRunCost(jobId) {
+  return getJson(`/api/costs/${encodeURIComponent(jobId)}`)
+}

@@ -89,7 +89,13 @@ def estimate_run_cost(tasks, run_status, pricing):
             task.get("duration_seconds"),
             pricing,
         )
-        task_costs.append({"task_name": task.get("task_name"), **cost})
+        task_costs.append({
+            "task_name": task.get("task_name"),
+            # Copied so the screen can show why a step costs what it does.
+            "machine_type": task.get("machine_type"),
+            "duration_seconds": task.get("duration_seconds"),
+            **cost,
+        })
         for key in totals:
             totals[key] += cost[key]
 

@@ -43,6 +43,11 @@ def test_failed_run_cost():
     assert cost["difference"] is None
     assert cost["percent_error"] is None
     assert [task["task_name"] for task in cost["tasks"]] == ["load-data", "train-model", "save-model"]
+    assert cost["tasks"][0]["machine_type"] == "e2-highmem-2"
+    assert cost["tasks"][0]["duration_seconds"] == 132
+    # save-model never ran (NOT_TRIGGERED), so it has no machine type or runtime.
+    assert cost["tasks"][2]["machine_type"] is None
+    assert cost["tasks"][2]["duration_seconds"] is None
 
 
 def test_succeeded_run_cost():
