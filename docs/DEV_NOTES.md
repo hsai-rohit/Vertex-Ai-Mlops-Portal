@@ -52,9 +52,9 @@ about why it beat other options, that is marked.
 | Tool | What it does for us | Why chosen |
 |---|---|---|
 | React | Builds the page out of components (`App.jsx`, `sections/*.jsx`) | PRD: "Frontend: React (or equivalent SPA framework)". |
-| Vite | Dev server and build tool (`npm run dev`, `vite build`) | Its dev proxy sends `/api` to FastAPI, so "the browser only talks to one server and we don't need CORS" (`vite.config.js`). Why Vite over other build tools: (reason not recorded, confirm with Rohit). |
-| Material UI (MUI) | Ready-made table, dialog, chip, card, drawer, text field and button components; `CssBaseline` resets browser styles | Listed in `CLAUDE.md` Stack. Why MUI over other UI libraries: (reason not recorded, confirm with Rohit). |
-| Recharts | Daily / monthly bar charts in `CostTrends.jsx` (added in `423196c`) | Listed in `CLAUDE.md` Stack from 0a. Why Recharts over other chart libraries: (reason not recorded, confirm with Rohit). |
+| Vite | Dev server and build tool (`npm run dev`, `vite build`) | Its dev proxy sends `/api` to FastAPI, so "the browser only talks to one server and we don't need CORS" (`vite.config.js`). Why Vite: fast dev server with instant reload and simple setup; its built-in proxy sends `/api` calls to FastAPI without CORS errors. Create React App is no longer recommended, and Next.js adds server rendering and routing that a single-page dashboard doesn't need (from Rohit). |
+| Material UI (MUI) | Ready-made table, dialog, chip, card, drawer, text field and button components; `CssBaseline` resets browser styles | Listed in `CLAUDE.md` Stack. Why MUI: the PRD needs tables, filters, dialogs, status chips and date pickers, and MUI has them ready-made, so no custom CSS under a tight deadline and a consistent look. Tailwind or plain CSS would mean building those components myself (from Rohit). |
+| Recharts | Daily / monthly bar charts in `CostTrends.jsx` (added in `423196c`) | Listed in `CLAUDE.md` Stack from 0a. Why Recharts: charts are plain React components, so the daily / monthly bar charts are a few lines. Chart.js needs a wrapper and D3 is too low-level for simple bar charts (from Rohit). |
 | FastAPI | Backend web framework; each route is a plain Python function | PRD: "Backend: Python (FastAPI preferred)". |
 | uvicorn | Runs the FastAPI app on port 8000 | `backend/requirements.txt` comment. |
 | Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export); `-logging` and `-storage` are installed for Modules 3 and 4 | "One library per service we call" (`backend/requirements.txt`). |
@@ -67,7 +67,7 @@ about why it beat other options, that is marked.
 | Not used | Used instead | Why (from the repo) |
 |---|---|---|
 | React Router | `App.jsx` keeps `selectedSection` in React state and shows that section | `CLAUDE.md`: "Single-page dashboard: App.jsx swaps sections with React state. No router." PRD: navigate "without leaving the page". |
-| axios | Plain `fetch` in `api.js`, with our own `response.ok` check | `CLAUDE.md` Stack says "plain fetch"; `api.js` comment: fetch does not fail on HTTP errors, so we check ourselves. Why not axios beyond that: (reason not recorded, confirm with Rohit). |
+| axios | Plain `fetch` in `api.js`, with our own `response.ok` check | `CLAUDE.md` Stack says "plain fetch"; `api.js` comment: fetch does not fail on HTTP errors, so we check ourselves. Why fetch, not axios: built into the browser, no extra dependency; only a few calls, all in `api.js`; axios extras like interceptors aren't needed (from Rohit). |
 | Always calling GCP | Mock mode (`use_mock_data`) | "So the demo works without calling GCP" (`pipelines.py`); tests run "No Google Cloud calls" (`test_costs_api.py`). |
 | CORS middleware in FastAPI | Vite proxy | `main.py`: "No CORS setup needed: the Vite dev server proxies /api to port 8000." |
 | Service account key files | ADC | `CLAUDE.md`; `.gitignore` also blocks `*-key.json`. |
@@ -138,8 +138,8 @@ brackets.
 | File | What it does | Why it was created (why a separate file) | Created in | Imports / calls | Is used by |
 |---|---|---|---|---|---|
 | `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`) | none | Git |
-| `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, 0f testing commit) | none | Claude Code sessions, Rohit |
-| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (0f testing commit) | none | Rohit, for study and the demo |
+| `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`) | none | Claude Code sessions, Rohit |
+| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`) | none | Rohit, for study and the demo |
 | `H_Sai_Rohit.md` | The problem statement (PRD) | Kept in the repo so it can be followed "strictly" (`CLAUDE.md`) | `0a17f36` | none | `CLAUDE.md` points to it |
 | `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block |
 | `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`) | `gcloud` | Rohit, by hand |
@@ -1201,53 +1201,237 @@ Every number above matches the agreed expected values in 6.1.
 | 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the 848 kB chunk warning (from build plan; re-run 30 Oct) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
 
 ### 6.4 Checks I ran myself (cloud)
-Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). The list
-and purposes come from the build plan; commands use placeholders. Paste each output below.
+Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
+are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
+`<TRIAL_PROJECT_ID>`, `<COMPANY_PROJECT_ID>`, `<BUCKET>` (= `<project>-mlops`),
+`<COMPANY_ACCOUNT>`, `<TRIAL_ACCOUNT>`, `<PROJECT_NUMBER>`, `<BILLING_TABLE>` (table ID `<BILLING_TABLE_ID>`), `<RUN_ID>`, `<OTHER_BUCKET>`. Commands that create or change something,
+or cost money, were **not** re-run; they say "Ran successfully on …" with the evidence to show.
+Read-only checks (list / describe / show, dry runs) were re-run by Rohit on 30 Oct 2026 at
+about 13:55 IST (repo at `daec022`); their outputs are under **R1–R17**, with real IDs, accounts
+and bucket names replaced by placeholders.
 
-1. **Pick the gcloud profile.**
-   `gcloud config configurations activate <profile>` then `gcloud config configurations list`
+1. **gcloud profiles.**
+   History: `gcloud config configurations create company`, `gcloud config configurations rename default --new-name=trial`, `gcloud config set account <COMPANY_ACCOUNT>`, `gcloud config set project <COMPANY_PROJECT_ID>`, `gcloud config set ai/region asia-south1` (27 Oct); `gcloud config configurations activate trial|company`, `gcloud config list`, `gcloud config get project` (27–29 Oct).
    Meant to prove: gcloud points at the intended project and account.
-   Output: (paste your output here)
-2. **ADC login for the portal and pipeline script.**
-   Company: `gcloud auth login <COMPANY_ACCOUNT> --update-adc --force`; trial: `gcloud auth application-default login`
-   Meant to prove: the Python libraries can find credentials (no key file).
-   Output: (paste your output here)
-3. **One-time setup.**
-   `bash setup.sh <PROJECT_ID>`
+   Ran successfully on 27 Oct (profiles created; switched many times up to 29 Oct). Read-only re-run:
+   - R1 `gcloud config configurations list`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     NAME     IS_ACTIVE  ACCOUNT                         PROJECT             COMPUTE_DEFAULT_ZONE  COMPUTE_DEFAULT_REGION
+     company  True       <COMPANY_ACCOUNT>  <COMPANY_PROJECT_ID>
+     trial    False      <TRIAL_ACCOUNT>           <TRIAL_PROJECT_ID>
+     ```
+     What it shows: Two profiles: company (active) and trial, each with its own account and project.
+   - R2 `gcloud config list`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     [ai]
+     region = asia-south1
+     [core]
+     account = <COMPANY_ACCOUNT>
+     disable_usage_reporting = True
+     project = <COMPANY_PROJECT_ID>
+     [metrics]
+     environment = snap_google_cloud_cli_amd64
+     ```
+     What it shows: Company profile: account, project, `ai/region = asia-south1`.
+2. **ADC (credentials for the portal and the pipeline script).**
+   History: trial `gcloud auth login`, `gcloud auth application-default login`, `gcloud auth application-default set-quota-project <TRIAL_PROJECT_ID>` (27 Oct, again 29 Oct 23:04 for piece 6); company `gcloud auth login <COMPANY_ACCOUNT> --update-adc --force` (28 Oct 15:51, 29 Oct 10:51 and 23:12). The company's `gcloud auth application-default login` is blocked by Workspace, and the first `--update-adc` without `--force` failed re-authentication (from build plan). Checks: `gcloud auth application-default print-access-token > /dev/null && echo "ADC ok"` (27 and 28 Oct), the tokeninfo e-mail check (28 Oct), `grep -E '"quota_project_id"|"type"' ~/.config/gcloud/application_default_credentials.json` (29 Oct).
+   Meant to prove: the Python libraries find credentials with no key file.
+   Ran successfully on 27 Oct (trial) and 28 Oct (company); evidence: the portal loads real runs. Read-only re-run:
+   - R3 `gcloud auth list`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+             Credentialed Accounts
+     ACTIVE  ACCOUNT
+             <TRIAL_ACCOUNT>
+     *       <COMPANY_ACCOUNT>
+     
+     To set the active account, run:
+         $ gcloud config set account `ACCOUNT`
+     ```
+     What it shows: Both accounts are signed in; the company account is active.
+   - R4 `gcloud auth application-default print-access-token > /dev/null && echo "ADC ok"`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     ADC ok
+     ```
+     What it shows: ADC works (the portal and pipeline script can get a token, no key file).
+   - R5 `grep -E '"quota_project_id"|"type"' ~/.config/gcloud/application_default_credentials.json`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+       "type": "authorized_user",
+     ```
+     What it shows: The ADC file is `authorized_user` with no `quota_project_id`: known and harmless (from build plan). Each profile switch printed the matching "quota project" warning.
+3. **One-time setup (`setup.sh`).**
+   History: `bash setup.sh` on the trial (27 Oct 01:56, the version before 0d took an argument); `bash setup.sh` with no argument and `bash setup.sh <COMPANY_PROJECT_ID>` (27 Oct 23:38, testing the new usage line and prompt); `bash setup.sh <COMPANY_PROJECT_ID>` (28 Oct 14:19, after the owner granted create rights).
    Meant to prove: APIs on, bucket `gs://<BUCKET>`, Docker repo `mlops-repo`, service account `mlops-pipeline-sa`, roles granted (or a clear "not allowed" message).
-   Output: (paste your output here)
-4. **Least-privilege roles.**
-   `gcloud storage buckets get-iam-policy gs://<BUCKET>` and `gcloud projects get-iam-policy <PROJECT_ID>` (the exact flags used are not recorded)
-   Meant to prove: `storage.objectAdmin` on our bucket only; `aiplatform.user`, `logging.logWriter`, `artifactregistry.reader` on the project.
-   Output: (paste your output here)
+   Ran successfully on 27 Oct (trial) and 28 Oct (company); evidence: the bucket, `mlops-repo` and `mlops-pipeline-sa` in the Console (Cloud Storage, Artifact Registry, IAM → Service accounts), and the read-only listings in item 4. Not re-run (it creates resources).
+4. **What exists, permissions and least-privilege roles.**
+   History (0d inspection, 27–28 Oct, with `P=<COMPANY_PROJECT_ID>`): `gcloud projects describe $P --format="value(projectNumber)"`, `gcloud services list --enabled --project=$P`, `gcloud projects get-iam-policy $P --flatten="bindings[].members" --format="table(bindings.role, bindings.members)"` (and filtered to the user's own account), `gcloud storage buckets list --project=$P`, `gcloud iam service-accounts list --project=$P`, `gcloud artifacts repositories list --project=$P`, `bq ls --project_id=$P`, `gcloud resource-manager org-policies describe gcp.resourceLocations --project=$P --effective`, and the `testIamPermissions` API via curl. After setup (28 Oct): `gcloud storage buckets get-iam-policy gs://<BUCKET> --format="table(bindings.role, bindings.members)"` and `gcloud projects get-iam-policy <COMPANY_PROJECT_ID> --flatten="bindings[].members" --filter="bindings.members:mlops-pipeline-sa" --format="value(bindings.role)"`.
+   Meant to prove: which permissions the user had (0d), and that the service account has `storage.objectAdmin` on our bucket only plus `aiplatform.user`, `logging.logWriter`, `artifactregistry.reader` on the project.
+   Ran successfully on 27–28 Oct. Read-only re-run (company profile):
+   - R6 `gcloud services list --enabled --project=$P --format="value(config.name)" | grep -E 'aiplatform|storage|bigquery|logging|artifactregistry|compute|cloudbuild|^iam\.'`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     aiplatform.googleapis.com
+     artifactregistry.googleapis.com
+     bigquery.googleapis.com
+     bigqueryconnection.googleapis.com
+     bigquerydatapolicy.googleapis.com
+     bigquerydatatransfer.googleapis.com
+     bigquerymigration.googleapis.com
+     bigqueryreservation.googleapis.com
+     bigquerystorage.googleapis.com
+     cloudbuild.googleapis.com
+     compute.googleapis.com
+     iam.googleapis.com
+     logging.googleapis.com
+     storage-api.googleapis.com
+     storage-component.googleapis.com
+     storage.googleapis.com
+     ```
+     What it shows: All the APIs the PRD needs are enabled: aiplatform, artifactregistry, bigquery, cloudbuild, compute, iam, logging, storage.
+   - R7 `gcloud storage buckets list --project=$P --format="value(name,location)"`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     <BUCKET>      ASIA-SOUTH1
+     <OTHER_BUCKET>  ASIA
+     ```
+     What it shows: Our bucket is in ASIA-SOUTH1. A second bucket `<OTHER_BUCKET>` (location ASIA) exists in the project; `setup.sh` did not create it and the portal does not use it.
+   - R8 `gcloud storage buckets get-iam-policy gs://$P-mlops --format="table(bindings.role, bindings.members)"`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     ROLE                               MEMBERS
+     ['roles/storage.legacyBucketOwner', 'roles/storage.legacyBucketReader', 'roles/storage.legacyObjectOwner', 'roles/storage.legacyObjectReader', 'roles/storage.objectAdmin']  [['projectEditor:<COMPANY_PROJECT_ID>','projectOwner:<COMPANY_PROJECT_ID>'], ['projectViewer:<COMPANY_PROJECT_ID>'], ['projectEditor:<COMPANY_PROJECT_ID>', 'projectOwner:<COMPANY_PROJECT_ID>'], ['projectViewer:<COMPANY_PROJECT_ID>'], ['serviceAccount:mlops-pipeline-sa@<COMPANY_PROJECT_ID>.iam.gserviceaccount.com']]
+     ```
+     What it shows: `roles/storage.objectAdmin` on our bucket goes to `mlops-pipeline-sa` only; the four `legacy…` bindings are Google's defaults for project owners / editors / viewers.
+   - R9 `gcloud projects get-iam-policy $P --flatten="bindings[].members" --filter="bindings.members:mlops-pipeline-sa" --format="value(bindings.role)"`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     roles/aiplatform.user
+     roles/artifactregistry.reader
+     roles/logging.logWriter
+     ```
+     What it shows: The service account has exactly `aiplatform.user`, `artifactregistry.reader`, `logging.logWriter` at project level, and no project-wide storage role: least privilege confirmed.
+   - R10 `gcloud iam service-accounts list --project=$P --format="table(email,displayName)"`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     EMAIL                                                           DISPLAY NAME
+     <PROJECT_NUMBER>-compute@developer.gserviceaccount.com              Compute Engine default service account
+     mlops-pipeline-sa@<COMPANY_PROJECT_ID>.iam.gserviceaccount.com  MLOps pipeline service account
+     ```
+     What it shows: `mlops-pipeline-sa` exists; the Compute Engine default service account is Google-managed and not used.
+   - R11 `gcloud artifacts repositories list --project=$P --location=asia-south1`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     Listing items under project <COMPANY_PROJECT_ID>, location asia-south1.
+     
+          ARTIFACT_REGISTRY
+     REPOSITORY  FORMAT  MODE                 DESCRIPTION      LOCATION     LABELS  ENCRYPTION          CREATE_TIME          UPDATE_TIME          SIZE (MB)
+     mlops-repo  DOCKER  STANDARD_REPOSITORY  Docker images for the MLOps portal  asia-south1          Google-managed key  2026-10-28T14:20:30  2026-10-28T14:20:30  0
+     ```
+     What it shows: `mlops-repo` (DOCKER, asia-south1) created by `setup.sh` on 28 Oct, still empty (0 MB) until Module 4.
 5. **Sample pipeline, normal run.**
-   `.venv/bin/python pipelines/sample_pipeline.py`
-   Meant to prove: compile + submit works as `mlops-pipeline-sa`; a SUCCEEDED run appears in the dashboard.
-   Output: (paste your output here)
+   History: `.venv/bin/python pipelines/sample_pipeline.py` on the trial (27 Oct 13:30 and 15:30) and on the company project (28 Oct 16:01). Bash history shows each command once; the build plan records 4 trial successes and 3 company successes.
+   Meant to prove: compile + submit works as `mlops-pipeline-sa`; SUCCEEDED runs appear in the dashboard.
+   Ran successfully on 27 Oct (trial) and 28 Oct (company); evidence: SUCCEEDED `sample-training-pipeline-…` runs in the portal's Pipeline Dashboard and in Vertex AI → Pipelines, with run ID, `mlops-pipeline-sa` and labels `app=mlops-portal`, `pipeline=sample-training`. Not re-run (paid run).
 6. **Sample pipeline, failed run.**
-   `.venv/bin/python pipelines/sample_pipeline.py --fail`
+   History: `.venv/bin/python pipelines/sample_pipeline.py --fail` on the trial (27 Oct 15:28). The company's failed run (28 Oct, FAILED, from build plan) has no `--fail` line in the history.
    Meant to prove: a FAILED run with a NOT_TRIGGERED step for the dashboard and details view.
-   Output: (paste your output here)
-7. **Model file in the bucket.**
-   `gcloud storage ls -l gs://<BUCKET>/models/sample-model/`
-   Meant to prove: `save_model` uploaded `model.pkl`.
-   Output: (paste your output here)
-8. **Billing export table (trial).**
-   `bq show --format=prettyjson <BILLING_TABLE>`
-   Meant to prove: the table exists, is DAY-partitioned on `_PARTITIONTIME` and has `labels`, `credits`, `currency_conversion_rate`.
-   Output: (paste your output here)
-9. **The portal's exact SQL, run with bq (2b step A).**
-   `bq query --use_legacy_sql=false --maximum_bytes_billed=100000000 --parameter=run_id::<RUN_ID> --parameter=from_date::<FROM_DATE> --parameter=to_date::<TO_DATE> "$(cat ~/billing.sql)" | cat` (dry run with `--dry_run` first; `billing.sql` = `BILLING_QUERY` with `<BILLING_TABLE>` filled in)
-   Meant to prove: the query, parameters, partition filter and byte cap work on a real export (expected 4 rows for one run).
-   Output: (paste your output here)
+   Ran successfully on 27 Oct (trial) and 28 Oct (company, from build plan); evidence: the FAILED run in the dashboard; its details dialog shows `fail_on_purpose: true`, Train model FAILED, Save model NOT_TRIGGERED, and the "View logs" link finds `ValueError: Deliberate failure`. Not re-run (paid run).
+7. **Model file and pipeline outputs in the bucket.**
+   History: `gcloud storage ls -l gs://<BUCKET>/models/sample-model/` (27 Oct trial, 28 Oct company), `gcloud storage ls gs://<BUCKET>/pipeline-root/` (27 Oct); while checking the SDK's "bucket squatting" message: `gcloud storage buckets describe gs://<BUCKET>`, `gcloud storage ls --project=<TRIAL_PROJECT_ID>` (27 Oct).
+   Meant to prove: `save_model` uploaded `model.pkl`; step outputs land under `pipeline_root`; the bucket belongs to our project.
+   Ran successfully on 27 and 28 Oct. Read-only re-run (company bucket):
+   - R12 `gcloud storage ls -l gs://$P-mlops/models/sample-model/`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+            999  2026-10-28T10:52:12Z  gs://<BUCKET>/models/sample-model/model.pkl
+     TOTAL: 1 objects, 999 bytes (999.00B)
+     ```
+     What it shows: `model.pkl` (999 bytes) uploaded by the Save model step on 28 Oct.
+   - R13 `gcloud storage ls gs://$P-mlops/pipeline-root/`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     gs://<BUCKET>/pipeline-root/
+     
+     gs://<BUCKET>/pipeline-root/:
+     gs://<BUCKET>/pipeline-root/
+     gs://<BUCKET>/pipeline-root/<PROJECT_NUMBER>/
+     ```
+     What it shows: Step outputs live under `pipeline-root/<PROJECT_NUMBER>/`.
+8. **Billing export table.**
+   History: company (28 Oct): `bq ls` and `bq show` on the dataset and table the owner named; every spelling returned Access Denied, and the owner then confirmed the company has no billing export (from build plan). Trial (29 Oct): `bq ls --project_id=<TRIAL_PROJECT_ID> billing_export`, `bq show --format=prettyjson <BILLING_TABLE> | grep -A3 -E '"timePartitioning"|"numRows"|"numBytes"|"location"'`, `bq show --schema --format=prettyjson <BILLING_TABLE>`.
+   Meant to prove: the trial table exists, is DAY-partitioned on `_PARTITIONTIME` and has `labels`, `credits`, `currency_conversion_rate`.
+   Ran successfully on 29 Oct (trial). Read-only re-run (trial profile, metadata only, free):
+   - R14 `bq ls --project_id=$TP billing_export`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+                             tableId                         Type    Labels  Time Partitioning   Clustered Fields  
+      ----------------------------------------------------- ------- -------- ------------------- ------------------ 
+       <BILLING_TABLE_ID>   TABLE  DAY                                   
+     ```
+     What it shows: The trial billing export table, DAY-partitioned.
+   - R15 `bq show --format=prettyjson "$T" | grep -A3 -E '"timePartitioning"|"numRows"|"numBytes"|"location"'`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+       "location": "asia-south1",
+       "numActiveLogicalBytes": "189779",
+       "numActivePhysicalBytes": "421140",
+       "numBytes": "189779",
+       "numCurrentPhysicalBytes": "70944",
+       "numLongTermBytes": "0",
+       "numLongTermLogicalBytes": "0",
+     --
+       "numRows": "263",
+       "numTimeTravelPhysicalBytes": "350196",
+       "numTotalLogicalBytes": "189779",
+       "numTotalPhysicalBytes": "421140",
+     --
+                 "name": "location",
+                 "type": "STRING"
+               },
+               {
+     --
+             "name": "location",
+             "type": "RECORD"
+           },
+           {
+     --
+       "timePartitioning": {
+         "type": "DAY"
+       },
+       "type": "TABLE"
+     ```
+     What it shows: Location asia-south1, DAY partitioning, now 263 rows / 189,779 bytes (210 rows on 29 Oct; the export keeps adding rows).
+9. **Billing queries with bq (2b exploration and step A).**
+   History (29 Oct, trial profile): `bq query … --dry_run "$(cat ~/explore_billing.sql)"`, then the same with `--maximum_bytes_billed=100000000 --max_rows=500 --format=csv … | cat > ~/trial_billing_rows.csv`; the same pair for `~/explore_tasks.sql`; then the portal's exact `BILLING_QUERY` with its three parameters: `bq query --project_id=<TRIAL_PROJECT_ID> --location=asia-south1 --use_legacy_sql=false <parameters> --dry_run "$(cat ~/billing_query.sql)"` and the same with `--maximum_bytes_billed=100000000 --format=csv … | cat`.
+   Meant to prove: the query, parameters, partition filter and byte cap work on a real export (4 rows for one run).
+   Ran successfully on 29 Oct; evidence: `~/trial_billing_rows.csv` on the laptop and the step A result in the build plan (4 rows matching the CSV, 29,668 bytes read, ₹0). The real queries were not re-run (BigQuery bills them, even if only inside the free tier). Read-only re-run (dry run = free, nothing is read):
+   - R16 `bq query --project_id=$TP --location=asia-south1 --use_legacy_sql=false --parameter=run_id::<RUN_ID> --parameter=from_date::2026-10-26 --parameter=to_date::2026-11-01 --dry_run "$(cat ~/billing_query.sql)"`
+     Output (30 Oct 2026, about 13:55 IST):
+     ```
+     Query successfully validated. Assuming the tables are not modified, running this query will process 34955 bytes of data.
+     ```
+     What it shows: The portal's exact query is valid with its three parameters and would read only 34,955 bytes (about 35 KB) thanks to the `_PARTITIONTIME` window, far under the 100 MB cap (step A read 29,668 bytes on 29 Oct; the table has grown since).
 10. **Portal against the real trial export (2b piece 6).**
-    With `config.yaml` + ADC switched to the trial (safe switch recipe in the build plan): `curl -s http://localhost:8000/api/costs/<TRIAL_JOB_ID>` and `curl -s http://localhost:8000/api/cost-trends`
-    Meant to prove: `query_billing_rows` works end to end with real ADC; actual cost, difference and % error from real rows.
-    Output: (paste your output here)
-11. **No endpoints left running (cost check).**
-    `gcloud ai endpoints list --region=asia-south1`
-    Meant to prove: nothing is billing by the hour.
-    Output: (paste your output here)
+    History (29 Oct): `gcloud config configurations activate trial`, `gcloud auth application-default login`, `gcloud auth application-default set-quota-project <TRIAL_PROJECT_ID>` (23:04–23:05), the portal's routes on the trial config, then back: `gcloud config configurations activate company`, `gcloud auth login <COMPANY_ACCOUNT> --update-adc --force` (23:12).
+    Meant to prove: `query_billing_rows` works end to end with real ADC.
+    Ran successfully on 29 Oct (about 23:05–23:13); evidence: the result recorded in the build plan (`actual_error` None, actual ₹3.53016 = $0.0367768, estimate $0.0606469, +64.91%; trends ₹17.542377 for 5 runs). Not re-run (needs the config and ADC switch and runs a real BigQuery query).
+11. **Nothing left running (cost check).**
+    History: `gcloud ai endpoints list --region=asia-south1` (27 Oct 17:52, 28 Oct 02:03, 29 Oct 23:31) and `gcloud ai custom-jobs list --region=asia-south1 --filter="state=JOB_STATE_RUNNING"` (27 Oct).
+    Meant to prove: no endpoint or job is billing by the hour.
+    Ran successfully each time with 0 items (from build plan). Read-only re-run:
+    - R17 `gcloud ai endpoints list --region=asia-south1` and `gcloud ai custom-jobs list --region=asia-south1 --filter="state=JOB_STATE_RUNNING"`
+      Output (30 Oct 2026, about 13:55 IST):
+      ```
+      Using endpoint [https://asia-south1-aiplatform.googleapis.com/]
+      Listed 0 items.
+      Using endpoint [https://asia-south1-aiplatform.googleapis.com/]
+      Listed 0 items.
+      ```
+      What it shows: 0 endpoints and 0 running custom jobs: nothing is billing by the hour.
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -1384,4 +1568,5 @@ Module 1 mapping).
 | Date | Part added | Commit of the notes update |
 |---|---|---|
 | 30 Oct 2026 | First version: 0a, 0b, 0c, 0d, 0e, 1a, 1b, 1c, 2a, 2b | `ea65c94` |
-| 30 Oct 2026 | New section 6 "Testing & verification" (test inventory with hand calculations, outputs re-run at `ea65c94`, checks per part, cloud checks to paste, test gaps). Changed earlier sections: every part's "Tests & checks" now links to section 6; "reason not recorded" spots filled from qa-prep.md and the build plan (Vite, MUI, Recharts, axios and nothing else still open); backend and frontend start commands added to the cheat sheet; cheat sheet and changelog renumbered to 7 and 8 | the `0f:` commit "testing & verification section in dev notes" (`git log --oneline --grep="testing & verification"`) |
+| 30 Oct 2026 | New section 6 "Testing & verification" (test inventory with hand calculations, outputs re-run at `ea65c94`, checks per part, cloud checks to paste, test gaps). Changed earlier sections: every part's "Tests & checks" now links to section 6; "reason not recorded" spots filled from qa-prep.md and the build plan (Vite, MUI, Recharts, axios and nothing else still open); backend and frontend start commands added to the cheat sheet; cheat sheet and changelog renumbered to 7 and 8 | `b97503c` "0f: testing & verification section in dev notes", plus `daec022` (adds `docs/DEV_NOTES.md` itself to the file map; missed in `b97503c` because the copied file arrived late) |
+| 30 Oct 2026 | Filled the last four "why" spots (Vite, MUI, Recharts, fetch vs axios; from Rohit). Rebuilt 6.4 from Rohit's shell history: commands per item with placeholders, "Ran successfully on …" + evidence for setup.sh, pipeline submits, real bq queries and piece 6 (not re-run), and real outputs R1–R17 of the read-only checks Rohit re-ran at about 13:55 IST | the `0f:` commit "fill open reasons and cloud outputs in dev notes" |
