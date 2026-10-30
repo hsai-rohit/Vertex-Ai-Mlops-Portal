@@ -43,3 +43,8 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 - Commit each piece only after checks pass. Message starts with the part prefix (e.g. "2a: ..."). Run git status first, add files by name (never git add -A or git add .), and never commit config.yaml, .venv, node_modules, frontend/dist, keys or tokens.
 - Never run git push --force, git reset --hard, rebase or amend without asking.
 - Never run gcloud, bq or gsutil, and never start anything that costs money or deletes cloud resources. Write the command for me instead and I'll run it.
+- After a part's code commits pass checks, update docs/DEV_NOTES.md before starting the next part:
+  add the part's build-log section (same template), update the connections map, file map,
+  part-relations table, PRD checklist and demo cheat sheet if they changed, and add a changelog
+  row. Commit it separately as '<part>: dev notes'. Don't rewrite earlier sections unless the
+  code they describe changed; if it did, fix the section and say so in the changelog.
