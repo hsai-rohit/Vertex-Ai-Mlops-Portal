@@ -1,0 +1,19 @@
+# Packaging for the logging SDK, so pipeline images can "pip install" it
+# instead of copying mlops_logger.py around.
+
+# Which tool builds the wheel (pip/uv read this first).
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+# The package's name, version and what it needs to run.
+[project]
+name = "mlops-logger"
+version = "0.1.0"
+description = "Structured JSON logging for Vertex AI pipeline steps (Cloud Logging via stdout)"
+requires-python = ">=3.9"
+dependencies = []  # standard library only
+
+# Ship exactly one module; listing it stops the test file from being packaged.
+[tool.setuptools]
+py-modules = ["mlops_logger"]

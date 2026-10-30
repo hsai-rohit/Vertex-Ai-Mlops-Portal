@@ -9,6 +9,9 @@ config.yaml
 __pycache__/
 *.pyc
 .pytest_cache/
+# SDK build outputs (made by "uv build" / pip)
+sdk/build/
+*.egg-info/
 
 # --- Frontend (Node) ---
 node_modules/
