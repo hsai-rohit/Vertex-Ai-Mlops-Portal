@@ -48,3 +48,6 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
   part-relations table, PRD checklist and demo cheat sheet if they changed, and add a changelog
   row. Commit it separately as '<part>: dev notes'. Don't rewrite earlier sections unless the
   code they describe changed; if it did, fix the section and say so in the changelog.
+  After each part, also add its new tests to the test inventory, re-run pytest, lint and the
+  curl checks, paste the fresh outputs with the date and commit hash, and update the
+  test-gaps list.

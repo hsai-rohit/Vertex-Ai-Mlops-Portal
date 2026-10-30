@@ -3,8 +3,10 @@
 These notes record what has been built, part by part, so the project can be studied
 without walking through every commit. Everything here comes from the repo itself:
 `git log`, `git show`, the current code, `H_Sai_Rohit.md` (the PRD) and `CLAUDE.md`.
-Where neither a commit nor the code says *why* something was done, the text says
-**(reason not recorded, confirm with Rohit)**.
+Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
+"(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
+**(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
+with real outputs re-run on 30 Oct 2026.
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<BUCKET>` (=
 `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`. The real values live only in `config.yaml`,
@@ -37,7 +39,7 @@ A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 | PRD module | State | Where |
 |---|---|---|
 | 1. Vertex AI Pipeline Dashboard | Done (execution graph, which the PRD marks optional, not built) | `backend/pipelines.py`, `sections/PipelineDashboard.jsx`, `PipelineToolbar.jsx`, `PipelineDetails.jsx` |
-| 2. Pipeline Cost Analysis | Done, with partial points listed in the PRD checklist (section 6) | `backend/costs.py`, `backend/billing.py`, `sections/CostAnalysis.jsx` + 4 display files |
+| 2. Pipeline Cost Analysis | Done, with partial points listed in the PRD checklist (section 7) | `backend/costs.py`, `backend/billing.py`, `sections/CostAnalysis.jsx` + 4 display files |
 | 3. Production Logging SDK + viewer | Pending (placeholder section) | `sections/LogViewer.jsx` |
 | 4. Model Registration | Pending (placeholder) | `sections/ModelRegistry.jsx` |
 | 5. Model Deployment | Pending (placeholder) | `sections/ModelDeployment.jsx` |
@@ -58,7 +60,7 @@ about why it beat other options, that is marked.
 | Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export); `-logging` and `-storage` are installed for Modules 3 and 4 | "One library per service we call" (`backend/requirements.txt`). |
 | PyYAML | Reads `config.yaml` (`yaml.safe_load`) | All settings live in `config.yaml` (`CLAUDE.md`). |
 | pytest + httpx | Unit tests and mock-mode API tests (`TestClient` needs httpx) | `CLAUDE.md` Stack; httpx comment in `backend/requirements.txt`. |
-| oxlint | Lints the frontend (`npm --prefix frontend run lint`) | (reason not recorded, confirm with Rohit) |
+| oxlint | Lints the frontend (`npm --prefix frontend run lint`) | It came with the Vite React template as its linter (from build plan). |
 | Application Default Credentials (ADC) | Google libraries find the login automatically; no key file in code | PRD: "Authentication: Google Cloud IAM / Application Default Credentials"; `CLAUDE.md`: "no key files in the code". |
 
 ### Alternatives we did not use
@@ -70,7 +72,7 @@ about why it beat other options, that is marked.
 | CORS middleware in FastAPI | Vite proxy | `main.py`: "No CORS setup needed: the Vite dev server proxies /api to port 8000." |
 | Service account key files | ADC | `CLAUDE.md`; `.gitignore` also blocks `*-key.json`. |
 | A backend route for CSV | Browser builds the file (`csv.js`) | "so no backend route is needed" (`csv.js`). |
-| Filtering on the server | Filtering in the browser | Commit `1b7f75e` says "filtered in the browser". Why: (reason not recorded, confirm with Rohit). |
+| Filtering on the server | Filtering in the browser | Commit `1b7f75e` says "filtered in the browser". Why: "simple to explain; fine for demo-sized data" (from build plan); the backend already sends every run, so filtering is instant and needs no new endpoint or cloud calls; with thousands of runs the filters would move to `PipelineJob.list(filter=..., order_by=...)` with paging (from qa-prep.md). |
 
 ---
 
@@ -146,12 +148,12 @@ brackets.
 | `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`) |
 | `backend/mock_data.json` | Sample runs, run details and billing rows for mock mode | Data, not code; read by `load_mock_data()` | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | none | `config.load_mock_data()` |
 | `backend/costs.py` | Module 2: estimate maths (Approach 2), compare, the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py` |
-| `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring); also keeps `costs.py` near 200 lines (reason for the split beyond the docstring: not recorded, confirm with Rohit) | `656718a` (`cad4326`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
+| `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring). Agreed exception to "one module = one backend file": the PRD splits Module 2 into two independent approaches, so `costs.py` = Approach 2 + routes and `billing.py` = Approach 1; "one file per approach" is easier to explain than an extra glue file (from build plan) | `656718a` (`cad4326`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
 | `backend/conftest.py` | Empty file | "its presence makes pytest put backend/ on the import path, so tests can 'import costs'" | `5faf9b1` | none | pytest |
 | `backend/tests/test_costs.py` | 11 unit tests for the estimate maths and `compare_costs` | Hand-checked expected values, agreed 29 Oct | `5faf9b1` (`1cf1701`) | `costs` | pytest |
 | `backend/tests/test_costs_api.py` | 14 mock-mode API tests for `/api/costs/{job_id}`, `/api/cost-trends`, `/api/pipelines/{job_id}` | API tests with `TestClient`, no Google calls (workflow rule in `CLAUDE.md` / 0e) | `6782bf3` (`abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `main.app`, `costs`, `config.settings` | pytest |
 | `backend/tests/test_billing.py` | 12 unit tests for `billing.py` | Hand-checked values; round rate 88 INR/USD so sums are easy | `656718a` | `billing` | pytest |
-| `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Came with the Vite project (reason not recorded, confirm with Rohit) | `be5656f` | none | Git |
+| `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
 | `frontend/index.html` | The one HTML page; loads `/src/main.jsx` | Vite's entry page (single-page app) | `be5656f` | `main.jsx` | browser, Vite |
 | `frontend/package.json` | npm packages and scripts (`dev`, `build`, `lint`) | Frontend dependency list | `be5656f` (`423196c` added recharts) | none | npm |
@@ -167,7 +169,7 @@ brackets.
 | `frontend/src/sections/PipelineDetails.jsx` | Details dialog for one run: logs button, parameters table, tasks table | "Loads its own run's details, so the dashboard only has to remember which run is open" (`CLAUDE.md` exception added in `3c2b7fa`) | `0f8c259` (`3c2b7fa`) | `api.js` (`getPipelineDetails`), `format.js`, `StatusChip` | `PipelineDashboard.jsx` |
 | `frontend/src/sections/CostAnalysis.jsx` | Module 2 section: run picker, loads cost and trends, `formatCost` | Module 2's one section file | `be5656f` placeholder (`abeb3d8`, `1cf1701`, `423196c`) | `api.js`, `CostBreakdown`, `CostTrends` | `App.jsx` |
 | `frontend/src/sections/CostBreakdown.jsx` | Estimated cost cards, per-step table (estimated + allocated actual), CSV export | Display-only part of Module 2 ("No fetching or state") | `abeb3d8` (`1cf1701`, `423196c`) | `csv.js`, `format.js`, `ActualCostCards`, `SummaryCard` | `CostAnalysis.jsx` |
-| `frontend/src/sections/ActualCostCards.jsx` | Exact-cost cards (Approach 1), difference, % error | Display-only; split out in `1cf1701` (reason for the split: keeps `CostBreakdown.jsx` under ~200 lines per the `CLAUDE.md` rule; not stated in the commit, confirm with Rohit) | `1cf1701` | `format.js`, `SummaryCard` | `CostBreakdown.jsx` |
+| `frontend/src/sections/ActualCostCards.jsx` | Exact-cost cards (Approach 1), difference, % error | Display-only; split out in `1cf1701` under the child-component rule: when a section passes ~200 lines, a display-only part moves into its own file in `sections/` (from build plan). With it split out, `CostBreakdown.jsx` is 151 lines and `ActualCostCards.jsx` 97 | `1cf1701` | `format.js`, `SummaryCard` | `CostBreakdown.jsx` |
 | `frontend/src/sections/SummaryCard.jsx` | `SummaryCard` and `CardRow` | "Shared by CostBreakdown and ActualCostCards" | `1cf1701` | MUI | `CostBreakdown.jsx`, `ActualCostCards.jsx` |
 | `frontend/src/sections/CostTrends.jsx` | Daily / monthly bar charts, cost per pipeline table, daily CSV export | Display-only; "CostAnalysis loads the trends once and passes them in" | `423196c` | `recharts`, `csv.js`, MUI | `CostAnalysis.jsx` |
 | `frontend/src/sections/LogViewer.jsx` | Placeholder ("Coming soon") | One section per PRD module, created up front in 0b | `be5656f` | MUI | `App.jsx` |
@@ -249,7 +251,7 @@ grant roles.
 
 **Key functions.** None (shell script and config only).
 
-**Tests & checks.** None in this part (tests start in 2a).
+**Tests & checks.** No automated tests (pytest starts in 2a). Verified by running `setup.sh` on the real projects and `git check-ignore -v config.yaml`; see [6.3 Checks per part](#63-checks-per-part), row 0a, and [6.4](#64-checks-i-ran-myself-cloud) items 1–4.
 
 **Problems we hit & fixes.** The first `setup.sh` and `CLAUDE.md` had the trial project
 ID written in them; part 0d (`8321aee`) removed it. The value is still in the history of
@@ -316,7 +318,7 @@ Vite proxy → `health()` in `main.py` → reads `settings` →
 | `getStatusText` | `frontend/src/App.jsx` | Top-bar text for loading / error / connected |
 | `App`, `TopBar`, `SideMenu` | `frontend/src/App.jsx` | Layout and section switching |
 
-**Tests & checks.** No tests yet. Check: `curl -s http://localhost:8000/api/health`.
+**Tests & checks.** No pytest test. Covered by the `/api/health` curl in [6.2](#62-real-outputs) (200, re-run 30 Oct) and browser checks; see [6.3 Checks per part](#63-checks-per-part), row 0b.
 
 **Problems we hit & fixes.** (none recorded in the commits)
 
@@ -382,8 +384,7 @@ model → `gs://<BUCKET>/models/sample-model/model.pkl`.
 | `compile_pipeline` | same | Compiles to `sample_pipeline.json` |
 | `submit_pipeline` | same | Creates and submits the `PipelineJob` as the service account |
 
-**Tests & checks.** No automated tests. Checked by running it (Rohit runs pipeline runs
-himself, `CLAUDE.md`).
+**Tests & checks.** No automated tests. Verified by real Vertex AI runs (succeeded and `--fail`) that Rohit submitted himself; see [6.3 Checks per part](#63-checks-per-part), row 0c, and [6.4](#64-checks-i-ran-myself-cloud) items 5–6.
 
 **Problems we hit & fixes.**
 - Google's FutureWarning about Python 3.11 support ending "in Oct 2027; harmless, hidden
@@ -449,7 +450,7 @@ account → 3 project roles (message if not allowed) → bucket role.
 
 **Key functions.** None (shell script).
 
-**Tests & checks.** None automated.
+**Tests & checks.** No automated tests. Verified by running `setup.sh` on the company project and checking the IAM bindings; see [6.3 Checks per part](#63-checks-per-part), row 0d, and [6.4](#64-checks-i-ran-myself-cloud) items 3–4.
 
 **Problems we hit & fixes.** In the company project the script stopped (because of
 `set -e`) when it was not allowed to enable APIs or grant project roles. Fix: `> /dev/null
@@ -485,8 +486,11 @@ Also git-ignored `.claude/settings.local.json` ("personal Claude Code permission
 shared").
 
 **Why this way, not another.** Expected values come from the prompt, "don't derive them
-from the code", so tests check what the code *should* do. Other reasons:
-(reason not recorded in the repo, confirm with Rohit).
+from the code", so tests check what the code *should* do. Goal of the part: "hand routine
+checks and commits to Claude Code safely, so Sai Rohit's time goes into understanding the
+code" (from build plan). gcloud / bq / gsutil stay with Rohit because the snap-installed
+gcloud crashes inside Claude Code's sandbox and, on purpose, for least privilege; they are
+on Claude Code's deny list (from build plan).
 
 **Commits.**
 | Hash | Message | Files touched | What changed | Why its own step |
@@ -499,7 +503,7 @@ from the code", so tests check what the code *should* do. Other reasons:
 
 **Key functions.** None.
 
-**Tests & checks.** Defines the checks used from 2a on.
+**Tests & checks.** Nothing to test (rules only). It defines the checks used from 2a on; see [6.3 Checks per part](#63-checks-per-part), row 0e.
 
 **Problems we hit & fixes.** (none recorded in the commit)
 
@@ -573,8 +577,7 @@ job → JSON list → `setRuns` → table. One item:
 | `load_mock_data` | `backend/config.py` | Reads one section of `mock_data.json` |
 | `PipelineTable`, `PipelineContent` | `PipelineDashboard.jsx` | Table; spinner / error / empty / table |
 
-**Tests & checks.** No automated tests for `job_to_dict` yet (see Known limitations).
-Check: `curl -s http://localhost:8000/api/pipelines` returns 3 runs in mock mode.
+**Tests & checks.** No pytest test for `job_to_dict` or `/api/pipelines` (see [6.5 Test gaps](#65-test-gaps)). Covered by the `/api/pipelines` curl in [6.2](#62-real-outputs) (3 mock runs, re-run 30 Oct), curl on real runs and browser checks; see [6.3 Checks per part](#63-checks-per-part), row 1a.
 
 **Problems we hit & fixes.**
 - The whole page scrolled sideways with the wide table. Fix: `minWidth: 0` on the main
@@ -644,7 +647,7 @@ Refresh → `handleRefresh()` → spinner → `loadRuns()` → `GET /api/pipelin
 | `PipelineToolbar` | `PipelineToolbar.jsx` | Display-only controls; values and setters passed in as props |
 | `formatTime`, `formatDuration`, `formatLabels` | `format.js` | UTC → local time; `411 → "6m 51s"`; labels → `key=value, ...` |
 
-**Tests & checks.** Lint; browser checks (frontend has no unit tests).
+**Tests & checks.** Frontend only, no unit tests. Covered by lint and build ([6.2](#62-real-outputs)) and browser checks of every control on mock and real runs; see [6.3 Checks per part](#63-checks-per-part), row 1b.
 
 **Problems we hit & fixes.**
 - `.sort()` changes the list in place, "and React state must never be changed
@@ -659,7 +662,7 @@ rule is reused by every Module 2 display file.
 Oldest, press Refresh. `curl -s http://localhost:8000/api/pipelines`.
 
 **Be ready to answer.**
-- *Why filter in the browser?* The full list is already loaded; filtering it again on each keystroke needs no extra request. (Why not server-side beyond that: reason not recorded, confirm with Rohit.)
+- *Why filter in the browser?* The backend already sends every run and a demo project has a handful, so filtering in JavaScript is instant and needs no new endpoint or cloud calls; while typing, the uvicorn log shows no new requests. With thousands of runs I'd move the filters to the server (`PipelineJob.list()` accepts `filter` and `order_by`) and add paging (from qa-prep.md).
 - *Why sort by creation time, not start time?* A pending or queued run has no start time yet.
 - *Why copy before sorting?* `.sort()` mutates the array, and React state must not be changed directly.
 - *Why is the toolbar its own file?* `CLAUDE.md`: if a section passes ~200 lines, move a display-only part into its own file.
@@ -686,8 +689,8 @@ used by each task, Runtime per task, Pipeline parameters, Links to Cloud Logging
   shows the previous run's data".
 - Log links open the run's own time window, "not the default 'last 1 hour', so older runs
   don't show an empty page".
-- The execution graph (optional in the PRD) was not built: (reason not recorded, confirm
-  with Rohit).
+- The execution graph was not built: it is optional in the PRD, so it was skipped (from
+  build plan). No further reason is recorded.
 
 **Commits.**
 | Hash | Message | Files touched | What changed | Why its own step |
@@ -729,9 +732,7 @@ JSON → dialog tables. Shape (today, after 2a/2b added fields):
 | `PipelineDetails`, `ParametersTable`, `TasksTable`, `renderTaskLogs` | `PipelineDetails.jsx` | Dialog and its tables |
 | `StatusChip` | `StatusChip.jsx` | Chip colour per status |
 
-**Tests & checks.** `test_pipeline_details_now_include_status` (added in 2a) and
-`test_unknown_run_is_404` (via the cost route) cover the details route in mock mode.
-Check: `curl -s http://localhost:8000/api/pipelines/demo-training-pipeline-20261021170000`.
+**Tests & checks.** No pytest test was written in 1c; two later tests touch the details route in mock mode: A10 `test_pipeline_details_now_include_status` and A4 `test_unknown_run_is_404` ([6.1](#61-test-inventory)). Covered by the three details curls and the 404 curl in [6.2](#62-real-outputs), plus Console log links and browser checks; see [6.3 Checks per part](#63-checks-per-part), row 1c.
 
 **Problems we hit & fixes.**
 - The Console hangs on fractional seconds in `timeRange`: use whole seconds
@@ -829,18 +830,7 @@ Reuses the 1c task data (machine type + runtime per step).
 | `RunPicker`, `CostContent` | same | Run dropdown; spinner / error / empty / cost |
 | `CostBreakdown`, `TaskCostTable` | `CostBreakdown.jsx` | Cards and per-step table |
 
-**Tests & checks.** `test_costs.py` (11 tests) and the 2a part of `test_costs_api.py`.
-Hand-checked pricing inputs (`TEST_PRICING`, same as `config.example.yaml`):
-- e2-highmem-2: 2 × $0.0301 + 16 × $0.00404 = **$0.12484 / h**
-- default disk: 100 GB × $0.000321 = **$0.0321 / h** → step total **$0.15694 / h**
-- 1 h e2-highmem-2 (t1): compute 0.12484, storage 0.0321, total 0.15694
-- 30 min (t2): 0.06242 + 0.01605 = 0.07847
-- n1-standard-4 + 1 × T4, 1 h (t3): 0.26215 + 0.4715 + 0.0321 = 0.76575
-- never ran (t4): all 0, `price_known` True; unknown machine (t5): compute 0, storage 0.0321, `price_known` False
-- run fee $0.03 once per run
-- mock SUCCEEDED run (142 + 195 + 75 = 412 s): 0.15694 × 412 / 3600 + 0.03 = **$0.04796091**, High
-- mock FAILED run (132 + 82 s, save-model never ran): **$0.03932921**, High
-- mock RUNNING run: **$0.04259879**, Medium
+**Tests & checks.** 17 tests: C1–C11 in `test_costs.py` (estimate maths with fixed agreed prices) and A1–A5, A10 in `test_costs_api.py` (mock-mode API), each with its hand calculation in [6.1 Test inventory](#61-test-inventory). Key numbers: e2-highmem-2 step = $0.15694/h; mock SUCCEEDED run = $0.04796091 (High). Fresh outputs (all passed, 30 Oct) in [6.2](#62-real-outputs); other checks in [6.3 Checks per part](#63-checks-per-part), row 2a.
 
 **Problems we hit & fixes.**
 - The details response had no run status, so confidence couldn't be worked out; `status`
@@ -959,19 +949,7 @@ estimate (2a) → `actual_cost_of_run(details, estimate)` → `billing_configure
 | `CostTrends`, `TrendChart`, `exportDailyTrend` | `CostTrends.jsx` | Charts, per-pipeline table, CSV |
 | `toCsv`, `downloadCsv` | `csv.js` | Quote every cell; download as a file |
 
-**Tests & checks.** `test_billing.py` (12) and the 2b part of `test_costs_api.py`.
-Hand-checked values:
-- SKU categories (t1): fee, core, RAM → compute; SSD PD → storage; T4 GPU → accelerator; inter-zone egress → network.
-- INR→USD per row (t5): 88 INR at 88 + 270 INR at 90 = 1 + 3 = **$4.00** (an average rate of 89 would give 4.0225).
-- Mock SUCCEEDED run (rows copied from a real trial run, rate 95.98875 INR/USD): fee 2.879663 + core 0.250645 + RAM 0.268693 + disk 0.131159 = **₹3.530160** → compute ₹3.399001, storage ₹0.131159 → **$0.03677681**.
-- Comparison: 0.04796091 − 0.03677681 = **+$0.01118410**, % error = 0.0111841 / 0.0367768 × 100 = **+30.41%**.
-- Per-task allocation: non-fee cost 3.530160 − 2.879663 = ₹0.650497, split 142 : 195 : 75 → **₹0.224200, ₹0.307881, ₹0.118416**; Run level row = fee **₹2.879663** (≈ $0.0300).
-- Allocation with all estimates 0 (t7): everything (₹8.88) at Run level.
-- Mock FAILED run: allocation ₹0.339511, ₹0.210909, ₹0 (never ran), Run level ₹2.879662; % error +10.06%.
-- Trends (mock): 4 days, months 2026-09 ₹7.072826 and 2026-10 ₹6.960242; per pipeline: demo-training, 4 runs, ₹14.033068.
-- UTC days (t9): 2026-10-31T20:00Z is 1 Nov in IST but counts in October.
-- Partition windows (t11): created 2026-10-27 → read 2026-10-26 to 2026-11-01 (exclusive); trends on 2026-10-29 → 2026-08-01 to 2026-10-30.
-- Error handling: billing error keeps the estimate (200 + `actual_error`); trends error is 502; no billing table → `billing_export_configured: false`, empty lists.
+**Tests & checks.** 20 tests: B1–B12 in `test_billing.py` (billing maths with hand-made rows) and A6–A9, A11–A14 in `test_costs_api.py` (exact cost, trends and error paths in mock mode), each with its hand calculation in [6.1 Test inventory](#61-test-inventory). Key numbers: mock SUCCEEDED actual ₹3.530160 = $0.03677681, difference +$0.01118410, +30.41%. Fresh outputs (all passed, 30 Oct) in [6.2](#62-real-outputs); the real BigQuery query on the trial export is in [6.4](#64-checks-i-ran-myself-cloud) items 8–10; see [6.3 Checks per part](#63-checks-per-part), row 2b.
 
 **Problems we hit & fixes.**
 - Billing rows can have different exchange rates on different days → convert row by row;
@@ -1000,7 +978,7 @@ CSV; scroll to the trends charts and per-pipeline table; Export CSV.
 - *How do you keep BigQuery costs low?* `_PARTITIONTIME` limits the days read, and `maximum_bytes_billed = 100 MB` makes BigQuery refuse anything bigger (worst case about $0.0006).
 - *How is cost per task possible if billing has no task names?* It's an allocation: the run's non-fee cost is split by each step's share of the estimate; the fee stays at Run level. The screen says so.
 - *Why compare in USD?* The estimate is in USD; each billing row is converted with its own day's rate.
-- *Why is the estimate 30% higher than actual?* The fee matches almost exactly ($0.0300 vs $0.03); the gap is machine time: estimated $0.0180 vs billed $0.0068 for that run. (Why the gap exists: reason not recorded, confirm with Rohit.)
+- *Why is the estimate higher than actual?* The fee matches almost exactly ($0.0300 vs $0.03); the gap is machine time: estimated $0.0180 vs billed $0.0068 on the mock run. On a real trial run the portal showed estimate $0.0606 vs actual $0.0368 (+64.9%): the estimate counts about 11.7 machine-minutes (Vertex's step runtimes), billing about 2.6, so most likely billing counts only the time a step's machine is running, not provisioning and tear-down. That is a conclusion from the numbers, not something Google states; the estimate formula was left unchanged on purpose (from qa-prep.md).
 
 ---
 
@@ -1021,15 +999,289 @@ CSV; scroll to the trends charts and per-pipeline table; Export CSV.
 
 ---
 
-## 6. Tech demo cheat sheet
+## 6. Testing & verification
+
+Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 Oct") or
+taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
+terminal outputs were not saved, so none are invented here.
+
+### 6.1 Test inventory
+37 test functions in `backend/tests/`. IDs: **C** = `test_costs.py`, **B** = `test_billing.py`,
+**A** = `test_costs_api.py`. Expected values were worked out by hand and agreed before each
+test was written (file docstrings: "agreed on 29 Oct").
+
+**How the tests are set up**
+- `backend/conftest.py` is empty on purpose. pytest finds it and puts `backend/` on the import
+  path, so the tests can write `import costs`, `import billing`, `from main import app`.
+- `config.py` reads `config.yaml` when it is imported, so a `config.yaml` must exist for the
+  tests to start (any values; the maths tests don't use them).
+- `test_costs.py` passes its own `TEST_PRICING` dict (a copy of the pricing block in
+  `config.example.yaml`) into the estimate functions, so editing `config.yaml` can't change
+  the expected values. `test_billing.py` builds rows with `make_row()`, mostly at a round rate
+  of 88 INR/USD so the sums are easy to check by hand.
+- `test_costs_api.py` calls the real FastAPI app with `TestClient` (needs `httpx`). An
+  autouse fixture runs `monkeypatch.setitem(settings, "use_mock_data", True)` before every test:
+  all modules share that one `settings` dict, so every route uses `mock_data.json` and no
+  Google call happens; monkeypatch puts the old value back after each test.
+- A few tests use monkeypatch to go further: switch mock mode off and blank `billing_table`
+  (A5, A13), or replace `costs.load_billing_rows` / `costs.load_all_billing_rows` with a
+  function that raises `Exception("boom")` (A9, A14).
+- Money is compared with `pytest.approx(..., abs=1e-6)` (6 decimals), percentages to 3
+  decimals, because floats can't hold some decimals exactly.
+
+**Prices used (TEST_PRICING, USD per hour):** e2-highmem-2 = 2 × 0.0301 + 16 × 0.00404 =
+**0.12484**; n1-standard-4 = 4 × 0.0436 + 15 × 0.00585 = **0.26215**; T4 = **0.4715**; boot disk
+100 GB × 0.000321 = **0.0321**; run fee **0.03** per run. So one e2-highmem-2 step costs
+0.12484 + 0.0321 = **0.15694 per hour**.
+
+**test_costs.py (part 2a, commit `5faf9b1`; fee assert added in `1cf1701`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| C1 | `test_t1_one_hour_e2_highmem_2` | Cost of one step, one hour | e2-highmem-2, no GPU, 3600 s | compute 0.12484, accelerator 0, storage 0.0321, total 0.15694, `price_known` True | 1 h × 0.12484; 1 h × 0.0321; sum |
+| C2 | `test_t2_half_hour_e2_highmem_2` | Runtime is scaled by hours | e2-highmem-2, 1800 s | compute 0.06242, storage 0.01605, total 0.07847 | 0.5 h × 0.12484 and × 0.0321 |
+| C3 | `test_t3_n1_standard_4_with_one_t4` | GPU cost is added | n1-standard-4 + 1 × T4, 3600 s | compute 0.26215, accelerator 0.4715, storage 0.0321, total 0.76575 | 0.26215 + 1 × 0.4715 + 0.0321 |
+| C4 | `test_t4_step_that_never_ran_costs_nothing` | NOT_TRIGGERED step | machine None, runtime None | all 0, `price_known` True | No runtime = never ran = exactly $0 (known for sure) |
+| C5 | `test_t5_unknown_machine_counts_compute_as_zero` | Machine missing from the table | a2-highgpu-1g, 3600 s | compute 0, storage 0.0321, total 0.0321, `price_known` False | No price → 0 and flagged; disk still counted 1 h × 0.0321 |
+| C6 | `test_failed_run_from_1c` | Whole FAILED run (runtimes from a real 1c run) | steps 722 s, 203 s, never ran; FAILED | compute 0.06207694 (incl. fee), storage 0.00824792, estimated 0.07032486, High, USD, order a, b, c | 925 s: 0.12484 × 925/3600 = 0.03207694 + 0.03 fee; 0.0321 × 925/3600 = 0.00824792; sum 0.07032486 |
+| C7 | `test_succeeded_run_from_1c` | Whole SUCCEEDED run | 712 + 183 + 41 = 936 s; SUCCEEDED | compute 0.06245840, storage 0.00834600, estimated 0.07080440, High, fee 0.03 | 0.12484 × 936/3600 = 0.0324584 + 0.03; 0.0321 × 936/3600 = 0.008346 |
+| C8 | `test_running_run_is_medium_confidence` | Running run = cost so far | C7 steps, RUNNING | confidence Medium | Status not in SUCCEEDED / FAILED / CANCELLED |
+| C9 | `test_unknown_machine_makes_run_low_confidence` | A missing price lowers confidence | C7 steps + 3600 s on a2-highgpu-1g | confidence Low | Low is checked first: a price is missing |
+| C10 | `test_compare_with_actual_cost` | Difference and % error | estimate 0.0708, actual 0.0650 | difference 0.0058, % error 8.923077 | 0.0708 − 0.0650; 0.0058 / 0.0650 × 100 |
+| C11 | `test_compare_without_actual_cost` | No billing data | estimate 0.0708, actual None | all three None | Nothing to compare with |
+
+**test_billing.py (part 2b, commit `656718a`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| B1 | `test_t1_sku_categories_and_run_fee` | SKU text → category; fee detection | 6 real SKU names | fee, core, RAM → compute; "SSD backed PD" → storage; "Nvidia Tesla T4 GPU" → accelerator; "Network Inter Zone Egress" → network; `is_run_fee` True only for the fee | Keyword order: gpu/tpu/nvidia, then network/egress, then " pd"/disk/storage, else compute |
+| B2 | `test_t2_summary_of_one_run` | Totals per category, USD, credits, period, usage window | 7 rows at 88: core 2.20 + 1.32, RAM 0.88 + 0.44, disk 0.44 + 0.22, fee 2.64 | compute 7.48, storage 0.66, total 8.14, USD 0.0925, credits −8.14, INR, "October 2026", start 09:00, end 12:00 | 2.20 + 0.88 + 1.32 + 0.44 + 2.64 = 7.48; 0.44 + 0.22 = 0.66; 8.14 / 88 = 0.0925; earliest start is the fee row, latest end the disk row |
+| B3 | `test_t3_no_rows_means_no_summary` | No rows | `[]` | None | Lets the route say "no billing rows yet" |
+| B4 | `test_t4_gpu_and_network_rows` | Accelerator and network lines | GPU ₹41.492, network ₹0.88 at 88 | accelerator 41.492, network 0.88, total 42.372, USD 0.4815 | 42.372 / 88 = 0.4815 (₹41.492 = 1 h of T4 at $0.4715 × 88) |
+| B5 | `test_t5_each_row_uses_its_own_rate` | INR→USD per row, never an average | ₹88 at 88, ₹270 at 90 | total 358, USD 4.00 | 88/88 + 270/90 = 1 + 3 = 4.00; an average rate of 89 would give 358/89 = 4.0225 |
+| B6 | `test_t6_allocation_by_estimated_share` | Per-step actual = share of estimate | fee 2.88, core 4.00, disk 2.00; estimates 0.02 / 0.01 / 0 | 4.00 / 2.00 / 0 (USD 0.04545455 / 0.02272727 / 0); Run level 2.88 (USD 0.03272727) | Non-fee cost 6.00 split 2 : 1 : 0; fee stays at Run level; each ÷ 88 |
+| B7 | `test_t7_all_estimates_zero_puts_everything_at_run_level` | Nothing to share by | same rows, estimates 0 / 0 / 0 | steps 0; Run level 8.88 (USD 0.10090909) | 2.88 + 4.00 + 2.00 = 8.88; 8.88 / 88; no division by zero |
+| B8 | `test_t8_real_trial_rows` | Real rows from a trial run | fee 2.879663, core 0.250645, RAM 0.268693, disk 0.131159 at 95.98874999870618; estimates 0.142 / 0.195 / 0.075 | total 3.530160, compute 3.399001, storage 0.131159, USD 0.03677681; steps 0.224200 / 0.307881 / 0.118416; Run level 2.879663 | 3.530160 / 95.98875 = 0.03677681; non-fee 0.650497 × 142/412, 195/412, 75/412 |
+| B9 | `test_t9_daily_and_monthly_trends` | Daily / monthly totals in UTC | 5 rows at 88: ₹4.40 + ₹2.64 on 27 Oct, ₹1.76 on 28 Oct, ₹0.88 at 2026-10-31T20:00Z, ₹0.88 on 2 Nov | daily 7.04 / 1.76 / 0.88 / 0.88 (USD 0.08 / 0.02 / 0.01 / 0.01); monthly Oct 9.68, Nov 0.88 (USD 0.11, 0.01) | 4.40 + 2.64 = 7.04; Oct = 7.04 + 1.76 + 0.88; 31 Oct 20:00 UTC is 1 Nov in IST but counts in October (UTC on purpose) |
+| B10 | `test_t10_cost_per_pipeline` | Cost and run count per pipeline | run-a 3.52 + 1.76, run-b 1.76 (sample-training); run-c 0.88 (other-pipeline) | other-pipeline 1 run 0.88 ($0.01); sample-training 2 runs 7.04 ($0.08) | Sums per `pipeline` label, distinct run IDs counted, sorted by name |
+| B11 | `test_t11_partition_windows` | Dates of the billing table to read | created 2026-10-27T08:00:30Z; created 2026-10-31T22:00Z; today 2026-10-29 | (2026-10-26, 2026-11-01); (2026-10-30, 2026-11-05); (2026-08-01, 2026-10-30) | One run: −1 day to +5 days, end exclusive; trends: today − 89 days to today + 1 = last 90 days |
+| B12 | `test_t12_billing_period_label` | Invoice month text | "202610" | "October 2026" | `strptime("%Y%m")` → `strftime("%B %Y")` |
+
+**test_costs_api.py (mock mode; A1–A5 and A10 in part 2a `6782bf3`, A6–A9 in 2b `cad4326`, A11–A14 in 2b `f6e1a3d`)**
+Mock runs: SUCCEEDED `…20261020143000` (steps 142 / 195 / 75 s), FAILED `…20261021170000`
+(132 / 82 s / never ran), RUNNING `…20261022073000` (150 / 139 s). All steps on e2-highmem-2.
+Mock billing rows use the real trial rate 95.98874999870618 INR/USD.
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| A1 | `test_failed_run_cost` | Full cost response for the FAILED run | `GET /api/costs/<FAILED>` | 200; compute 0.03742104, storage 0.00190817, estimated 0.03932921, High, USD; actual 0.03573421, difference 0.00359500, % error 10.0604; step 1 e2-highmem-2 / 132 s; step 3 None / None | 214 s: 0.12484 × 214/3600 = 0.00742104 + 0.03; 0.0321 × 214/3600 = 0.00190817; actual ₹3.430082 / 95.98875 = 0.03573421; 0.003595 / 0.0357342 × 100 = 10.06 (actual asserts were null before 2b) |
+| A2 | `test_succeeded_run_cost` | Estimate for the SUCCEEDED run | `GET /api/costs/<SUCCEEDED>` | estimated 0.04796091, High, fee 0.03 | 0.15694 × 412/3600 = 0.01796091 + 0.03 |
+| A3 | `test_running_run_is_medium_confidence` | Estimate for the RUNNING run | `GET /api/costs/<RUNNING>` | estimated 0.04259879, Medium | 0.15694 × 289/3600 = 0.01259879 + 0.03; still running |
+| A4 | `test_unknown_run_is_404` | Wrong job ID | `GET /api/costs/no-such-run` | 404 | Reuses 1c's 404 from `get_pipeline_details` |
+| A5 | `test_no_billing_table_means_export_not_configured` | Real mode without a billing table | mock off, `billing_table` "" | `billing_configured()` False | Mock mode always counts as configured, so the rule is checked directly (no Google call) |
+| A6 | `test_succeeded_run_actual_cost` | Exact cost for the SUCCEEDED run | `GET /api/costs/<SUCCEEDED>` | total ₹3.530160, compute 3.399001, storage 0.131159, network 0, accelerator 0, INR, credits −3.530160, "October 2026", USD 0.03677681; difference 0.01118410, % error 30.4107; steps 0.224200 / 0.307881 / 0.118416 + Run level 2.879663; no error | Same rows as B8; 0.04796091 − 0.03677681; 0.0111841 / 0.0367768 × 100 |
+| A7 | `test_failed_run_allocation` | Allocation when a step never ran | `GET /api/costs/<FAILED>` | storage 0.110980, compute 3.319102; steps 0.339511 / 0.210909 / 0 + Run level 2.879662 | Non-fee 3.430082 − 2.879662 = 0.550420 split 132 : 82 : 0 |
+| A8 | `test_running_run_has_no_billing_rows_yet` | No billing rows yet | `GET /api/costs/<RUNNING>` | actual, difference, % error, error all None; estimated 0.04259879 | No mock rows for run 3333…; the estimate still shows |
+| A9 | `test_billing_error_does_not_hide_estimate` | BigQuery failure on the run route | `load_billing_rows` raises "boom" | 200; estimated 0.03932921; actual None; "boom" in `actual_error` | `actual_cost_of_run` catches the error |
+| A10 | `test_pipeline_details_now_include_status` | Details route returns the run status | `GET /api/pipelines/<FAILED>` | status FAILED | `status` added to the details in 2a |
+| A11 | `test_cost_trends_daily_and_monthly` | Trends from the 16 mock rows | `GET /api/cost-trends` | 200, INR; days 2026-09-15 / 09-28 / 10-20 / 10-21 at ₹3.534327 / 3.538499 / 3.530160 / 3.430082 (USD 0.03682022 / 0.03686368 / 0.03677681 / 0.03573421); Sep ₹7.072826 ($0.07368391), Oct ₹6.960242 ($0.07251102) | One mock run per day; each ÷ 95.98875; Sep = 3.534327 + 3.538499, Oct = 3.530160 + 3.430082 |
+| A12 | `test_cost_trends_per_pipeline` | Cost per pipeline | `GET /api/cost-trends` | one pipeline "demo-training", 4 runs, ₹14.033068, $0.14619493 | Sum of the 4 daily totals; 4 distinct run IDs |
+| A13 | `test_cost_trends_without_billing_table` | Real mode without a billing table | mock off, `billing_table` "" | 200, `billing_export_configured` False, empty lists | No Google call when there is nothing to read |
+| A14 | `test_cost_trends_billing_error_is_502` | BigQuery failure on trends | `load_all_billing_rows` raises "boom" | 502, "boom" in `detail` | No estimate to keep here, so an error status is honest |
+
+### 6.2 Real outputs
+**Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
+`423196c`; `ea65c94` only added these notes).
+**Where:** a scratch copy of the repo made with `git archive HEAD` outside the repo, with a
+fresh Python 3.11.16 venv (`uv venv --python 3.11` + `uv pip install -r backend/requirements.txt`;
+fastapi 0.162.0, pytest 9.2.0, httpx 0.28.1, google-cloud-aiplatform 2.7.0,
+google-cloud-bigquery 3.47.0, uvicorn 0.54.0) and a temporary `config.yaml` copied from
+`config.example.yaml` with `use_mock_data: true`. The real `config.yaml` and the laptop's `.venv`
+were not touched. Lint and build ran in `frontend/`; the build wrote to a scratch folder, not
+`frontend/dist`. On the laptop the same checks are `.venv/bin/pytest backend -v`,
+`npm --prefix frontend run lint` and `npm run build` inside `frontend/`.
+
+**pytest -v**
+```
+platform linux -- Python 3.11.16, pytest-9.2.0, pluggy-1.7.0
+collected 37 items
+
+backend/tests/test_billing.py::test_t1_sku_categories_and_run_fee PASSED [  2%]
+backend/tests/test_billing.py::test_t2_summary_of_one_run PASSED         [  5%]
+backend/tests/test_billing.py::test_t3_no_rows_means_no_summary PASSED   [  8%]
+backend/tests/test_billing.py::test_t4_gpu_and_network_rows PASSED       [ 10%]
+backend/tests/test_billing.py::test_t5_each_row_uses_its_own_rate PASSED [ 13%]
+backend/tests/test_billing.py::test_t6_allocation_by_estimated_share PASSED [ 16%]
+backend/tests/test_billing.py::test_t7_all_estimates_zero_puts_everything_at_run_level PASSED [ 18%]
+backend/tests/test_billing.py::test_t8_real_trial_rows PASSED            [ 21%]
+backend/tests/test_billing.py::test_t9_daily_and_monthly_trends PASSED   [ 24%]
+backend/tests/test_billing.py::test_t10_cost_per_pipeline PASSED         [ 27%]
+backend/tests/test_billing.py::test_t11_partition_windows PASSED         [ 29%]
+backend/tests/test_billing.py::test_t12_billing_period_label PASSED      [ 32%]
+backend/tests/test_costs.py::test_t1_one_hour_e2_highmem_2 PASSED        [ 35%]
+backend/tests/test_costs.py::test_t2_half_hour_e2_highmem_2 PASSED       [ 37%]
+backend/tests/test_costs.py::test_t3_n1_standard_4_with_one_t4 PASSED    [ 40%]
+backend/tests/test_costs.py::test_t4_step_that_never_ran_costs_nothing PASSED [ 43%]
+backend/tests/test_costs.py::test_t5_unknown_machine_counts_compute_as_zero PASSED [ 45%]
+backend/tests/test_costs.py::test_failed_run_from_1c PASSED              [ 48%]
+backend/tests/test_costs.py::test_succeeded_run_from_1c PASSED           [ 51%]
+backend/tests/test_costs.py::test_running_run_is_medium_confidence PASSED [ 54%]
+backend/tests/test_costs.py::test_unknown_machine_makes_run_low_confidence PASSED [ 56%]
+backend/tests/test_costs.py::test_compare_with_actual_cost PASSED        [ 59%]
+backend/tests/test_costs.py::test_compare_without_actual_cost PASSED     [ 62%]
+backend/tests/test_costs_api.py::test_failed_run_cost PASSED             [ 64%]
+backend/tests/test_costs_api.py::test_succeeded_run_cost PASSED          [ 67%]
+backend/tests/test_costs_api.py::test_running_run_is_medium_confidence PASSED [ 70%]
+backend/tests/test_costs_api.py::test_unknown_run_is_404 PASSED          [ 72%]
+backend/tests/test_costs_api.py::test_no_billing_table_means_export_not_configured PASSED [ 75%]
+backend/tests/test_costs_api.py::test_succeeded_run_actual_cost PASSED   [ 78%]
+backend/tests/test_costs_api.py::test_failed_run_allocation PASSED       [ 81%]
+backend/tests/test_costs_api.py::test_running_run_has_no_billing_rows_yet PASSED [ 83%]
+backend/tests/test_costs_api.py::test_billing_error_does_not_hide_estimate PASSED [ 86%]
+backend/tests/test_costs_api.py::test_pipeline_details_now_include_status PASSED [ 89%]
+backend/tests/test_costs_api.py::test_cost_trends_daily_and_monthly PASSED [ 91%]
+backend/tests/test_costs_api.py::test_cost_trends_per_pipeline PASSED    [ 94%]
+backend/tests/test_costs_api.py::test_cost_trends_without_billing_table PASSED [ 97%]
+backend/tests/test_costs_api.py::test_cost_trends_billing_error_is_502 PASSED [100%]
+
+=============================== warnings summary ===============================
+StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+======================== 37 passed, 1 warning in 11.57s ========================
+```
+The one warning comes from the installed Starlette version, not from our code (harmless).
+
+**npm run lint** (in `frontend/`)
+```
+> oxlint
+Found 0 warnings and 0 errors.
+Finished in 104ms on 19 files with 104 rules using 2 threads.
+```
+
+**npm run build** (in `frontend/`, output folder redirected to scratch)
+```
+✓ 1139 modules transformed.
+dist/index.html                  0.32 kB │ gzip:   0.23 kB
+dist/assets/index-zRYAx9G3.js  848.08 kB │ gzip: 253.75 kB
+(!) Some chunks are larger than 500 kB after minification.
+✓ built in 1.73s
+```
+The chunk-size line is a warning, not a failure (Recharts makes the bundle bigger; noted for
+Part 7 in the build plan).
+
+**curl in mock mode** (backend started from the scratch venv: `uvicorn main:app --port 8000`
+inside `backend/`; the uvicorn log showed every request below with the same status).
+| Command | HTTP | Key fields in the JSON |
+|---|---|---|
+| `curl -s http://localhost:8000/api/health` | 200 | `{"status": "ok", "project_id": "<PROJECT_ID>", "region": "asia-south1", "use_mock_data": true}` (the temp config held the example placeholder) |
+| `curl -s http://localhost:8000/api/pipelines` | 200 | 3 runs, newest first: RUNNING `…073000` 300 s Scheduled run_id 3333…; FAILED `…170000` 225 s Manual 2222…; SUCCEEDED `…143000` 430 s Manual 1111… |
+| `curl -s http://localhost:8000/api/pipelines/demo-training-pipeline-20261020143000` | 200 | status SUCCEEDED, run_id 1111…, parameters `{fail_on_purpose: false, bucket: "demo-project-mlops"}`; tasks load-data 142 s, train-model 195 s, save-model 75 s, all SUCCEEDED on e2-highmem-2 with log links; run `logging_url` starts `https://console.cloud.google.com/logs/query;query=resource.t…` |
+| `curl -s http://localhost:8000/api/pipelines/demo-training-pipeline-20261021170000` | 200 | status FAILED, `fail_on_purpose: true`; load-data SUCCEEDED 132 s, train-model FAILED 82 s, save-model NOT_TRIGGERED with runtime / machine / log link all null |
+| `curl -s http://localhost:8000/api/pipelines/demo-training-pipeline-20261022073000` | 200 | status RUNNING; load-data SUCCEEDED 150 s, train-model RUNNING 139 s |
+| `curl -s http://localhost:8000/api/costs/demo-training-pipeline-20261020143000` | 200 | estimated 0.04796091 (compute 0.04428724, storage 0.00367367, accelerator 0), High, USD, fee 0.03; per step 0.00619041 / 0.00850092 / 0.00326958; actual ₹3.53016 (compute 3.399001, storage 0.131159, network 0, accelerator 0), INR, USD 0.03677681, credits −3.53016, "October 2026"; **difference 0.01118410, % error 30.4107**; allocated ₹0.2242 / 0.307881 / 0.118416 + Run level 2.879663 (USD 0.00233569 / 0.00320747 / 0.00123364 / 0.03000001); `actual_error` null |
+| `curl -s http://localhost:8000/api/costs/demo-training-pipeline-20261021170000` | 200 | estimated 0.03932921 (compute 0.03742104, storage 0.00190817), High; per step 0.00575447 / 0.00357474 / 0; actual ₹3.430082 = USD 0.03573421; **difference 0.00359500, % error 10.0604**; allocated ₹0.339511 / 0.210909 / 0 + Run level 2.879662 |
+| `curl -s http://localhost:8000/api/costs/demo-training-pipeline-20261022073000` | 200 | estimated 0.04259879 (compute 0.04002188, storage 0.00257692), **Medium**; per step 0.00653917 / 0.00605963; actual, difference, % error all null (no billing rows yet); `billing_export_configured` true |
+| `curl -s http://localhost:8000/api/cost-trends` | 200 | configured true, INR; daily 2026-09-15 ₹3.534327, 2026-09-28 ₹3.538499, 2026-10-20 ₹3.53016, 2026-10-21 ₹3.430082; monthly 2026-09 ₹7.072826 ($0.07368391), 2026-10 ₹6.960242 ($0.07251102); per pipeline demo-training 4 runs ₹14.033068 ($0.14619492) |
+| `curl -s http://localhost:8000/api/pipelines/no-such-run` | 404 | `{"detail": "Pipeline run not found: no-such-run"}` |
+| `curl -s http://localhost:8000/api/costs/no-such-run` | 404 | `{"detail": "Pipeline run not found: no-such-run"}` |
+
+Every number above matches the agreed expected values in 6.1.
+
+### 6.3 Checks per part
+"re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
+(from build plan); their outputs were not saved in the repo.
+| Part | Automated test (pytest) | Lint / build | curl | Manual browser check | Real GCP run |
+|---|---|---|---|---|---|
+| 0a | none | n/a (no frontend yet) | n/a | Resources confirmed in the Console (from build plan) | `setup.sh` on the trial: 7 APIs + IAM API, bucket, Docker repo, `mlops-pipeline-sa` with its roles (from build plan); see 6.4 items 1–3 |
+| 0b | none | lint 0 warnings / 0 errors (re-run 30 Oct) | `/api/health` 200 (re-run 30 Oct) | Project ID shown in the top bar, sections switch without reload, "Backend not reachable" when the backend is stopped (from build plan) | n/a |
+| 0c | none | n/a | n/a | Runs visible in Vertex AI → Pipelines (from build plan) | 5 trial runs (4 SUCCEEDED, 1 FAILED with `--fail`), 4 company runs on 28 Oct (3 SUCCEEDED, 1 FAILED); `model.pkl` (999 bytes) in the bucket (from build plan); see 6.4 items 5–7 |
+| 0d | none | n/a | `/api/health` → the company project; `/api/pipelines` → the company runs with run_id = billing label, service account = `mlops-pipeline-sa`, trigger Manual (from build plan) | n/a | `setup.sh` on the company project; bucket-only storage role checked with `buckets get-iam-policy`; project roles applied by the owner and verified (from build plan); see 6.4 items 3–4 |
+| 0e | none (rules only) | n/a | n/a | n/a | n/a |
+| 1a | none (see 6.5) | lint clean (from build plan; re-run 30 Oct) | `/api/pipelines`: 5 trial runs newest first (from build plan); 3 mock runs (re-run 30 Oct) | Real runs in IST, table scrolls sideways, backend stopped → red alert, mock mode → 3 rows (from build plan) | Read calls on real runs only |
+| 1b | none (frontend) | lint clean (from build plan; re-run 30 Oct) | no backend change | Status filter, search `TRAIN` / `xyz`, dates 20–22 Oct, sort, no requests while typing, Refresh error and recovery, on mock and on 5 trial runs (from build plan) | n/a |
+| 1c | none written in 1c; A10 and A4 (added in 2a) touch the details route | lint clean at every step (from build plan) | Details of the company FAILED run: NOT_TRIGGERED step with null machine / link, whole-second `%2F` ranges (from build plan); 3 mock details + 404 (re-run 30 Oct) | Dialog: parameters, tasks, runtimes, Esc / Close / outside click, another run shows its own data, backend stopped → red alert, mock RUNNING run (from build plan) | Cloud Logging links opened in the Console with the run's time window; `Deliberate` search finds the ValueError (from build plan) |
+| 2a | C1–C11, A1–A5, A10 (17 at the time; all pass, re-run 30 Oct) | lint clean, `vite build` OK (from build plan) | Live route on the real company runs = hand values to 8 decimals: $0.07032486 and $0.07080440 (from build plan); 3 mock cost routes (re-run 30 Oct) | Cards and per-step table on the real runs, no console errors (from build plan) | No new runs (free read calls only) |
+| 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the 848 kB chunk warning (from build plan; re-run 30 Oct) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
+
+### 6.4 Checks I ran myself (cloud)
+Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). The list
+and purposes come from the build plan; commands use placeholders. Paste each output below.
+
+1. **Pick the gcloud profile.**
+   `gcloud config configurations activate <profile>` then `gcloud config configurations list`
+   Meant to prove: gcloud points at the intended project and account.
+   Output: (paste your output here)
+2. **ADC login for the portal and pipeline script.**
+   Company: `gcloud auth login <COMPANY_ACCOUNT> --update-adc --force`; trial: `gcloud auth application-default login`
+   Meant to prove: the Python libraries can find credentials (no key file).
+   Output: (paste your output here)
+3. **One-time setup.**
+   `bash setup.sh <PROJECT_ID>`
+   Meant to prove: APIs on, bucket `gs://<BUCKET>`, Docker repo `mlops-repo`, service account `mlops-pipeline-sa`, roles granted (or a clear "not allowed" message).
+   Output: (paste your output here)
+4. **Least-privilege roles.**
+   `gcloud storage buckets get-iam-policy gs://<BUCKET>` and `gcloud projects get-iam-policy <PROJECT_ID>` (the exact flags used are not recorded)
+   Meant to prove: `storage.objectAdmin` on our bucket only; `aiplatform.user`, `logging.logWriter`, `artifactregistry.reader` on the project.
+   Output: (paste your output here)
+5. **Sample pipeline, normal run.**
+   `.venv/bin/python pipelines/sample_pipeline.py`
+   Meant to prove: compile + submit works as `mlops-pipeline-sa`; a SUCCEEDED run appears in the dashboard.
+   Output: (paste your output here)
+6. **Sample pipeline, failed run.**
+   `.venv/bin/python pipelines/sample_pipeline.py --fail`
+   Meant to prove: a FAILED run with a NOT_TRIGGERED step for the dashboard and details view.
+   Output: (paste your output here)
+7. **Model file in the bucket.**
+   `gcloud storage ls -l gs://<BUCKET>/models/sample-model/`
+   Meant to prove: `save_model` uploaded `model.pkl`.
+   Output: (paste your output here)
+8. **Billing export table (trial).**
+   `bq show --format=prettyjson <BILLING_TABLE>`
+   Meant to prove: the table exists, is DAY-partitioned on `_PARTITIONTIME` and has `labels`, `credits`, `currency_conversion_rate`.
+   Output: (paste your output here)
+9. **The portal's exact SQL, run with bq (2b step A).**
+   `bq query --use_legacy_sql=false --maximum_bytes_billed=100000000 --parameter=run_id::<RUN_ID> --parameter=from_date::<FROM_DATE> --parameter=to_date::<TO_DATE> "$(cat ~/billing.sql)" | cat` (dry run with `--dry_run` first; `billing.sql` = `BILLING_QUERY` with `<BILLING_TABLE>` filled in)
+   Meant to prove: the query, parameters, partition filter and byte cap work on a real export (expected 4 rows for one run).
+   Output: (paste your output here)
+10. **Portal against the real trial export (2b piece 6).**
+    With `config.yaml` + ADC switched to the trial (safe switch recipe in the build plan): `curl -s http://localhost:8000/api/costs/<TRIAL_JOB_ID>` and `curl -s http://localhost:8000/api/cost-trends`
+    Meant to prove: `query_billing_rows` works end to end with real ADC; actual cost, difference and % error from real rows.
+    Output: (paste your output here)
+11. **No endpoints left running (cost check).**
+    `gcloud ai endpoints list --region=asia-south1`
+    Meant to prove: nothing is billing by the hour.
+    Output: (paste your output here)
+
+### 6.5 Test gaps
+| No automated test yet | One-line answer if asked "why not?" |
+|---|---|
+| `pipelines.py` real-mode parsing: `job_to_dict`, `task_to_dict`, `work_out_trigger_type`, `duration_seconds`, `logging_url`, `oldest_first`, `machine_type_of` | Module 1 was built before the test workflow (0e) started; it was checked with curl and the browser on real runs, and unit tests on a saved `job.to_dict()` sample are the next tests to add. |
+| `GET /api/pipelines` (list route) and `GET /api/health` | Covered by curl in mock and real mode; they only pass data through, the logic is in the parsing helpers above. |
+| 502 paths when Vertex AI fails (list and details routes) | Seen by hand (expired login, backend stopped); an automated test would need a fake Vertex client. |
+| `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. |
+| `config.py` (missing `config.yaml` message) | Small and seen by hand; low risk. |
+| All frontend files (`App.jsx`, sections, `api.js`, `format.js`, `csv.js`) | The PRD asks for unit tests for core backend functionality; the frontend is checked by lint, build and clicking through every screen. |
+| `setup.sh` and `pipelines/sample_pipeline.py` | Infrastructure scripts that create paid cloud resources; verified by running them for real (6.4). |
+| Tests need a `config.yaml` to exist (`config.py` reads it at import) | Fine locally; CI in Part 7 will copy `config.example.yaml` with `use_mock_data: true` first (from build plan). |
+
+---
+
+## 7. Tech demo cheat sheet
 
 ### How to run
 1. One-time GCP setup (owner-level rights): `gcloud config configurations activate <profile>` then `bash setup.sh <PROJECT_ID>`.
 2. `cp config.example.yaml config.yaml` and fill in real values (or set `use_mock_data: true`).
 3. ADC login (Rohit runs this): `gcloud auth application-default login`.
-4. Backend: create `.venv`, `uv pip install -r backend/requirements.txt`, then from `backend/`: `uvicorn main:app --port 8000` (exact start command: (not recorded in the repo, confirm with Rohit)).
-5. Tests: `.venv/bin/pytest backend -q` (37 tests, all mock / pure, no Google calls).
-6. Frontend: `npm --prefix frontend install`, then `npm run dev` inside `frontend/` → `http://localhost:5173`. Lint: `npm --prefix frontend run lint`.
+4. Backend: create the venv once with `uv venv --python 3.11` and `uv pip install -r backend/requirements.txt` (from build plan), then start it (from build plan):
+   ```bash
+   # Terminal 1, from the repo root
+   cd backend && ../.venv/bin/uvicorn main:app --reload --port 8000
+   # already inside backend/?  ../.venv/bin/uvicorn main:app --reload --port 8000
+   # after editing config.yaml or switching ADC, restart uvicorn (--reload only watches .py files)
+   ```
+5. Frontend (from build plan):
+   ```bash
+   # Terminal 2
+   cd frontend && npm run dev        # open http://localhost:5173
+   ```
+   First time only: `npm --prefix frontend install`.
+6. Checks (repo root): `.venv/bin/pytest backend -q` (37 tests, all mock / pure, no Google calls), `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
 7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline; `false` → Vertex AI and BigQuery via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail]`.
 
@@ -1106,12 +1358,12 @@ Module 1 mapping).
 |---|---|
 | No execution graph | Optional in the PRD; tasks table covers task names, status, machine type and runtime. |
 | Per-task actual cost is allocated, not measured | Billing rows have no step name; the screen says the cost is shared by estimated share. |
-| Estimate is +30% above actual on the sample run | The fee matches; machine time is over-estimated. Pricing table is list price and static. |
+| Estimate is above actual (+30.41% on the mock run, +64.9% on a real trial run) | The fee matches exactly and the prices are right; the estimate counts Vertex's step runtime (about 11.7 machine-minutes), billing about 2.6, so most likely billing counts only machine running time, not provisioning and tear-down. Left unchanged on purpose; the Difference / % Error cards show how far to trust it (from qa-prep.md). |
 | Accelerators not read from jobs; disk size fixed; one region | The maths supports GPUs (tested); reading them from the custom job is not done yet. |
 | API trigger type depends on our own `trigger: api` label | Vertex AI only records schedules; nothing else marks API runs. |
 | One `CustomJob.get` per step in details | Fine for 3-step pipelines; would be slow for very large pipelines. |
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
-| No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests; Module 1 tests still to add. |
+| No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
 | Billing export lags up to a day | Screen shows "No billing rows for this run yet" instead of an error. |
 | No README, deployment guide or CI yet | Planned deliverables; not built in 0a–2b. |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
@@ -1127,7 +1379,8 @@ Module 1 mapping).
 
 ---
 
-## 7. Notes changelog
+## 8. Notes changelog
 | Date | Part added | Commit of the notes update |
 |---|---|---|
-| 30 Oct 2026 | First version: 0a, 0b, 0c, 0d, 0e, 1a, 1b, 1c, 2a, 2b | the `0f:` commit (`git log --oneline --grep="^0f:"`) |
+| 30 Oct 2026 | First version: 0a, 0b, 0c, 0d, 0e, 1a, 1b, 1c, 2a, 2b | `ea65c94` |
+| 30 Oct 2026 | New section 6 "Testing & verification" (test inventory with hand calculations, outputs re-run at `ea65c94`, checks per part, cloud checks to paste, test gaps). Changed earlier sections: every part's "Tests & checks" now links to section 6; "reason not recorded" spots filled from qa-prep.md and the build plan (Vite, MUI, Recharts, axios and nothing else still open); backend and frontend start commands added to the cheat sheet; cheat sheet and changelog renumbered to 7 and 8 | the `0f:` commit "testing & verification section in dev notes" (`git log --oneline --grep="testing & verification"`) |
