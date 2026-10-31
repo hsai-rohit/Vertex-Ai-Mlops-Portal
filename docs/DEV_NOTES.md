@@ -6,13 +6,14 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026.
+with real outputs re-run on 30 Oct 2026 (and 31 Oct 2026 for Part 3a).
 
-Placeholders are used instead of real values: `<PROJECT_ID>`, `<BUCKET>` (=
-`<PROJECT_ID>-mlops`), `<BILLING_TABLE>`. The real values live only in `config.yaml`,
+Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
+`<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`. The real values live only in `config.yaml`,
 which is git-ignored.
 
-Covers parts **0a–2b**: 30 commits, from `0a17f36` to `423196c`.
+Covers parts **0a–3a**: 38 commits, from `0a17f36` to `747bb0a` (0a–2b in 30 commits up to
+`423196c`, then four `0f:` notes commits and four `3a:` code commits).
 
 ---
 
@@ -32,6 +33,10 @@ you can:
 - see daily and monthly cost trends and cost per pipeline, and export CSV files
   (Module 2).
 
+Pipeline steps can log through the **logging SDK** (`sdk/mlops_logger.py`, Module 3): one
+structured JSON line per call, which Vertex AI sends to Cloud Logging. The portal screen for
+these logs (Module 3 UI integration) is still a placeholder.
+
 A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 `backend/mock_data.json` instead of calling Google Cloud.
 
@@ -40,7 +45,7 @@ A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 |---|---|---|
 | 1. Vertex AI Pipeline Dashboard | Done (execution graph, which the PRD marks optional, not built) | `backend/pipelines.py`, `sections/PipelineDashboard.jsx`, `PipelineToolbar.jsx`, `PipelineDetails.jsx` |
 | 2. Pipeline Cost Analysis | Done, with partial points listed in the PRD checklist (section 7) | `backend/costs.py`, `backend/billing.py`, `sections/CostAnalysis.jsx` + 4 display files |
-| 3. Production Logging SDK + viewer | Pending (placeholder section) | `sections/LogViewer.jsx` |
+| 3. Production Logging SDK + viewer | SDK done (Part 3a); log viewer pending (placeholder section) | `sdk/mlops_logger.py`, used by `pipelines/sample_pipeline.py`; viewer: `sections/LogViewer.jsx` |
 | 4. Model Registration | Pending (placeholder) | `sections/ModelRegistry.jsx` |
 | 5. Model Deployment | Pending (placeholder) | `sections/ModelDeployment.jsx` |
 | 6. Endpoint Management | Pending (placeholder) | `sections/EndpointManagement.jsx` |
@@ -111,6 +116,11 @@ about why it beat other options, that is marked.
          pipeline_root gs://<BUCKET>/pipeline-root, runs as mlops-pipeline-sa
          save_model step ──► gs://<BUCKET>/models/sample-model/model.pkl
      setup.sh <PROJECT_ID> ── gcloud ──► APIs, bucket, Artifact Registry, service account, IAM roles
+
+   Inside each pipeline step (on Vertex AI, as mlops-pipeline-sa), Part 3a:
+     step code ── mlops_logger (copied in by KFP) ── JSON line on stdout ──► Cloud Logging
+         resource.type "ml_job", resource.labels.job_id = the step's custom job; JSON → jsonPayload
+     mlops_logger ── HTTP ──► metadata server (service account; machine type: nothing on Vertex)
 ```
 
 | From → To | How | Auth used | config.yaml key | File where it lives | Mock mode |
@@ -125,21 +135,23 @@ about why it beat other options, that is marked.
 | FastAPI → BigQuery billing export | `bigquery.Client(project=...)`, parameterised query, `_PARTITIONTIME` window, `maximum_bytes_billed=100_000_000` | ADC | `project_id`, `billing_table` | `backend/billing.py` `query_billing_rows()`, called from `costs.py` `load_billing_rows()` / `load_all_billing_rows()` | rows from `billing_rows` (no date window); no BigQuery call |
 | UI → Cloud Logging | Plain link, opens Console in a new tab; filter + time range in the URL | the user's own browser login to the Console | `project_id` (in `?project=`) | URL built in `pipelines.py` `logging_url()`; shown in `PipelineDetails.jsx` | links point to a fake `demo-project` |
 | Pipeline script → Vertex AI + GCS | `aiplatform.PipelineJob(...).submit(service_account=...)`; outputs under `pipeline_root` | ADC on the laptop to submit; the run itself runs as `mlops-pipeline-sa` | `project_id`, `region`, `bucket`, `pipeline_service_account` | `pipelines/sample_pipeline.py` `submit_pipeline()` | not used (always real; costs money) |
+| Pipeline step → Cloud Logging | `print(json.dumps(entry))` in `write_log`; Vertex sends the step's stdout to Cloud Logging (`ml_job`, job_id = the step's custom job); `severity` becomes the entry level | the step's service account `mlops-pipeline-sa` (`logging.logWriter`) | `project_id` (passed as a pipeline parameter since `747bb0a`) | `sdk/mlops_logger.py`; inputs from `logging_inputs()` in `pipelines/sample_pipeline.py` | not used (tests capture stdout instead) |
+| Pipeline step → metadata server | `urllib.request` GET `http://metadata.google.internal/computeMetadata/v1/...` with `Metadata-Flavor: Google`, 1 s timeout, None on any error | none (local to the machine) | none | `sdk/mlops_logger.py` `read_metadata_server()` | tests replace it with a fake dict |
 | setup.sh → gcloud / IAM / APIs | `gcloud services enable`, `gcloud storage buckets create`, `gcloud artifacts repositories create`, `gcloud iam service-accounts create`, `add-iam-policy-binding` | the active gcloud profile (owner-level rights needed) | none: project ID is the first argument | `setup.sh` | not used |
 
 ---
 
 ## 3. File map
 
-One row per file in `git ls-files` (except `frontend/package-lock.json`): 42 files.
+One row per file in `git ls-files` (except `frontend/package-lock.json`): 45 files.
 "Created in" is the commit that added the file; later commits that changed it are in
 brackets.
 
 | File | What it does | Why it was created (why a separate file) | Created in | Imports / calls | Is used by |
 |---|---|---|---|---|---|
-| `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`) | none | Git |
+| `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`) | none | Git |
 | `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`) | none | Claude Code sessions, Rohit |
-| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`) | none | Rohit, for study and the demo |
+| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `3a: dev notes`) | none | Rohit, for study and the demo |
 | `H_Sai_Rohit.md` | The problem statement (PRD) | Kept in the repo so it can be followed "strictly" (`CLAUDE.md`) | `0a17f36` | none | `CLAUDE.md` points to it |
 | `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block |
 | `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`) | `gcloud` | Rohit, by hand |
@@ -177,8 +189,11 @@ brackets.
 | `frontend/src/sections/ModelRegistry.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
 | `frontend/src/sections/ModelDeployment.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
 | `frontend/src/sections/EndpointManagement.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
-| `pipelines/requirements.txt` | Packages for the sample pipeline (kfp, scikit-learn 1.5.2, aiplatform, pyyaml) | "listed so this folder works on its own" | `309cbd4` (`0c15488`) | none | `uv pip install -r` |
-| `pipelines/sample_pipeline.py` | 3-step KFP pipeline (load → train → save) and the script that compiles and submits it | Gives the dashboard real runs, including a failed one ("so the dashboard has a failed run to show") | `7909b05` (`0c15488`, `3a74161`) | `kfp`, `aiplatform`, `yaml` | Rohit, by hand |
+| `pipelines/requirements.txt` | Packages for the sample pipeline (`kfp>=2.17.3,<3`, scikit-learn 1.5.2, aiplatform, pyyaml) | "listed so this folder works on its own"; kfp raised in 3a because `embedded_artifact_path` "needs a recent kfp" | `309cbd4` (`0c15488`, `421e3a6`) | none | `uv pip install -r` |
+| `pipelines/sample_pipeline.py` | 3-step KFP pipeline (load → train → save) and the script that compiles and submits it (`--fail`, `--debug`); every step logs through the SDK | Gives the dashboard real runs, including a failed one ("so the dashboard has a failed run to show"); since 3a also the SDK's first user | `7909b05` (`0c15488`, `3a74161`, `421e3a6`, `747bb0a`) | `kfp`, `aiplatform`, `yaml`; in each step `mlops_logger` (embedded from `sdk/`) | Rohit, by hand |
+| `sdk/mlops_logger.py` | Logging SDK: `initialize_logger`, `log_debug/info/warning/error`, `log_exception`; one JSON line per call on stdout | PRD Module 3 "reusable Python MLOps SDK"; its own folder so it can be packaged and embedded on its own (standard library only) | `a7ca94f` (`747bb0a` docstring) | standard library (`json`, `urllib.request`, `traceback`, ...) | each step of `sample_pipeline.py`, `test_mlops_logger.py` |
+| `sdk/test_mlops_logger.py` | 16 unit tests S1–S16 | Tests next to the SDK; fake metadata server, stdout captured with `capsys` | `a7ca94f` (`747bb0a`) | `mlops_logger`, `pytest` | pytest |
+| `sdk/pyproject.toml` | Packaging: `mlops-logger` 0.1.0, one module, no dependencies | "so pipeline images can 'pip install' it instead of copying mlops_logger.py around" | `e403a64` | setuptools | `pip install ./sdk`, `uv build` |
 
 ### Backend dependency tree
 ```
@@ -193,6 +208,14 @@ main.py
 tests/test_costs.py     ──► costs.py
 tests/test_billing.py   ──► billing.py
 tests/test_costs_api.py ──► main.app, costs.py, config.settings
+```
+
+### SDK and pipeline dependency tree
+```
+pipelines/sample_pipeline.py (laptop: compile + submit) ──► kfp, google.cloud.aiplatform, yaml
+  └── load_data / train_model / save_model (each in its own container)
+        └── mlops_logger.py (copied in by embedded_artifact_path) ──► standard library only
+sdk/test_mlops_logger.py ──► mlops_logger.py   (pytest puts sdk/ on the import path)
 ```
 
 ### Frontend dependency tree
@@ -981,6 +1004,168 @@ CSV; scroll to the trends charts and per-pipeline table; Export CSV.
 - *Why compare in USD?* The estimate is in USD; each billing row is converted with its own day's rate.
 - *Why is the estimate higher than actual?* The fee matches almost exactly ($0.0300 vs $0.03); the gap is machine time: estimated $0.0180 vs billed $0.0068 on the mock run. On a real trial run the portal showed estimate $0.0606 vs actual $0.0368 (+64.9%): the estimate counts about 11.7 machine-minutes (Vertex's step runtimes), billing about 2.6, so most likely billing counts only the time a step's machine is running, not provisioning and tear-down. That is a conclusion from the numbers, not something Google states; the estimate formula was left unchanged on purpose (from qa-prep.md).
 
+### Part 3a: Logging SDK
+**Goal.** PRD Module 3 – Production Logging SDK: "Develop a reusable Python MLOps SDK that
+can be integrated into every Vertex AI pipeline component. The SDK should simplify
+standardized logging across all pipeline components while enabling end-to-end traceability
+in Cloud Logging." API: "initialize_logger(...), log_info(...), log_warning(...),
+log_error(...), log_exception(...)". Every entry captures GCP, Pipeline, Component,
+Execution and Correlation information plus custom metadata. Features: "Write structured JSON
+logs, Push logs to Cloud Logging, Support INFO/WARNING/ERROR/DEBUG levels, Capture Python
+exceptions with stack traces, Automatically include execution context, Support configurable
+log verbosity, Be reusable across all Vertex AI pipeline components". The PRD's "UI
+Integration" list (view, filter, search logs in the portal) is Part 3b.
+
+**Approach we took.**
+1. `sdk/mlops_logger.py`: `initialize_logger(...)` collects the step's context once;
+   `log_debug/info/warning/error` and `log_exception` print one JSON line per call to
+   stdout; standard library only; 15 unit tests.
+2. `sdk/pyproject.toml`: makes the SDK pip-installable (`mlops-logger` 0.1.0, one module);
+   wheel build and install checked in a scratch venv.
+3. `pipelines/sample_pipeline.py`: all three steps log through the SDK. KFP's
+   `embedded_artifact_path` copies `mlops_logger.py` into every step; five extra string
+   inputs (`log_level`, `job_resource_name`, `run_id`, `task_name`, `task_id`) come from KFP
+   placeholders via `logging_inputs()`; new `log_level` pipeline parameter and `--debug` flag;
+   each step body is wrapped in `try / except: log_exception(...); raise`.
+4. One real run by Rohit on 31 Oct (`--fail --debug`) to see the lines in Cloud Logging.
+5. What the run showed went into the SDK docstring ("FIELD SOURCES ... Verified on a real
+   Vertex AI run"); `project_id` is now passed from `config.yaml`, because Vertex's env var
+   holds the project number; 1 more test (16).
+
+**Why this way, not another.**
+| Choice | Used | Not used | Why |
+|---|---|---|---|
+| How logs reach Cloud Logging | One JSON line on stdout. Vertex sends a step's stdout to Cloud Logging (resource.type `ml_job`, `resource.labels.job_id` = the step's custom job); a JSON line becomes `jsonPayload`, its `"severity"` becomes the entry's level and is removed from `jsonPayload` (so `execution.log_level` is the copy that stays) | `google-cloud-logging` client in each step | The client is an extra package in every step, makes network calls, must flush before the step exits, and writes to a separate log, so 1c's per-step log links (filtered on the custom job) wouldn't show it. Kept as the fallback if a runtime didn't parse JSON on stdout |
+| How the SDK gets into a step | KFP `embedded_artifact_path=SDK_FILE` (needs `kfp>=2.17.3`) | Artifact Registry Python repo + `pip_index_urls`; custom base image | Embedding needs no package publishing and no image build for a demo. Artifact Registry is the production choice (versioned package); a custom image means a rebuild for every SDK change. `pyproject.toml` already makes the AR route possible |
+| Pipeline Run ID | `dsl.PIPELINE_JOB_ID_PLACEHOLDER` | Inventing our own ID | On Vertex it is the run's billing ID, the same Run ID 1a shows (seen on the real run) |
+| Log level | `log_level` pipeline parameter (`--debug` → DEBUG); env var `MLOPS_LOG_LEVEL` overrides | Hard-coded level | PRD "configurable log verbosity"; the env var "wins so verbosity changes without code changes" |
+| Logging failures | `write_log` never raises; metadata server read has a 1 s timeout and returns None on any error | Letting errors through | "logging must not break a pipeline step"; works off GCP (tests, laptop) |
+| Step failures | `log_exception(...)` then `raise` | Swallowing the error | Re-raise "so Vertex still marks the step FAILED" |
+
+Decisions made by Rohit on 30 Oct, chosen strictly by the PRD: Run ID from the KFP placeholder
+(**1a**), embed the SDK (**2a**), one `--fail --debug` rerun to check it (**3a**).
+
+Null on purpose: `task_retry_count` (Vertex doesn't tell a step its attempt number),
+`experiment_name` (the run has no experiment), `request_id` (only online requests have one),
+`machine_type` inside Vertex steps (see Problems). Sizes accepted above the ~200-line rule:
+`mlops_logger.py` 210 lines, `sample_pipeline.py` 245 (kept readable; the three
+`initialize_logger` calls are written out in full).
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `a7ca94f` | 3a: logging SDK (sdk/mlops_logger.py): structured JSON logs to stdout for Cloud Logging + 15 unit tests | `sdk/mlops_logger.py`, `sdk/test_mlops_logger.py` | SDK + tests S1–S15 | SDK tested on its own before any pipeline uses it |
+| `e403a64` | 3a: make the logging SDK pip-installable (sdk/pyproject.toml, wheel install checked) | `sdk/pyproject.toml`, `.gitignore` | Packaging; `sdk/build/`, `*.egg-info/` ignored | "Reusable" deliverable, separate from the code |
+| `421e3a6` | 3a: sample pipeline steps log through the SDK (embedded with embedded_artifact_path, log_level parameter, --debug flag) | `pipelines/sample_pipeline.py`, `pipelines/requirements.txt` | `print()` → SDK calls; placeholders; `--debug`; `kfp>=2.17.3,<3` | First real user of the SDK; compile-checked before the paid run |
+| `747bb0a` | 3a: record field sources verified on a real run; pass project_id from config (Vertex's env var holds the project number) + 1 test | `sdk/mlops_logger.py`, `sdk/test_mlops_logger.py`, `pipelines/sample_pipeline.py` | Docstring only in the SDK; `project_id` parameter; S16 | Fixes what the real run showed |
+
+**Files created or changed.** New: `sdk/mlops_logger.py`, `sdk/test_mlops_logger.py`,
+`sdk/pyproject.toml`. Changed: `pipelines/sample_pipeline.py`, `pipelines/requirements.txt`,
+`.gitignore`.
+
+**Data flow (one step).** `sample_pipeline.py --fail --debug` → `compile_pipeline()` (KFP
+puts `mlops_logger.py` into each step's command as a base64 archive,
+`__KFP_EMBEDDED_ARCHIVE_B64`) → `submit_pipeline()` with `parameter_values` `bucket`,
+`project_id`, `fail_on_purpose`, `log_level: "DEBUG"` → Vertex fills the placeholders
+(`{{$.pipeline_job_resource_name}}`, `{{$.pipeline_job_uuid}}`, `{{$.pipeline_task_name}}`,
+`{{$.pipeline_task_uuid}}`) → in the step: `import mlops_logger` →
+`initialize_logger(...)` (`parse_job_resource_name` → region + job ID; metadata server →
+service account; `trace_id` = new random ID) → `log_info(...)` → `write_log` (level filter) →
+`build_entry` → `print(json.dumps(entry))` → stdout → Cloud Logging entry (`ml_job`) with
+`jsonPayload`. The ERROR line from the real run (abridged; `…` = shortened, IDs replaced by
+placeholders):
+```json
+{"severity": "ERROR", "message": "Training failed",
+ "gcp": {"project_id": "<PROJECT_NUMBER>", "region": "asia-south1",
+         "service_account": "mlops-pipeline-sa@<PROJECT_ID>.iam.gserviceaccount.com"},
+ "pipeline": {"pipeline_name": "sample-training-pipeline", "pipeline_run_id": "5108622393228656640",
+              "pipeline_job_id": "sample-training-pipeline-20261031125538",
+              "pipeline_template": "sample-training-pipeline", "experiment_name": null},
+ "component": {"component_name": "train_model", "component_id": "comp-train-model",
+               "task_id": "2769060111170142208", "task_name": "train-model", "task_retry_count": null},
+ "execution": {"timestamp": "2026-10-31T…Z", "log_level": "ERROR", "duration_seconds": 3.895,
+               "machine_type": null, "hostname": "cmle-training-workerpool0-…",
+               "container_image": "python:3.11-slim"},
+ "correlation": {"correlation_id": "sample-training-pipeline-20261031125538", "trace_id": "…", "request_id": null},
+ "metadata": {"business_unit": "mlops-demo", "model_version": "1"},
+ "stack_trace": "Traceback (most recent call last): … ValueError: Deliberate failure (fail_on_purpose=True) for the dashboard demo"}
+```
+In Cloud Logging the entry's level is ERROR and `severity` is gone from `jsonPayload`.
+`project_id` shows the project **number** because this run was before `747bb0a`.
+
+**Key functions.**
+| Name | File | What it does |
+|---|---|---|
+| `initialize_logger` | `sdk/mlops_logger.py` | Collects GCP / pipeline / component / execution / correlation context once into `_state` |
+| `log_debug`, `log_info`, `log_warning`, `log_error` | same | One JSON line at that level; keyword arguments become metadata |
+| `log_exception` | same | ERROR with `stack_trace` from `traceback.format_exc()` (only inside an `except`) |
+| `write_log`, `build_entry` | same | Level filter, entry assembly, `json.dumps(default=str)`; never raises |
+| `resolve_level` | same | `MLOPS_LOG_LEVEL` > argument > INFO; unknown level → ValueError |
+| `parse_job_resource_name` | same | `projects/<n>/locations/<region>/pipelineJobs/<job>` → region + job ID |
+| `component_id_for` | same | `train_model` → `comp-train-model` (KFP's naming) |
+| `read_metadata_server`, `gcp_info`, `execution_info` | same | Service account and machine type from the metadata server; project ID fallback from `CLOUD_ML_PROJECT_ID` |
+| `logging_inputs` | `pipelines/sample_pipeline.py` | `log_level`, `project_id` and the four KFP placeholders for each task |
+
+**Tests & checks.** 16 tests S1–S16 in `sdk/test_mlops_logger.py` (pure, stdout captured, fake
+metadata server), each listed in [6.1 Test inventory](#61-test-inventory); 53 tests in total
+pass (fresh output in [6.2](#62-real-outputs)). The pipeline file was compile-checked, and a
+print-only check of `sample_pipeline.json` confirmed the 3 component keys, the embedded archive
+and `import mlops_logger` in every step, the 4 placeholders, `log_level` and `project_id` on
+every task. The Cloud Logging side was checked by one real run: [6.4](#64-checks-i-ran-myself-cloud)
+items 12–13; see [6.3](#63-checks-per-part), row 3a.
+
+**What the real run showed** (31 Oct, job `sample-training-pipeline-20261031125538`,
+`--fail --debug`, about $0.04). Five SDK lines in Cloud Logging: load-data DEBUG "Dataset
+columns", INFO "Loaded iris dataset"; train-model INFO "Training started", WARNING
+"fail_on_purpose is set, so this step will fail on purpose", ERROR "Training failed" with the
+stack trace above. Verified: `pipeline_run_id` 5108622393228656640 = the run's billing ID
+(label `vertex-ai-pipelines-run-billing-id`, the same Run ID as the dashboard); `task_id`
+2769060111170142208 (Vertex's numeric task ID); region asia-south1; `component_id`
+comp-train-model; service account from the metadata server; hostname
+`cmle-training-workerpool0-…`; `duration_seconds` 3.895 on the ERROR line.
+
+**Check during the RUNNING run** (open item from 1c, done in the browser while the run was
+running). Steps that haven't started yet **are** listed in the details dialog, status PENDING,
+with "-" for machine type, times and logs; parameters showed `log_level` DEBUG. Two PENDING
+steps can appear out of order (save-model before train-model), because `oldest_first` puts
+not-started steps last without ordering them among themselves; left as is.
+
+**Problems we hit & fixes.**
+- `embedded_artifact_path` isn't in kfp 2.7 → `pipelines/requirements.txt` raised to
+  `kfp>=2.17.3,<3` ("tested with 2.17.3").
+- Module constants don't exist inside a step (only the function's own code runs there) → the
+  pipeline name, template and image are literals in each `initialize_logger` call, with a
+  comment that they must match `@dsl.pipeline` and `BASE_IMAGE`.
+- `CLOUD_ML_PROJECT_ID` inside a step holds the project **number** → `747bb0a` passes
+  `project_id` from `config.yaml` as a pipeline parameter (compiled and unit-tested by S16,
+  not yet seen on a real run).
+- The metadata server's `instance/machine-type` returns nothing inside a Vertex step (it runs on
+  a GKE node) → `machine_type` is null there; the portal's details view gets `e2-highmem-2`
+  from the step's custom job (1c `machine_type_of`).
+- Vertex adds its own `jsonPayload.levelname` ("INFO" for every stdout line, "ERROR" for
+  stderr); it isn't ours and isn't the entry's level → 3b must filter on the entry's
+  `severity`, not `levelname` (also in the SDK docstring).
+- Test helper `std_init` always set `CLOUD_ML_PROJECT_ID`, so S16 couldn't have caught the env
+  var winning → `std_init` got a `project_env` parameter.
+
+**Link to other parts.** Depends on 0c (sample pipeline, `mlops-pipeline-sa` with
+`logging.logWriter`), 1a (Run ID meaning: billing ID) and 1c (per-step log links filter on the
+`ml_job` custom job, which is where the SDK lines land). Used by 3b (the log viewer reads these
+field names).
+
+**Demo script.** Show a step in `sample_pipeline.py` (`import mlops_logger`,
+`initialize_logger`, `try / except / log_exception / raise`). In the Cloud Logging Console run
+`jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"`: five lines with DEBUG / INFO / WARNING /
+ERROR levels; expand the ERROR entry to show `jsonPayload` with every group and the stack
+trace. Then `.venv/bin/pytest sdk -q` (16 passed).
+
+**Be ready to answer.**
+- *How do logs get to Cloud Logging without a client library?* Vertex sends each step's stdout to Cloud Logging; a JSON line becomes `jsonPayload` and its `severity` becomes the entry's level.
+- *How does a step know its run and task IDs?* KFP placeholders (`dsl.PIPELINE_JOB_ID_PLACEHOLDER` etc.) are passed as inputs; Vertex fills them in at run time. The run ID is the billing ID, the same one the dashboard shows.
+- *Why is machine type null in the logs?* The metadata server returns nothing inside a Vertex step (GKE node); the portal reads the machine type from the step's custom job instead.
+- *How would you ship the SDK in production?* Publish the wheel (`pyproject.toml` is ready) to an Artifact Registry Python repo and install it with `packages_to_install` + `pip_index_urls`; embedding is the demo shortcut.
+- *What if logging itself fails?* `write_log` catches everything and writes one line to stderr, so a logging bug never fails a step; real step errors are logged with `log_exception` and re-raised so Vertex marks the step FAILED.
+
 ---
 
 ## 5. How the parts relate
@@ -989,7 +1174,7 @@ CSV; scroll to the trends charts and per-pipeline table; Export CSV.
 |---|---|---|
 | 0a Project setup | – | everything (`config.yaml` template, `.gitignore`, `setup.sh`, rules) |
 | 0b Skeleton | 0a (`config.yaml`) | every module: `config.py`, `main.py` routers, `api.js`, `App.jsx` sections |
-| 0c Sample pipeline | 0a (bucket, service account) | 1a–1c (real runs to show), 2a (machine type `e2-highmem-2`, real runtimes in tests), Module 4 later (`model.pkl`) |
+| 0c Sample pipeline | 0a (bucket, service account) | 1a–1c (real runs to show), 2a (machine type `e2-highmem-2`, real runtimes in tests), 3a (the SDK's first user), Module 4 later (`model.pkl`) |
 | 0d setup.sh fixes | 0a | security story; safe pushing |
 | 0e Workflow | – | 2a, 2b (tests, commit rules) |
 | 1a Pipeline list | 0b | 1b (filter/sort), 1c (`job_id` click), 2a/2b (run picker, `run_id`) |
@@ -997,18 +1182,20 @@ CSV; scroll to the trends charts and per-pipeline table; Export CSV.
 | 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`) |
 | 2a Estimated cost | 1c | 2b (estimate kept on billing errors, per-step shares for allocation, difference / % error) |
 | 2b Exact cost | 1a, 1c, 2a | Module 5 later (`formatCost`, per the code comment) |
+| 3a Logging SDK | 0c (sample pipeline, `mlops-pipeline-sa` with `logging.logWriter`), 1a (Run ID meaning: the SDK's `pipeline_run_id` from `dsl.PIPELINE_JOB_ID_PLACEHOLDER` is the same billing ID 1a shows), 1c (per-step log links filter on the `ml_job` custom job, where SDK lines land; 1c's details dialog was checked on a running run during 3a's real run) | 3b log viewer: field names (`jsonPayload.pipeline.*`, `component.*`, `execution.*`, ...), level from the entry's `severity`, not Vertex's `jsonPayload.levelname`; filters `jsonPayload.pipeline.pipeline_job_id` (one run) and `jsonPayload.component.task_name` (one task) |
 
 ---
 
 ## 6. Testing & verification
 
-Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 Oct") or
-taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
+Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 Oct"), run on
+**31 Oct 2026** for Part 3a (marked "31 Oct"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-37 test functions in `backend/tests/`. IDs: **C** = `test_costs.py`, **B** = `test_billing.py`,
-**A** = `test_costs_api.py`. Expected values were worked out by hand and agreed before each
+53 test functions: 37 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+`test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
+`test_mlops_logger.py`. Expected values were worked out by hand and agreed before each
 test was written (file docstrings: "agreed on 29 Oct").
 
 **How the tests are set up**
@@ -1029,6 +1216,16 @@ test was written (file docstrings: "agreed on 29 Oct").
   function that raises `Exception("boom")` (A9, A14).
 - Money is compared with `pytest.approx(..., abs=1e-6)` (6 decimals), percentages to 3
   decimals, because floats can't hold some decimals exactly.
+- SDK tests (`sdk/test_mlops_logger.py`): `sdk/` has no `__init__.py`, so pytest puts `sdk/` on
+  the import path and the tests can `import mlops_logger`. An autouse fixture
+  `clean_environment` removes `MLOPS_LOG_LEVEL` and `CLOUD_ML_PROJECT_ID` and replaces
+  `read_metadata_server` with a fake dict (service account
+  `pipeline-sa@demo-project.iam.gserviceaccount.com`, machine type
+  `projects/123456789012/machineTypes/e2-highmem-2`), so no network call happens.
+  `std_init()` is the standard init ("STD": component `train_model`, task `train-model` /
+  `7788`, a fake job resource name in asia-south1, env project `demo-project`; `project_env`
+  changes the env value). `read_lines()` parses every line printed to stdout (pytest's
+  `capsys`) as JSON. The SDK tests don't need `config.yaml`.
 
 **Prices used (TEST_PRICING, USD per hour):** e2-highmem-2 = 2 × 0.0301 + 16 × 0.00404 =
 **0.12484**; n1-standard-4 = 4 × 0.0436 + 15 × 0.00585 = **0.26215**; T4 = **0.4715**; boot disk
@@ -1086,6 +1283,26 @@ Mock billing rows use the real trial rate 95.98874999870618 INR/USD.
 | A12 | `test_cost_trends_per_pipeline` | Cost per pipeline | `GET /api/cost-trends` | one pipeline "demo-training", 4 runs, ₹14.033068, $0.14619493 | Sum of the 4 daily totals; 4 distinct run IDs |
 | A13 | `test_cost_trends_without_billing_table` | Real mode without a billing table | mock off, `billing_table` "" | 200, `billing_export_configured` False, empty lists | No Google call when there is nothing to read |
 | A14 | `test_cost_trends_billing_error_is_502` | BigQuery failure on trends | `load_all_billing_rows` raises "boom" | 502, "boom" in `detail` | No estimate to keep here, so an error status is honest |
+
+**test_mlops_logger.py (part 3a: S1–S15 in `a7ca94f`, S16 in `747bb0a`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| S1 | `test_t1_parse_job_resource_name` | Region and job ID from the job resource name | `projects/123456789012/locations/asia-south1/pipelineJobs/sample-training-pipeline-20261030120000` | region `asia-south1`, job ID `sample-training-pipeline-20261030120000` | Parts 3 and 5 of the 6-part path |
+| S2 | `test_t2_parse_job_resource_name_bad_input` | Bad input doesn't crash | `None`, `""`, `"not-a-resource-name"` | region and job ID both None | Not 6 parts in the right pattern → nothing to parse; logging must keep working |
+| S3 | `test_t3_component_id_for` | KFP component ID | `train_model`, `load_data` | `comp-train-model`, `comp-load-data` | KFP names components "comp-" + name with `_` → `-` (confirmed in the compiled `sample_pipeline.json`) |
+| S4 | `test_t4_elapsed_seconds` | Duration maths | start 100.0, now 102.5 | 2.5 | 102.5 − 100.0, rounded to 3 decimals |
+| S5 | `test_t5_full_entry` | Every PRD field in one INFO line | STD init, `log_info("Training started")` | exactly 1 line; severity INFO; gcp `demo-project` / `asia-south1` / fake service account; pipeline name, run ID, job ID, template, experiment None; component `train_model` / `comp-train-model` / `7788` / `train-model` / retry None; machine type `e2-highmem-2`; hostname = this machine; image `python:3.11-slim`; duration ≥ 0; timestamp with time zone; correlation ID = job ID; request ID None; no `stack_trace` | Each value comes from the STD arguments, the fake metadata server or the parsed job resource name (FIELD SOURCES in the docstring) |
+| S6 | `test_t6_trace_id_is_new_per_init` | Trace ID per step execution | STD init twice, one line each | both 32 hex characters, different | `uuid.uuid4().hex` at each init |
+| S7 | `test_t7_metadata_merge` | Custom metadata | init metadata `retailer=ACME, country=IN`; call 1 `country=US, sku=SKU-1`; call 2 none | line 1 `{retailer: ACME, country: US, sku: SKU-1}`; line 2 `{retailer: ACME, country: IN}` | Call values win for that line only; init metadata is not changed |
+| S8 | `test_t8_level_filter` | Verbosity | level WARNING; one call per level | only WARNING and ERROR printed | DEBUG 10 and INFO 20 are below WARNING 30 |
+| S9 | `test_t9_env_var_overrides_level` | Env var beats the argument | `MLOPS_LOG_LEVEL=debug`, level ERROR, `log_debug` | 1 line, DEBUG | Env var wins and is upper-cased |
+| S10 | `test_t10_unknown_level_raises` | Typo in the level | level `VERBOSE` | ValueError | Fail at init, not silently log nothing |
+| S11 | `test_t11_log_exception_has_stack_trace` | Exception capture | `1 / 0` caught, `log_exception("Division failed", step="t11")` | ERROR, message, metadata `step=t11`, `stack_trace` contains "Traceback (most recent call last)" and "ZeroDivisionError" | `traceback.format_exc()` inside the `except` |
+| S12 | `test_t12_log_exception_outside_except` | No current exception | `log_exception("No error here")` | ERROR, no `stack_trace` key | `sys.exc_info()` is empty, so no trace to add |
+| S13 | `test_t13_works_off_gcp` | Laptop / no metadata server | metadata reads return None, init with only `component_name` | project ID, service account, machine type all None; still 1 line | Off GCP every lookup fails quietly |
+| S14 | `test_t14_log_before_init` | Logging before `initialize_logger` | fresh module (reload), `log_info("before init")` | 1 line, INFO, message kept | Empty groups instead of a crash; duration counts from first use |
+| S15 | `test_t15_non_json_metadata_becomes_text` | Values JSON can't handle | `run_date=datetime(2026, 10, 30, 12, 0)` | `"2026-10-30 12:00:00"` | `json.dumps(default=str)` → `str(datetime)` |
+| S16 | `test_t16_project_id_argument_wins_over_env` | Project ID argument beats the env var | env `CLOUD_ML_PROJECT_ID=123456789012` (`project_env`), STD init + `project_id="demo-project"`, `log_info("x")` | `gcp.project_id` = `demo-project` | On Vertex the env var holds the project number, so the pipeline passes the ID and it must win |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -1184,6 +1401,77 @@ inside `backend/`; the uvicorn log showed every request below with the same stat
 
 Every number above matches the agreed expected values in 6.1.
 
+**Fresh outputs for Part 3a (31 Oct 2026, 13:27–13:31 IST, commit `747bb0a`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17, pytest 9.1.1) with the real `config.yaml`
+present (the backend tests switch to mock mode, the SDK tests never read it; no Google calls).
+
+`.venv/bin/pytest backend sdk -q`
+```
+.....................................................                    [100%]
+...
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+53 passed, 14 warnings in 4.50s
+```
+The 14 warnings: 13 `FutureWarning`s from `google.api_core` ("Google will stop supporting"
+Python 3.11 "once it reaches its end of life (2027-10-24)") and the same
+`StarletteDeprecationWarning` as in the 30 Oct output. None come from our code.
+
+`.venv/bin/pytest sdk -v -p no:warnings` (the 16 new tests by name)
+```
+sdk/test_mlops_logger.py::test_t1_parse_job_resource_name PASSED         [  6%]
+sdk/test_mlops_logger.py::test_t2_parse_job_resource_name_bad_input PASSED [ 12%]
+sdk/test_mlops_logger.py::test_t3_component_id_for PASSED                [ 18%]
+sdk/test_mlops_logger.py::test_t4_elapsed_seconds PASSED                 [ 25%]
+sdk/test_mlops_logger.py::test_t5_full_entry PASSED                      [ 31%]
+sdk/test_mlops_logger.py::test_t6_trace_id_is_new_per_init PASSED        [ 37%]
+sdk/test_mlops_logger.py::test_t7_metadata_merge PASSED                  [ 43%]
+sdk/test_mlops_logger.py::test_t8_level_filter PASSED                    [ 50%]
+sdk/test_mlops_logger.py::test_t9_env_var_overrides_level PASSED         [ 56%]
+sdk/test_mlops_logger.py::test_t10_unknown_level_raises PASSED           [ 62%]
+sdk/test_mlops_logger.py::test_t11_log_exception_has_stack_trace PASSED  [ 68%]
+sdk/test_mlops_logger.py::test_t12_log_exception_outside_except PASSED   [ 75%]
+sdk/test_mlops_logger.py::test_t13_works_off_gcp PASSED                  [ 81%]
+sdk/test_mlops_logger.py::test_t14_log_before_init PASSED                [ 87%]
+sdk/test_mlops_logger.py::test_t15_non_json_metadata_becomes_text PASSED [ 93%]
+sdk/test_mlops_logger.py::test_t16_project_id_argument_wins_over_env PASSED [100%]
+============================== 16 passed in 0.04s ==============================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+Exit code 0. The installed oxlint (1.90.0) prints nothing when there is nothing to report,
+unlike the 30 Oct version's "Found 0 warnings and 0 errors." 3a changed no frontend file.
+
+**curl:** not run on 31 Oct. uvicorn was not running on port 8000 at the time of these checks
+(`curl` to `/api/health` got no answer), and 3a changed no backend file, so the 30 Oct curl
+results above still describe the current backend.
+
+**Pipeline compile + spec check** (compile only, never submitted)
+`.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`,
+then a print-only Python check of `pipelines/sample_pipeline.json` (git-ignored):
+```
+Pipeline compiled to pipelines/sample_pipeline.json
+components: ['comp-load-data', 'comp-save-model', 'comp-train-model']
+exec-load-data image: python:3.11-slim embedded: True import: True
+exec-save-model image: python:3.11-slim embedded: True import: True
+exec-train-model image: python:3.11-slim embedded: True import: True
+(per task: job_resource_name {{$.pipeline_job_resource_name}}, run_id {{$.pipeline_job_uuid}},
+ task_name {{$.pipeline_task_name}}, task_id {{$.pipeline_task_uuid}}: all three tasks)
+load-data log_level = {'componentInputParameter': 'log_level'}
+save-model log_level = {'componentInputParameter': 'log_level'}
+train-model log_level = {'componentInputParameter': 'log_level'}
+root log_level: {'defaultValue': 'INFO', 'isOptional': True, 'parameterType': 'STRING'}
+root project_id: {'parameterType': 'STRING'}
+load-data project_id = {'componentInputParameter': 'project_id'}
+save-model project_id = {'componentInputParameter': 'project_id'}
+train-model project_id = {'componentInputParameter': 'project_id'}
+ALL CHECKS PASSED
+```
+`wc -l`: `sdk/mlops_logger.py` 210, `pipelines/sample_pipeline.py` 245.
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -1199,6 +1487,7 @@ Every number above matches the agreed expected values in 6.1.
 | 1c | none written in 1c; A10 and A4 (added in 2a) touch the details route | lint clean at every step (from build plan) | Details of the company FAILED run: NOT_TRIGGERED step with null machine / link, whole-second `%2F` ranges (from build plan); 3 mock details + 404 (re-run 30 Oct) | Dialog: parameters, tasks, runtimes, Esc / Close / outside click, another run shows its own data, backend stopped → red alert, mock RUNNING run (from build plan) | Cloud Logging links opened in the Console with the run's time window; `Deliberate` search finds the ValueError (from build plan) |
 | 2a | C1–C11, A1–A5, A10 (17 at the time; all pass, re-run 30 Oct) | lint clean, `vite build` OK (from build plan) | Live route on the real company runs = hand values to 8 decimals: $0.07032486 and $0.07080440 (from build plan); 3 mock cost routes (re-run 30 Oct) | Cards and per-step table on the real runs, no console errors (from build plan) | No new runs (free read calls only) |
 | 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the 848 kB chunk warning (from build plan; re-run 30 Oct) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
+| 3a | S1–S16 (53 in total with `backend`; all pass, 31 Oct) | lint clean, no frontend change (31 Oct) | not run on 31 Oct (uvicorn not running; no backend change) | Details dialog on the running 31 Oct run: PENDING steps listed with "-", `log_level` DEBUG in the parameters (31 Oct) | Compile + spec check of `sample_pipeline.json` (31 Oct); one real `--fail --debug` run, 5 SDK lines read back with `gcloud logging read` (31 Oct); see 6.4 items 12–13 |
 
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
@@ -1208,7 +1497,7 @@ are taken from his shell history (27–29 Oct 2026), with real values replaced b
 or cost money, were **not** re-run; they say "Ran successfully on …" with the evidence to show.
 Read-only checks (list / describe / show, dry runs) were re-run by Rohit on 30 Oct 2026 at
 about 13:55 IST (repo at `daec022`); their outputs are under **R1–R17**, with real IDs, accounts
-and bucket names replaced by placeholders.
+and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026.
 
 1. **gcloud profiles.**
    History: `gcloud config configurations create company`, `gcloud config configurations rename default --new-name=trial`, `gcloud config set account <COMPANY_ACCOUNT>`, `gcloud config set project <COMPANY_PROJECT_ID>`, `gcloud config set ai/region asia-south1` (27 Oct); `gcloud config configurations activate trial|company`, `gcloud config list`, `gcloud config get project` (27–29 Oct).
@@ -1432,6 +1721,41 @@ and bucket names replaced by placeholders.
       Listed 0 items.
       ```
       What it shows: 0 endpoints and 0 running custom jobs: nothing is billing by the hour.
+12. **Sample pipeline with SDK logging, failed run with DEBUG logs (Part 3a).**
+    Command (31 Oct, repo at `421e3a6`): `.venv/bin/python pipelines/sample_pipeline.py --fail --debug`
+    Meant to prove: the embedded SDK imports and runs inside real Vertex AI steps, `log_level`
+    DEBUG reaches the steps, and the failing step logs an ERROR with a stack trace and still
+    ends FAILED.
+    Ran successfully on 31 Oct 2026; job `sample-training-pipeline-20261031125538`, about $0.04.
+    Evidence: the run in the Pipeline Dashboard (FAILED; parameters `log_level` DEBUG,
+    `fail_on_purpose` true) and the five log lines in item 13. While it was running, the
+    details dialog listed the not-yet-started steps as PENDING with "-" (see 3a). Not re-run
+    (paid run). The `project_id` change (`747bb0a`) came after this run and has not been seen
+    on a real run yet.
+13. **SDK log lines in Cloud Logging (Part 3a).**
+    Commands (31 Oct, `<JOB_ID>` = the job above):
+    - `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID> --order=asc --format="table(timestamp, severity, jsonPayload.component.task_name, jsonPayload.message)"` (summary table)
+    - `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>" AND severity=ERROR' --project=<PROJECT_ID> --format=json` (the full ERROR entry)
+
+    (The filters are the ones Rohit used; the exact `--order` / `--format` columns are written
+    from the chat's description, **confirm with Rohit's shell history**.)
+    Meant to prove: SDK lines arrive as structured `jsonPayload` with the right entry level and
+    every PRD field filled from the right source.
+    Ran successfully on 31 Oct 2026. Evidence (from the two outputs):
+    - 5 SDK lines: load-data DEBUG "Dataset columns", INFO "Loaded iris dataset"; train-model
+      INFO "Training started", WARNING "fail_on_purpose is set, so this step will fail on
+      purpose", ERROR "Training failed" with `stack_trace` ending "ValueError: Deliberate
+      failure (fail_on_purpose=True) for the dashboard demo".
+    - Entry level = our `severity`, and `severity` is removed from `jsonPayload`;
+      `execution.log_level` stays. Vertex adds its own `jsonPayload.levelname` ("INFO" for
+      every stdout line, "ERROR" for stderr), which is not the entry's level.
+    - `pipeline_run_id` 5108622393228656640 = the run's billing ID (Run ID in the dashboard);
+      `task_id` 2769060111170142208; region asia-south1; `component_id` comp-train-model;
+      service account `mlops-pipeline-sa@<PROJECT_ID>.iam.gserviceaccount.com`; hostname
+      `cmle-training-workerpool0-…`; `duration_seconds` 3.895 on the ERROR line.
+    - `machine_type` null (the metadata server returns nothing inside a Vertex step);
+      `project_id` = `<PROJECT_NUMBER>` (from `CLOUD_ML_PROJECT_ID`), fixed in `747bb0a`.
+    Read-only, so it could be re-run for free; not re-run for these notes.
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -1442,7 +1766,11 @@ and bucket names replaced by placeholders.
 | `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. |
 | `config.py` (missing `config.yaml` message) | Small and seen by hand; low risk. |
 | All frontend files (`App.jsx`, sections, `api.js`, `format.js`, `csv.js`) | The PRD asks for unit tests for core backend functionality; the frontend is checked by lint, build and clicking through every screen. |
-| `setup.sh` and `pipelines/sample_pipeline.py` | Infrastructure scripts that create paid cloud resources; verified by running them for real (6.4). |
+| `setup.sh` | Infrastructure script that creates cloud resources; verified by running it for real (6.4). |
+| `pipelines/sample_pipeline.py` (no automated test of the pipeline file itself) | Running it costs money. Each 3a piece compiled it and checked `sample_pipeline.json` with a print-only script (components, embedded SDK, placeholders, parameters; 6.2), and the Cloud Logging side was checked by one real run (6.4 items 12–13). A pytest version of that JSON check is the cheap next test. |
+| `project_id` passed from `config.yaml` (`747bb0a`) on a real run | Compiled and unit-tested (S16); the next paid run will show it in the logs. |
+| `read_metadata_server` against a real metadata server | Faked in every SDK test; on the real run the service account came back and the machine type didn't (documented). |
+| `write_log`'s fallback when printing fails (one line to stderr) | Hard to trigger without patching `print`; small and only a safety net. |
 | Tests need a `config.yaml` to exist (`config.py` reads it at import) | Fine locally; CI in Part 7 will copy `config.example.yaml` with `use_mock_data: true` first (from build plan). |
 
 ---
@@ -1466,9 +1794,11 @@ and bucket names replaced by placeholders.
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend -q` (37 tests, all mock / pure, no Google calls), `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (53 tests: 37 backend + 16 SDK, all mock / pure, no Google calls), `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
 7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline; `false` → Vertex AI and BigQuery via ADC.
-8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail]`.
+8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug]`. `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
+9. Read a run's SDK logs (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. In the Console: Logs Explorer with the same filter.
+10. Install the SDK elsewhere: `pip install ./sdk` (package `mlops-logger`, then `import mlops_logger`).
 
 ### PRD coverage checklist
 **Module 1: Pipeline Dashboard**
@@ -1511,13 +1841,36 @@ and bucket names replaced by placeholders.
 | Estimated / compute / accelerator / storage cost, confidence | Done | `estimate_run_cost`, `CostBreakdown.jsx` |
 | Actual, Estimated, Difference, % Error | Done | `compare_costs`, `ActualCostCards.jsx` |
 
-**Modules 3–6:** every bullet Pending (placeholder sections only).
+**Module 3: Production Logging SDK (SDK half, Part 3a)**
+| PRD bullet | State | File |
+|---|---|---|
+| `initialize_logger`, `log_info`, `log_warning`, `log_error`, `log_exception` | Done (plus `log_debug`) | `sdk/mlops_logger.py` |
+| GCP: Project ID, Region, Service Account | Done (project ID passed from `config.yaml` since `747bb0a`; region from the job resource name; service account from the metadata server) | `gcp_info` |
+| Pipeline: Name, Run ID, Job ID, Template | Done (Run ID = billing ID, same as the dashboard) | `initialize_logger`, `parse_job_resource_name` |
+| Experiment Name (if available) | Done as an argument; null when the run has no experiment | `initialize_logger` |
+| Component: Name, ID, Task ID, Task Name | Done | `component_id_for`, KFP placeholders |
+| Task Retry Count | Partial: field present, always null (Vertex doesn't tell a step its attempt number) | `initialize_logger` |
+| Execution: Timestamp, Log Level, Duration, Hostname, Container Image | Done (image passed as an argument) | `build_entry`, `execution_info` |
+| Machine Type | Partial: from the metadata server; null inside Vertex steps (GKE node); the portal shows it from the custom job | `execution_info` |
+| Correlation ID, Trace ID, Request ID | Done (correlation = job ID by default; new trace ID per step; request ID null in batch steps) | `initialize_logger` |
+| Custom metadata (Retailer, SKU, ...) | Done (init metadata merged with each call's keyword arguments) | `build_entry` |
+| Write structured JSON logs | Done | `write_log` |
+| Push logs to Cloud Logging | Done via stdout (Vertex forwards it; checked on a real run) | `write_log` |
+| INFO / WARNING / ERROR / DEBUG levels | Done (`severity` = entry level) | `LEVELS` |
+| Exceptions with stack traces | Done | `log_exception` |
+| Execution context included automatically | Done (collected once at init) | `initialize_logger` |
+| Configurable log verbosity | Done (`level` argument / `log_level` pipeline parameter / `--debug`; env var `MLOPS_LOG_LEVEL` overrides) | `resolve_level` |
+| Reusable across all pipeline components | Done (standard library only; embedded with `embedded_artifact_path`; pip-installable) | `sdk/pyproject.toml`, `sample_pipeline.py` |
+| UI Integration (view, filter by task, search, severity, JSON payload, link to Cloud Logging) | Pending (Part 3b) | `sections/LogViewer.jsx` (placeholder) |
 
-**Deliverables:** 1 Source code: Partial (Modules 1–2). 2 Logging SDK: Pending. 3 Infra /
+**Modules 4–6:** every bullet Pending (placeholder sections only).
+
+**Deliverables:** 1 Source code: Partial (Modules 1–2, Module 3 SDK). 2 Logging SDK: Done
+(`sdk/`, pip-installable, 16 tests; used by the sample pipeline). 3 Infra /
 config docs: Partial (`setup.sh`, `config.example.yaml`, these notes). 4 Deployment
 instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
-(`config.example.yaml`). 7 Unit tests: Partial (37 tests for Module 2; none yet for
-Module 1 mapping).
+(`config.example.yaml`). 7 Unit tests: Partial (53 tests: 37 for Module 2, 16 for the SDK;
+none yet for Module 1 mapping).
 
 ### Numbers and design decisions to know by heart
 - **Pricing (asia-south1, USD/h, checked 29 Oct 2026):** e2-highmem-2 and e2-standard-4: $0.0301 per vCPU, $0.00404 per GB; n1-standard-4: $0.0436 per vCPU, $0.00585 per GB; NVIDIA T4 $0.4715; pd-ssd $0.000321 per GB; default disk 100 GB pd-ssd; run fee $0.03 per run.
@@ -1529,6 +1882,12 @@ Module 1 mapping).
 - **Per-task actual:** non-fee cost × (step estimate / sum of step estimates); fee on its own Run level row; if all estimates are 0, everything at Run level.
 - **BigQuery:** `_PARTITIONTIME` filter; per run: creation date − 1 day to + 5 days (end exclusive); trends: last 90 days; `maximum_bytes_billed = 100,000,000` (~$0.0006 worst case); values as query parameters.
 - **Status codes:** 404 wrong job ID; 502 Google problem; 200 with `actual_error` when only billing fails.
+- **Logging SDK:** one JSON line per call on stdout → Cloud Logging (`ml_job`) → `jsonPayload`; `severity` = entry level (removed from `jsonPayload`, `execution.log_level` stays). Vertex's own `jsonPayload.levelname` is "INFO" for every stdout line: ignore it.
+- **Entry groups:** `gcp`, `pipeline`, `component`, `execution`, `correlation`, `metadata` (+ `stack_trace` for `log_exception`). Levels DEBUG 10 < INFO 20 < WARNING 30 < ERROR 40; `MLOPS_LOG_LEVEL` > `level` argument > INFO.
+- **IDs on Vertex:** `pipeline_run_id` = `{{$.pipeline_job_uuid}}` = the billing ID = dashboard Run ID (real run: 5108622393228656640); `task_id` = Vertex's numeric task ID; `component_id` = "comp-" + name with `_` → `-`; `correlation_id` = job ID; `trace_id` new per step.
+- **Real run 31 Oct:** `--fail --debug`, 5 SDK lines (DEBUG, INFO, INFO, WARNING, ERROR), ERROR at 3.895 s, about $0.04.
+- **SDK delivery:** `embedded_artifact_path` (kfp ≥ 2.17.3); production: wheel in Artifact Registry + `pip_index_urls`.
+- **Filters for 3b:** one run `jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"`; one task `jsonPayload.component.task_name="<task>"`; level `severity>=WARNING`.
 
 ### Security points
 - ADC everywhere: no service account key files; `.gitignore` blocks `*-key.json` and `.env`.
@@ -1548,19 +1907,28 @@ Module 1 mapping).
 | API trigger type depends on our own `trigger: api` label | Vertex AI only records schedules; nothing else marks API runs. |
 | One `CustomJob.get` per step in details | Fine for 3-step pipelines; would be slow for very large pipelines. |
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
-| No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
+| No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests and the SDK 16; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
 | Billing export lags up to a day | Screen shows "No billing rows for this run yet" instead of an error. |
-| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–2b. |
+| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–3a. |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
 | Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. |
+| SDK `machine_type` is null inside Vertex steps | The metadata server returns nothing there (steps run on a GKE node); the portal's details view shows the machine type from the step's custom job. |
+| SDK `task_retry_count` always null | Vertex doesn't tell a step its attempt number; the field is kept so the schema matches the PRD. |
+| No log viewer in the portal yet | SDK half done (3a); the viewer is Part 3b. Until then, logs are read in Cloud Logging with the filters in the cheat sheet. |
+| SDK embedded with `embedded_artifact_path`, not installed from a package repo | Fine for a demo; production would publish the wheel to Artifact Registry (`pyproject.toml` is ready). |
+| Pipeline name, template and image are literals in each step | Only the function's code runs in the container; a comment says they must match `@dsl.pipeline` and `BASE_IMAGE`. |
+| `project_id` fix (`747bb0a`) not yet seen on a real run | Compiled and unit-tested (S16); before it, the logs showed the project number because Vertex's env var holds the number. |
+| Two PENDING steps can show out of order in the details dialog | `oldest_first` puts not-started steps last but doesn't order them among themselves; they get their real order once they start. Left as is. |
+| `mlops_logger.py` 210 lines, `sample_pipeline.py` 245 | Over the ~200-line rule on purpose: the three `initialize_logger` calls are written out in full so each step reads on its own. |
 | The first commit `0a17f36` contains the trial project ID | Removed from all current files in `8321aee`; it is still in Git history. It's an ID, not a credential. |
 
 ### 2-minute walkthrough script
 1. **Problem (15 s):** MLOps engineers jump between Console pages to see pipeline runs and what they cost. This portal puts runs, details, logs links and costs on one page.
-2. **Architecture (20 s):** React + Vite in the browser; Vite proxies `/api` to FastAPI; FastAPI talks to Vertex AI and BigQuery with Application Default Credentials; all settings in a git-ignored `config.yaml`; mock mode for offline demos and tests.
+2. **Architecture (15 s):** React + Vite in the browser; Vite proxies `/api` to FastAPI; FastAPI talks to Vertex AI and BigQuery with Application Default Credentials; all settings in a git-ignored `config.yaml`; mock mode for offline demos and tests.
 3. **Pipeline Dashboard (30 s):** all 14 PRD columns; search, status and date filters, sort, refresh. Click the failed run: parameters, steps with machine type and runtime, the step that never ran, and a link straight to its logs in Cloud Logging.
-4. **Cost Analysis (40 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
-5. **Production-minded points (15 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, 37 tests with hand-checked values.
+4. **Cost Analysis (30 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
+5. **Logging SDK (15 s):** every pipeline step calls `initialize_logger` once and `log_info` / `log_exception`; each call is one JSON line that lands in Cloud Logging with project, run, task, machine and trace fields; show the ERROR entry with its stack trace from the failed run.
+6. **Production-minded points (15 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, 53 tests with hand-checked values.
 
 ---
 
@@ -1570,3 +1938,4 @@ Module 1 mapping).
 | 30 Oct 2026 | First version: 0a, 0b, 0c, 0d, 0e, 1a, 1b, 1c, 2a, 2b | `ea65c94` |
 | 30 Oct 2026 | New section 6 "Testing & verification" (test inventory with hand calculations, outputs re-run at `ea65c94`, checks per part, cloud checks to paste, test gaps). Changed earlier sections: every part's "Tests & checks" now links to section 6; "reason not recorded" spots filled from qa-prep.md and the build plan (Vite, MUI, Recharts, axios and nothing else still open); backend and frontend start commands added to the cheat sheet; cheat sheet and changelog renumbered to 7 and 8 | `b97503c` "0f: testing & verification section in dev notes", plus `daec022` (adds `docs/DEV_NOTES.md` itself to the file map; missed in `b97503c` because the copied file arrived late) |
 | 30 Oct 2026 | Filled the last four "why" spots (Vite, MUI, Recharts, fetch vs axios; from Rohit). Rebuilt 6.4 from Rohit's shell history: commands per item with placeholders, "Ran successfully on …" + evidence for setup.sh, pipeline submits, real bq queries and piece 6 (not re-run), and real outputs R1–R17 of the read-only checks Rohit re-ran at about 13:55 IST | the `0f:` commit "fill open reasons and cloud outputs in dev notes" |
+| 31 Oct 2026 | Part 3a: new build-log section "Part 3a: Logging SDK" (incl. what the real 31 Oct run showed and the running-run check for 1c). Updated: header (covers 0a–3a), section 1 module status, connections map (step → stdout → Cloud Logging `ml_job`, metadata server), file map (3 `sdk/` files, 45 files; `.gitignore`, `pipelines/*` and this file's commit lists), new SDK and pipeline dependency tree, part-relations rows 0c and 3a, test inventory S1–S16, fresh 3a outputs in 6.2 (53 passed, lint, compile + spec check; curl not run because uvicorn wasn't running), 6.3 row 3a, 6.4 items 12–13, test gaps, cheat sheet (how to run with `--debug`, Module 3 checklist, numbers, limitations, walkthrough). No earlier section's code changed, so no earlier section was rewritten; the `setup.sh` / `sample_pipeline.py` test-gap row was split in two | `3a: dev notes` |
