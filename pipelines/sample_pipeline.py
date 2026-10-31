@@ -5,12 +5,17 @@ What it does, in three steps:
   2. train_model - trains a small LogisticRegression model and saves model.pkl
   3. save_model  - uploads model.pkl to the Cloud Storage bucket
 
+Every step logs through the MLOps logging SDK (sdk/mlops_logger.py), so its
+logs reach Cloud Logging as structured JSON.
+
 Set fail_on_purpose=True to make the training step fail, so the dashboard
 has a failed run to show.
 
 How to run (from the repo root, needs config.yaml):
-  .venv/bin/python pipelines/sample_pipeline.py          # normal run
-  .venv/bin/python pipelines/sample_pipeline.py --fail   # run that fails on purpose
+  .venv/bin/python pipelines/sample_pipeline.py                 # normal run
+  .venv/bin/python pipelines/sample_pipeline.py --fail          # run that fails on purpose
+  .venv/bin/python pipelines/sample_pipeline.py --debug         # also write DEBUG logs
+  .venv/bin/python pipelines/sample_pipeline.py --fail --debug  # failing run with DEBUG logs
 Each command compiles the pipeline to pipelines/sample_pipeline.json and
 submits it to Vertex AI (this starts a paid cloud run).
 """
@@ -28,89 +33,156 @@ from google.cloud import aiplatform
 from kfp import compiler, dsl
 from kfp.dsl import Dataset, Input, Model, Output
 
+# Build paths from this file's folder, so the script works from any directory
+PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# KFP copies this file into every step container and puts it on the import path,
+# so steps can `import mlops_logger` without publishing a package.
+SDK_FILE = os.path.normpath(os.path.join(PIPELINES_DIR, "..", "sdk", "mlops_logger.py"))
+
+BASE_IMAGE = "python:3.11-slim"
+
 # Packages for the data and training steps.
 # numpy 1.26 so model.pkl also loads in an older numpy serving container.
 STEP_PACKAGES = ["scikit-learn==1.5.2", "numpy==1.26.4", "pandas==2.2.3"]
 
 # Note: each step runs in its own container, so every import must be
 # written inside the step function (imports at the top of this file are not there).
+# The logger values below are literals for the same reason: only the function's own
+# code runs in the container (module constants aren't there). They must match the
+# @dsl.pipeline name and BASE_IMAGE.
 
 
-@dsl.component(base_image="python:3.11-slim", packages_to_install=STEP_PACKAGES)
-def load_data(dataset: Output[Dataset]):
-    from sklearn.datasets import load_iris
+@dsl.component(base_image=BASE_IMAGE, packages_to_install=STEP_PACKAGES,
+               embedded_artifact_path=SDK_FILE)
+def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
+              run_id: str, task_name: str, task_id: str):
+    import mlops_logger
+    mlops_logger.initialize_logger(
+        component_name="load_data", task_name=task_name, task_id=task_id,
+        job_resource_name=job_resource_name, pipeline_run_id=run_id,
+        pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
+        container_image="python:3.11-slim",
+        metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
+    try:
+        from sklearn.datasets import load_iris
 
-    iris = load_iris(as_frame=True)
-    table = iris.frame  # features plus the "target" column
-    table.to_csv(dataset.path, index=False)
-    print(f"Loaded iris dataset with {len(table)} rows")
-
-
-@dsl.component(base_image="python:3.11-slim", packages_to_install=STEP_PACKAGES)
-def train_model(dataset: Input[Dataset], fail_on_purpose: bool, model: Output[Model]):
-    import os
-    import pickle
-
-    import pandas as pd
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.model_selection import train_test_split
-
-    if fail_on_purpose:
-        raise ValueError("Deliberate failure (fail_on_purpose=True) for the dashboard demo")
-
-    table = pd.read_csv(dataset.path)
-    features = table.drop(columns=["target"])
-    labels = table["target"]
-
-    # random_state=42 so every run gets the same split and the same accuracy
-    x_train, x_test, y_train, y_test = train_test_split(
-        features, labels, test_size=0.2, random_state=42
-    )
-    classifier = LogisticRegression(max_iter=200)
-    classifier.fit(x_train, y_train)
-    print(f"Test accuracy: {classifier.score(x_test, y_test):.3f}")
-
-    # Treat model.path as a folder, because Vertex AI serving expects a folder with model.pkl
-    os.makedirs(model.path, exist_ok=True)
-    with open(os.path.join(model.path, "model.pkl"), "wb") as file:
-        pickle.dump(classifier, file)
+        iris = load_iris(as_frame=True)
+        table = iris.frame  # features plus the "target" column
+        table.to_csv(dataset.path, index=False)
+        mlops_logger.log_debug("Dataset columns", columns=list(table.columns))
+        mlops_logger.log_info("Loaded iris dataset", rows=len(table))
+    except Exception:
+        # Log the error with its stack trace, then re-raise so Vertex still marks the step FAILED
+        mlops_logger.log_exception("Loading data failed")
+        raise
 
 
-@dsl.component(base_image="python:3.11-slim", packages_to_install=["google-cloud-storage"])
-def save_model(model: Input[Model], bucket: str):
-    import os
+@dsl.component(base_image=BASE_IMAGE, packages_to_install=STEP_PACKAGES,
+               embedded_artifact_path=SDK_FILE)
+def train_model(dataset: Input[Dataset], fail_on_purpose: bool, model: Output[Model],
+                log_level: str, job_resource_name: str, run_id: str, task_name: str,
+                task_id: str):
+    import mlops_logger
+    mlops_logger.initialize_logger(
+        component_name="train_model", task_name=task_name, task_id=task_id,
+        job_resource_name=job_resource_name, pipeline_run_id=run_id,
+        pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
+        container_image="python:3.11-slim",
+        metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
+    try:
+        import os
+        import pickle
 
-    from google.cloud import storage
+        import pandas as pd
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.model_selection import train_test_split
 
-    blob_name = "models/sample-model/model.pkl"
-    client = storage.Client()
-    blob = client.bucket(bucket).blob(blob_name)
-    blob.upload_from_filename(os.path.join(model.path, "model.pkl"))
-    print(f"Uploaded model to gs://{bucket}/{blob_name}")
+        mlops_logger.log_info("Training started", fail_on_purpose=fail_on_purpose)
+        if fail_on_purpose:
+            mlops_logger.log_warning("fail_on_purpose is set, so this step will fail on purpose")
+            raise ValueError("Deliberate failure (fail_on_purpose=True) for the dashboard demo")
+
+        table = pd.read_csv(dataset.path)
+        features = table.drop(columns=["target"])
+        labels = table["target"]
+
+        # random_state=42 so every run gets the same split and the same accuracy
+        x_train, x_test, y_train, y_test = train_test_split(
+            features, labels, test_size=0.2, random_state=42
+        )
+        mlops_logger.log_debug("Split sizes", train_rows=len(x_train), test_rows=len(x_test))
+        classifier = LogisticRegression(max_iter=200)
+        classifier.fit(x_train, y_train)
+        mlops_logger.log_info("Training finished",
+                              test_accuracy=round(classifier.score(x_test, y_test), 3))
+
+        # Treat model.path as a folder, because Vertex AI serving expects a folder with model.pkl
+        os.makedirs(model.path, exist_ok=True)
+        with open(os.path.join(model.path, "model.pkl"), "wb") as file:
+            pickle.dump(classifier, file)
+    except Exception:
+        mlops_logger.log_exception("Training failed")
+        raise
+
+
+@dsl.component(base_image=BASE_IMAGE, packages_to_install=["google-cloud-storage"],
+               embedded_artifact_path=SDK_FILE)
+def save_model(model: Input[Model], bucket: str, log_level: str, job_resource_name: str,
+               run_id: str, task_name: str, task_id: str):
+    import mlops_logger
+    mlops_logger.initialize_logger(
+        component_name="save_model", task_name=task_name, task_id=task_id,
+        job_resource_name=job_resource_name, pipeline_run_id=run_id,
+        pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
+        container_image="python:3.11-slim",
+        metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
+    try:
+        import os
+
+        from google.cloud import storage
+
+        blob_name = "models/sample-model/model.pkl"
+        client = storage.Client()
+        blob = client.bucket(bucket).blob(blob_name)
+        blob.upload_from_filename(os.path.join(model.path, "model.pkl"))
+        mlops_logger.log_info("Uploaded model", gcs_uri=f"gs://{bucket}/{blob_name}")
+    except Exception:
+        mlops_logger.log_exception("Saving model failed")
+        raise
+
+
+def logging_inputs(log_level):
+    # Vertex fills these placeholders in at run time; that's how a step learns
+    # its job, run and task IDs.
+    return {
+        "log_level": log_level,
+        "job_resource_name": dsl.PIPELINE_JOB_RESOURCE_NAME_PLACEHOLDER,
+        "run_id": dsl.PIPELINE_JOB_ID_PLACEHOLDER,
+        "task_name": dsl.PIPELINE_TASK_NAME_PLACEHOLDER,
+        "task_id": dsl.PIPELINE_TASK_ID_PLACEHOLDER,
+    }
 
 
 @dsl.pipeline(
     name="sample-training-pipeline",
     description="Loads iris data, trains a LogisticRegression model, uploads model.pkl to GCS",
 )
-def sample_training_pipeline(bucket: str, fail_on_purpose: bool = False):
+def sample_training_pipeline(bucket: str, fail_on_purpose: bool = False, log_level: str = "INFO"):
     # Small limits so Vertex AI picks a small, cheap machine.
-    load_task = load_data().set_display_name("Load data")
+    load_task = load_data(**logging_inputs(log_level)).set_display_name("Load data")
     load_task.set_cpu_limit("2").set_memory_limit("4G")
 
     train_task = train_model(
-        dataset=load_task.outputs["dataset"], fail_on_purpose=fail_on_purpose
+        dataset=load_task.outputs["dataset"], fail_on_purpose=fail_on_purpose,
+        **logging_inputs(log_level),
     ).set_display_name("Train model")
     train_task.set_cpu_limit("2").set_memory_limit("4G")
 
     save_task = save_model(
-        model=train_task.outputs["model"], bucket=bucket
+        model=train_task.outputs["model"], bucket=bucket, **logging_inputs(log_level),
     ).set_display_name("Save model")
     save_task.set_cpu_limit("2").set_memory_limit("4G")
-
-
-# Build paths from this file's folder, so the script works from any directory
-PIPELINES_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def load_settings():
@@ -131,7 +203,7 @@ def compile_pipeline():
     return output_path
 
 
-def submit_pipeline(settings, template_path, fail_on_purpose):
+def submit_pipeline(settings, template_path, fail_on_purpose, log_level):
     project_id = settings["project_id"]
     region = settings["region"]
     bucket = settings["bucket"]
@@ -142,7 +214,9 @@ def submit_pipeline(settings, template_path, fail_on_purpose):
         template_path=template_path,
         # Vertex AI stores each step's outputs (dataset, model) under this folder
         pipeline_root=f"gs://{bucket}/pipeline-root",
-        parameter_values={"bucket": bucket, "fail_on_purpose": fail_on_purpose},
+        parameter_values={
+            "bucket": bucket, "fail_on_purpose": fail_on_purpose, "log_level": log_level,
+        },
         # Labels tag our runs so the portal can recognise them (shown in the Pipeline Dashboard)
         labels={"app": "mlops-portal", "pipeline": "sample-training"},
         # No caching, so every run really executes instead of reusing cached results
@@ -160,6 +234,7 @@ def submit_pipeline(settings, template_path, fail_on_purpose):
 
 if __name__ == "__main__":
     fail_on_purpose = "--fail" in sys.argv
+    log_level = "DEBUG" if "--debug" in sys.argv else "INFO"
     template_path = compile_pipeline()
     settings = load_settings()
-    submit_pipeline(settings, template_path, fail_on_purpose)
+    submit_pipeline(settings, template_path, fail_on_purpose, log_level)

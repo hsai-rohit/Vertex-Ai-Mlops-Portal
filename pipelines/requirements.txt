@@ -1,7 +1,8 @@
 # Python packages for the sample training pipeline.
 # Install inside the virtual environment:  uv pip install -r pipelines/requirements.txt
 
-kfp>=2.7,<3          # Kubeflow Pipelines SDK v2: write, compile and submit the sample pipeline
+kfp>=2.17.3,<3       # Kubeflow Pipelines SDK v2: write, compile and submit the sample pipeline.
+                     # embedded_artifact_path (copies sdk/mlops_logger.py into each step) needs a recent kfp; tested with 2.17.3
 scikit-learn==1.5.2  # trains the model; pinned so model.pkl matches the Vertex AI sklearn serving container later
 
 # --- Submitting the pipeline from the laptop ---
