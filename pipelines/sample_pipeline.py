@@ -56,13 +56,13 @@ STEP_PACKAGES = ["scikit-learn==1.5.2", "numpy==1.26.4", "pandas==2.2.3"]
 @dsl.component(base_image=BASE_IMAGE, packages_to_install=STEP_PACKAGES,
                embedded_artifact_path=SDK_FILE)
 def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
-              run_id: str, task_name: str, task_id: str):
+              run_id: str, task_name: str, task_id: str, project_id: str):
     import mlops_logger
     mlops_logger.initialize_logger(
         component_name="load_data", task_name=task_name, task_id=task_id,
         job_resource_name=job_resource_name, pipeline_run_id=run_id,
         pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
-        container_image="python:3.11-slim",
+        container_image="python:3.11-slim", project_id=project_id,
         metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
     try:
         from sklearn.datasets import load_iris
@@ -82,13 +82,13 @@ def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
                embedded_artifact_path=SDK_FILE)
 def train_model(dataset: Input[Dataset], fail_on_purpose: bool, model: Output[Model],
                 log_level: str, job_resource_name: str, run_id: str, task_name: str,
-                task_id: str):
+                task_id: str, project_id: str):
     import mlops_logger
     mlops_logger.initialize_logger(
         component_name="train_model", task_name=task_name, task_id=task_id,
         job_resource_name=job_resource_name, pipeline_run_id=run_id,
         pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
-        container_image="python:3.11-slim",
+        container_image="python:3.11-slim", project_id=project_id,
         metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
     try:
         import os
@@ -129,13 +129,13 @@ def train_model(dataset: Input[Dataset], fail_on_purpose: bool, model: Output[Mo
 @dsl.component(base_image=BASE_IMAGE, packages_to_install=["google-cloud-storage"],
                embedded_artifact_path=SDK_FILE)
 def save_model(model: Input[Model], bucket: str, log_level: str, job_resource_name: str,
-               run_id: str, task_name: str, task_id: str):
+               run_id: str, task_name: str, task_id: str, project_id: str):
     import mlops_logger
     mlops_logger.initialize_logger(
         component_name="save_model", task_name=task_name, task_id=task_id,
         job_resource_name=job_resource_name, pipeline_run_id=run_id,
         pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
-        container_image="python:3.11-slim",
+        container_image="python:3.11-slim", project_id=project_id,
         metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
     try:
         import os
@@ -152,11 +152,14 @@ def save_model(model: Input[Model], bucket: str, log_level: str, job_resource_na
         raise
 
 
-def logging_inputs(log_level):
+def logging_inputs(log_level, project_id):
     # Vertex fills these placeholders in at run time; that's how a step learns
     # its job, run and task IDs.
+    # Vertex's CLOUD_ML_PROJECT_ID holds the project number, so the pipeline passes
+    # the project ID from config.yaml
     return {
         "log_level": log_level,
+        "project_id": project_id,
         "job_resource_name": dsl.PIPELINE_JOB_RESOURCE_NAME_PLACEHOLDER,
         "run_id": dsl.PIPELINE_JOB_ID_PLACEHOLDER,
         "task_name": dsl.PIPELINE_TASK_NAME_PLACEHOLDER,
@@ -168,19 +171,20 @@ def logging_inputs(log_level):
     name="sample-training-pipeline",
     description="Loads iris data, trains a LogisticRegression model, uploads model.pkl to GCS",
 )
-def sample_training_pipeline(bucket: str, fail_on_purpose: bool = False, log_level: str = "INFO"):
+def sample_training_pipeline(bucket: str, project_id: str, fail_on_purpose: bool = False,
+                             log_level: str = "INFO"):
     # Small limits so Vertex AI picks a small, cheap machine.
-    load_task = load_data(**logging_inputs(log_level)).set_display_name("Load data")
+    load_task = load_data(**logging_inputs(log_level, project_id)).set_display_name("Load data")
     load_task.set_cpu_limit("2").set_memory_limit("4G")
 
     train_task = train_model(
         dataset=load_task.outputs["dataset"], fail_on_purpose=fail_on_purpose,
-        **logging_inputs(log_level),
+        **logging_inputs(log_level, project_id),
     ).set_display_name("Train model")
     train_task.set_cpu_limit("2").set_memory_limit("4G")
 
     save_task = save_model(
-        model=train_task.outputs["model"], bucket=bucket, **logging_inputs(log_level),
+        model=train_task.outputs["model"], bucket=bucket, **logging_inputs(log_level, project_id),
     ).set_display_name("Save model")
     save_task.set_cpu_limit("2").set_memory_limit("4G")
 
@@ -215,7 +219,8 @@ def submit_pipeline(settings, template_path, fail_on_purpose, log_level):
         # Vertex AI stores each step's outputs (dataset, model) under this folder
         pipeline_root=f"gs://{bucket}/pipeline-root",
         parameter_values={
-            "bucket": bucket, "fail_on_purpose": fail_on_purpose, "log_level": log_level,
+            "bucket": bucket, "project_id": project_id, "fail_on_purpose": fail_on_purpose,
+            "log_level": log_level,
         },
         # Labels tag our runs so the portal can recognise them (shown in the Pipeline Dashboard)
         labels={"app": "mlops-portal", "pipeline": "sample-training"},

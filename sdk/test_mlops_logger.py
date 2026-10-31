@@ -32,9 +32,10 @@ def clean_environment(monkeypatch):
     monkeypatch.setattr(mlops_logger, "read_metadata_server", fake_metadata_server)
 
 
-def std_init(monkeypatch, **overrides):
-    """The standard init used by most tests (STD); keyword arguments replace defaults."""
-    monkeypatch.setenv("CLOUD_ML_PROJECT_ID", "demo-project")
+def std_init(monkeypatch, project_env="demo-project", **overrides):
+    """The standard init used by most tests (STD); keyword arguments replace defaults.
+    project_env is the value Vertex would put in the CLOUD_ML_PROJECT_ID env var."""
+    monkeypatch.setenv("CLOUD_ML_PROJECT_ID", project_env)
     arguments = {
         "component_name": "train_model",
         "task_name": "train-model",
@@ -210,3 +211,10 @@ def test_t15_non_json_metadata_becomes_text(monkeypatch, capsys):
     std_init(monkeypatch)
     mlops_logger.log_info("x", run_date=datetime(2026, 10, 30, 12, 0))
     assert read_lines(capsys)[0]["metadata"]["run_date"] == "2026-10-30 12:00:00"
+
+
+def test_t16_project_id_argument_wins_over_env(monkeypatch, capsys):
+    # On Vertex the env var holds the project NUMBER, so the pipeline passes the ID as an argument
+    std_init(monkeypatch, project_env="123456789012", project_id="demo-project")
+    mlops_logger.log_info("x")
+    assert read_lines(capsys)[0]["gcp"]["project_id"] == "demo-project"

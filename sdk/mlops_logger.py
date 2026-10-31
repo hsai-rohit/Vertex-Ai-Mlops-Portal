@@ -3,6 +3,7 @@
 Each log line is one JSON object on stdout. Vertex AI sends a step's stdout to
 Cloud Logging, which turns a JSON line into jsonPayload and uses its "severity"
 as the entry's level, so no Cloud Logging client is needed.
+Vertex adds its own jsonPayload.levelname (INFO for stdout); filter on the entry's severity instead.
 
 Use in a KFP step (mlops_logger.py must be importable in the step's image):
     import mlops_logger
@@ -10,29 +11,32 @@ Use in a KFP step (mlops_logger.py must be importable in the step's image):
         task_id=task_id, job_resource_name=job_resource_name, pipeline_run_id=run_id,
         pipeline_name="sample-training-pipeline", metadata={"retailer": "ACME"})
     mlops_logger.log_info("Training started", model_version="v3")
-The pipeline passes those inputs from KFP placeholders filled at run time:
-dsl.PIPELINE_JOB_RESOURCE_NAME_PLACEHOLDER, dsl.PIPELINE_JOB_ID_PLACEHOLDER (run_id),
-dsl.PIPELINE_TASK_NAME_PLACEHOLDER and dsl.PIPELINE_TASK_ID_PLACEHOLDER.
+The pipeline fills those inputs from KFP placeholders at run time (see FIELD SOURCES).
 Set the env var MLOPS_LOG_LEVEL to override the level argument.
 
-FIELD SOURCES (field -> where it comes from)
-    gcp.project_id              argument, else env var CLOUD_ML_PROJECT_ID (set by Vertex)
+FIELD SOURCES (field -> where it comes from). Verified on a real Vertex AI run (31 Oct 2026).
+    gcp.project_id              argument (the pipeline passes it); fallback env CLOUD_ML_PROJECT_ID,
+                                which on Vertex holds the project NUMBER
     gcp.region                  parsed from job_resource_name
     gcp.service_account         metadata server: instance/service-accounts/default/email
     pipeline.pipeline_name      argument
-    pipeline.pipeline_run_id    argument (dsl.PIPELINE_JOB_ID_PLACEHOLDER)
+    pipeline.pipeline_run_id    argument (dsl.PIPELINE_JOB_ID_PLACEHOLDER); on Vertex this is the
+                                run's billing ID, the same Run ID as the portal dashboard
     pipeline.pipeline_job_id    parsed from job_resource_name
     pipeline.pipeline_template  argument
     pipeline.experiment_name    argument; null if the run has no experiment
     component.component_name    argument
     component.component_id      "comp-" + component name with "_" -> "-" (KFP's naming)
-    component.task_id           argument (dsl.PIPELINE_TASK_ID_PLACEHOLDER)
+    component.task_id           argument (dsl.PIPELINE_TASK_ID_PLACEHOLDER),
+                                Vertex's numeric task ID
     component.task_name         argument (dsl.PIPELINE_TASK_NAME_PLACEHOLDER)
     component.task_retry_count  always null: Vertex doesn't tell a step its attempt number
     execution.timestamp         current UTC time when the line is written
     execution.log_level         level of this line
     execution.duration_seconds  seconds since initialize_logger
-    execution.machine_type      metadata server: instance/machine-type (last part)
+    execution.machine_type      metadata server: instance/machine-type; returns nothing inside
+                                Vertex pipeline steps (GKE node), so null there; the portal reads
+                                it from the step's custom job
     execution.hostname          socket.gethostname()
     execution.container_image   argument (Vertex doesn't expose it inside the container)
     correlation.correlation_id  argument, else pipeline_job_id (links all steps of a run)
