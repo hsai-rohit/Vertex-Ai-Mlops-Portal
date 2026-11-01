@@ -2526,7 +2526,12 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 16. **Prebuilt container, empty registry and the sample model file (Part 4a, piece 0).**
     Commands (1 Nov, laptop terminal, company profile):
     - `gcloud artifacts docker images list asia-docker.pkg.dev/vertex-ai/prediction`
-    - the registry list (exact command not recorded in the chat; `gcloud ai models list --region=asia-south1` shows it)
+    - `gcloud ai models list --region=asia-south1 | cat`
+      Output (1 Nov 2026):
+      ```
+      Using endpoint [https://asia-south1-aiplatform.googleapis.com/]
+      Listed 0 items.
+      ```
     - `gcloud storage cp gs://<BUCKET>/models/sample-model/model.pkl ~/sample-model.pkl`
     Meant to prove: the serving image the portal picks exists in the asia registry, the
     registry starts empty, and there is a real model file to upload.
