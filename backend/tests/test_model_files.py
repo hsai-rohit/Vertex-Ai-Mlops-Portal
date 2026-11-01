@@ -65,6 +65,11 @@ def test_unsafe_imports():
     with pytest.raises(ValueError, match="unsafe code: builtins.eval"):
         model_files.check_unsafe(["builtins.eval"])
     model_files.check_unsafe(["builtins.slice", "numpy.dtype"])
+    # INST (protocol 0 opcode, still accepted in a protocol 2 file) imports like GLOBAL
+    inst_pickle = b"\x80\x02(ios\nsystem\n."
+    assert model_files.imported_names(inst_pickle) == (["os.system"], True)
+    with pytest.raises(ValueError, match="unsafe code: os.system"):
+        model_files.validate_model_file("evil.pkl", inst_pickle, "Scikit-Learn")
 
 
 def test_framework_check():
