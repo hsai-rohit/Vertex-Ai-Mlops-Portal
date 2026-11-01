@@ -101,8 +101,14 @@ def read_log_entries(log_filter):
     # Created here, not at import, so mock mode and the tests never need Google
     # credentials (same as billing.py's query).
     client = cloud_logging.Client(project=settings["project_id"])
+    # The API sends 50 entries per page by default, so a run with a few hundred
+    # lines needed several round trips (~2 s each); one page of up to MAX_ENTRIES
+    # (the API allows 1000) is one request.
     entries = client.list_entries(
-        filter_=log_filter, order_by=cloud_logging.DESCENDING, max_results=MAX_ENTRIES
+        filter_=log_filter,
+        order_by=cloud_logging.DESCENDING,
+        max_results=MAX_ENTRIES,
+        page_size=MAX_ENTRIES,
     )
     # Same JSON shape as `gcloud logging read --format=json`, so real and mock
     # entries go through the same entry_to_dict.
