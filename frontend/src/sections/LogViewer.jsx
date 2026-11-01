@@ -4,6 +4,7 @@ import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
 import { getPipelines, getRunLogs } from '../api.js'
+import LogPayloadDialog from './LogPayloadDialog.jsx'
 import LogTable from './LogTable.jsx'
 import LogToolbar from './LogToolbar.jsx'
 import RunPicker from './RunPicker.jsx'
@@ -39,7 +40,7 @@ function uniqueTaskNames(entries) {
 
 // Spinner, error, empty message or the logs - whichever fits the current state.
 // toolbar is the filter controls, built by LogViewer; entries is the filtered list.
-function LogContent({ runs, loading, error, logs, entries, toolbar }) {
+function LogContent({ runs, loading, error, logs, entries, toolbar, onEntryClick }) {
   if (loading) return <CircularProgress />
   if (error) return <Alert severity="error">{error}</Alert>
   if (runs.length === 0) return <Typography>No pipeline runs yet</Typography>
@@ -70,7 +71,7 @@ function LogContent({ runs, loading, error, logs, entries, toolbar }) {
       </Typography>
       {total === 0 && <Typography>No log entries for this run yet</Typography>}
       {total > 0 && entries.length === 0 && <Typography>No log entries match</Typography>}
-      {entries.length > 0 && <LogTable entries={entries} />}
+      {entries.length > 0 && <LogTable entries={entries} onEntryClick={onEntryClick} />}
     </>
   )
 }
@@ -85,6 +86,8 @@ function LogViewer() {
   const [task, setTask] = useState('ALL')
   const [minSeverity, setMinSeverity] = useState('ALL')
   const [searchText, setSearchText] = useState('')
+  // The log entry whose JSON dialog is open (null = no dialog open).
+  const [selectedEntry, setSelectedEntry] = useState(null)
 
   // Called from the run picker (and once after the runs load), never directly in useEffect.
   // Clears the old logs first, so the screen never shows one run's name with another's logs.
@@ -149,7 +152,11 @@ function LogViewer() {
             onSearchTextChange={setSearchText}
           />
         }
+        onEntryClick={setSelectedEntry}
       />
+      {selectedEntry && (
+        <LogPayloadDialog entry={selectedEntry} onClose={() => setSelectedEntry(null)} />
+      )}
     </>
   )
 }

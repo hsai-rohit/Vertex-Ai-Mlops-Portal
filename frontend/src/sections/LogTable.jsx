@@ -39,7 +39,7 @@ function cellStyle(label) {
   return { whiteSpace: 'nowrap' }
 }
 
-function LogTable({ entries }) {
+function LogTable({ entries, onEntryClick }) {
   return (
     // A run has a few hundred lines, so the table scrolls inside the page
     // with its header kept visible.
@@ -56,7 +56,13 @@ function LogTable({ entries }) {
           {entries.map((entry) => (
             // Vertex reuses one insertId for all of a task's run-level events,
             // so the timestamp is added to make the key unique.
-            <TableRow key={`${entry.insert_id}-${entry.timestamp}`}>
+            // hover + pointer cursor: same as the pipeline table, shows the row can be clicked.
+            <TableRow
+              key={`${entry.insert_id}-${entry.timestamp}`}
+              hover
+              onClick={() => onEntryClick(entry)}
+              sx={{ cursor: 'pointer' }}
+            >
               {LOG_COLUMNS.map((column) => (
                 <TableCell key={column.label} sx={cellStyle(column.label)}>
                   {column.render(entry)}
