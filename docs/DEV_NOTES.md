@@ -6,14 +6,16 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026 (and 31 Oct 2026 for Part 3a).
+with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Part 3b).
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
-`<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`. The real values live only in `config.yaml`,
-which is git-ignored.
+`<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`, `<JOB_ID>`, `<RUN_ID>`, `<TASK_ID>`. The real values
+live only in `config.yaml`, which is git-ignored.
 
-Covers parts **0a–3a**: 38 commits, from `0a17f36` to `747bb0a` (0a–2b in 30 commits up to
-`423196c`, then four `0f:` notes commits and four `3a:` code commits).
+Covers parts **0a–3b**: 50 commits, from `0a17f36` to `21061c7` (0a–2b in 30 commits up to
+`423196c`, then four `0f:` notes commits, four `3a:` code commits, two `3a:` notes commits,
+eight `3b:` code commits, and the GitLab starter commit `bcaebd3` with its `0g:` merge
+`2761454`, whose own section comes later).
 
 ---
 
@@ -31,11 +33,14 @@ you can:
 - see a run's **estimated** cost from a pricing table, and its **exact** cost from the
   BigQuery billing export, with the difference and % error (Module 2);
 - see daily and monthly cost trends and cost per pipeline, and export CSV files
-  (Module 2).
+  (Module 2);
+- pick a run and read its recent Cloud Logging entries (run level and every step), filter
+  them by task and minimum severity, search the messages, open one entry's structured JSON
+  payload, and jump to the same logs in Cloud Logging (Module 3, Log Viewer).
 
 Pipeline steps can log through the **logging SDK** (`sdk/mlops_logger.py`, Module 3): one
-structured JSON line per call, which Vertex AI sends to Cloud Logging. The portal screen for
-these logs (Module 3 UI integration) is still a placeholder.
+structured JSON line per call, which Vertex AI sends to Cloud Logging, where the Log Viewer
+reads it back.
 
 A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 `backend/mock_data.json` instead of calling Google Cloud.
@@ -45,7 +50,7 @@ A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 |---|---|---|
 | 1. Vertex AI Pipeline Dashboard | Done (execution graph, which the PRD marks optional, not built) | `backend/pipelines.py`, `sections/PipelineDashboard.jsx`, `PipelineToolbar.jsx`, `PipelineDetails.jsx` |
 | 2. Pipeline Cost Analysis | Done, with partial points listed in the PRD checklist (section 7) | `backend/costs.py`, `backend/billing.py`, `sections/CostAnalysis.jsx` + 4 display files |
-| 3. Production Logging SDK + viewer | SDK done (Part 3a); log viewer pending (placeholder section) | `sdk/mlops_logger.py`, used by `pipelines/sample_pipeline.py`; viewer: `sections/LogViewer.jsx` |
+| 3. Production Logging SDK + viewer | Done: SDK (Part 3a) and Log Viewer (Part 3b) | `sdk/mlops_logger.py`, used by `pipelines/sample_pipeline.py`; viewer: `backend/logs.py`, `sections/LogViewer.jsx` + 4 display files |
 | 4. Model Registration | Pending (placeholder) | `sections/ModelRegistry.jsx` |
 | 5. Model Deployment | Pending (placeholder) | `sections/ModelDeployment.jsx` |
 | 6. Endpoint Management | Pending (placeholder) | `sections/EndpointManagement.jsx` |
@@ -62,7 +67,7 @@ about why it beat other options, that is marked.
 | Recharts | Daily / monthly bar charts in `CostTrends.jsx` (added in `423196c`) | Listed in `CLAUDE.md` Stack from 0a. Why Recharts: charts are plain React components, so the daily / monthly bar charts are a few lines. Chart.js needs a wrapper and D3 is too low-level for simple bar charts (from Rohit). |
 | FastAPI | Backend web framework; each route is a plain Python function | PRD: "Backend: Python (FastAPI preferred)". |
 | uvicorn | Runs the FastAPI app on port 8000 | `backend/requirements.txt` comment. |
-| Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export); `-logging` and `-storage` are installed for Modules 3 and 4 | "One library per service we call" (`backend/requirements.txt`). |
+| Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export), `google-cloud-logging` (Log Viewer reads, since 3b); `-storage` is installed for Module 4 | "One library per service we call" (`backend/requirements.txt`). |
 | PyYAML | Reads `config.yaml` (`yaml.safe_load`) | All settings live in `config.yaml` (`CLAUDE.md`). |
 | pytest + httpx | Unit tests and mock-mode API tests (`TestClient` needs httpx) | `CLAUDE.md` Stack; httpx comment in `backend/requirements.txt`. |
 | oxlint | Lints the frontend (`npm --prefix frontend run lint`) | It came with the Vite React template as its linter (from build plan). |
@@ -78,6 +83,7 @@ about why it beat other options, that is marked.
 | Service account key files | ADC | `CLAUDE.md`; `.gitignore` also blocks `*-key.json`. |
 | A backend route for CSV | Browser builds the file (`csv.js`) | "so no backend route is needed" (`csv.js`). |
 | Filtering on the server | Filtering in the browser | Commit `1b7f75e` says "filtered in the browser". Why: "simple to explain; fine for demo-sized data" (from build plan); the backend already sends every run, so filtering is instant and needs no new endpoint or cloud calls; with thousands of runs the filters would move to `PipelineJob.list(filter=..., order_by=...)` with paging (from qa-prep.md). |
+| A Cloud Logging query per filter change (3b) | One Cloud Logging call per run (newest 500), filters in the browser | Decision D2 in Part 3b, same idea as 1b: "the backend sends the run's entries once, so filters cost no extra Cloud Logging calls" (`LogViewer.jsx`); a load takes ~4–5 s, so instant filters matter. |
 
 ---
 
@@ -100,16 +106,18 @@ about why it beat other options, that is marked.
                          │  ├─ costs.py ───── /api/costs/{job_id}       │
                          │  │   │             /api/cost-trends          │
                          │  │   └─ billing.py (maths + BigQuery query)  │
+                         │  ├─ logs.py ────── /api/logs/{job_id}        │
                          │  └─ config.py ◄── config.yaml (git-ignored)  │
                          │                ◄── mock_data.json (mock mode)│
-                         └──────┬─────────────────────┬─────────────────┘
-                     ADC        │ aiplatform SDK      │ bigquery SDK
-                                ▼                     ▼
-                    Vertex AI Pipelines       BigQuery billing export
-                    (PipelineJob, CustomJob)  <BILLING_TABLE>
+                         └──────┬───────────────┬───────────────┬───────┘
+                     ADC        │ aiplatform    │ bigquery      │ logging SDK
+                                ▼               ▼               ▼
+                    Vertex AI Pipelines   BigQuery billing   Cloud Logging
+                    (PipelineJob,         export             (list_entries:
+                     CustomJob)           <BILLING_TABLE>     newest 500, 1 page)
 
-   Browser ── "View logs" / "Open run logs" link (new tab) ──► Cloud Logging Console
-             (the URL is built by pipelines.py logging_url())
+   Browser ── "View logs" / "Open run logs" / "Open in Cloud Logging" link (new tab)
+             ──► Cloud Logging Console (the URL is built by pipelines.py logging_url())
 
    Laptop terminal (Rohit runs these, not Claude Code):
      pipelines/sample_pipeline.py ── aiplatform SDK (ADC) ──► Vertex AI Pipelines
@@ -128,12 +136,13 @@ about why it beat other options, that is marked.
 | Browser → Vite dev server | `fetch('/api/...')` in `getJson()` | none (local) | none | `frontend/src/api.js` | same |
 | Vite → FastAPI | Dev proxy `'/api': 'http://localhost:8000'` | none (local) | none | `frontend/vite.config.js` | same |
 | config.yaml → every backend file | `load_config()` runs once at import; others do `from config import settings` | none | all keys | `backend/config.py` | `use_mock_data: true` switches the routes below to mock data |
-| mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows` | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py` | this *is* mock mode |
+| mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows`, `logs` | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py`, `logs.py` | this *is* mock mode |
 | FastAPI → Vertex AI (list runs) | `aiplatform.PipelineJob.list(order_by="create_time desc")` | ADC of whoever runs uvicorn | `project_id`, `region` (`aiplatform.init`) | `backend/pipelines.py` `list_pipelines()` | returns `mock_data.json` → `pipelines` |
 | FastAPI → Vertex AI (one run) | `aiplatform.PipelineJob.get(job_id)` then `aiplatform.CustomJob.get(...)` per step for the machine type | ADC | `project_id`, `region` | `pipelines.py` `get_pipeline_details()`, `machine_type_of()` | returns `pipeline_details[job_id]`, or 404 |
 | FastAPI → pricing table | `settings["pricing"]` passed into `estimate_run_cost()` | none | `pricing` | `backend/costs.py` | same pricing, mock tasks |
 | FastAPI → BigQuery billing export | `bigquery.Client(project=...)`, parameterised query, `_PARTITIONTIME` window, `maximum_bytes_billed=100_000_000` | ADC | `project_id`, `billing_table` | `backend/billing.py` `query_billing_rows()`, called from `costs.py` `load_billing_rows()` / `load_all_billing_rows()` | rows from `billing_rows` (no date window); no BigQuery call |
-| UI → Cloud Logging | Plain link, opens Console in a new tab; filter + time range in the URL | the user's own browser login to the Console | `project_id` (in `?project=`) | URL built in `pipelines.py` `logging_url()`; shown in `PipelineDetails.jsx` | links point to a fake `demo-project` |
+| FastAPI → Cloud Logging (read a run's logs, 3b) | `cloud_logging.Client(project=...)` created inside the function, then `client.list_entries(filter_=..., order_by=DESCENDING, max_results=500, page_size=500)`; each entry → `to_api_repr()` (same JSON as `gcloud logging read --format=json`) | ADC of whoever runs uvicorn; needs log read rights (Logs Viewer) | `project_id` | `backend/logs.py` `read_log_entries()`, called from `load_raw_entries()` / `get_run_logs()` | entries from `mock_data.json` → `logs[job_id]` (stored newest first like the API); no Cloud Logging call |
+| UI → Cloud Logging | Plain link, opens Console in a new tab; filter + time range in the URL | the user's own browser login to the Console | `project_id` (in `?project=`) | URL built in `pipelines.py` `logging_url()`; shown in `PipelineDetails.jsx` (run + each step) and `LogViewer.jsx` (the viewer's filter, time range run creation → now) | details links point to a fake `demo-project`; the Log Viewer link is built live by `get_run_logs`, so it carries `config.yaml`'s `project_id` |
 | Pipeline script → Vertex AI + GCS | `aiplatform.PipelineJob(...).submit(service_account=...)`; outputs under `pipeline_root` | ADC on the laptop to submit; the run itself runs as `mlops-pipeline-sa` | `project_id`, `region`, `bucket`, `pipeline_service_account` | `pipelines/sample_pipeline.py` `submit_pipeline()` | not used (always real; costs money) |
 | Pipeline step → Cloud Logging | `print(json.dumps(entry))` in `write_log`; Vertex sends the step's stdout to Cloud Logging (`ml_job`, job_id = the step's custom job); `severity` becomes the entry level | the step's service account `mlops-pipeline-sa` (`logging.logWriter`) | `project_id` (passed as a pipeline parameter since `747bb0a`) | `sdk/mlops_logger.py`; inputs from `logging_inputs()` in `pipelines/sample_pipeline.py` | not used (tests capture stdout instead) |
 | Pipeline step → metadata server | `urllib.request` GET `http://metadata.google.internal/computeMetadata/v1/...` with `Metadata-Flavor: Google`, 1 s timeout, None on any error | none (local to the machine) | none | `sdk/mlops_logger.py` `read_metadata_server()` | tests replace it with a fake dict |
@@ -143,7 +152,8 @@ about why it beat other options, that is marked.
 
 ## 3. File map
 
-One row per file in `git ls-files` (except `frontend/package-lock.json`): 45 files.
+One row per file in `git ls-files` (except `frontend/package-lock.json`): 52 files. (`README.md`,
+the GitLab starter README merged in `2761454`, makes 53; its row comes with the 0g section.)
 "Created in" is the commit that added the file; later commits that changed it are in
 brackets.
 
@@ -151,21 +161,24 @@ brackets.
 |---|---|---|---|---|---|
 | `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`) | none | Git |
 | `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`) | none | Claude Code sessions, Rohit |
-| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `3a: dev notes`) | none | Rohit, for study and the demo |
+| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3b: dev notes`) | none | Rohit, for study and the demo |
 | `H_Sai_Rohit.md` | The problem statement (PRD) | Kept in the repo so it can be followed "strictly" (`CLAUDE.md`) | `0a17f36` | none | `CLAUDE.md` points to it |
 | `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block |
 | `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`) | `gcloud` | Rohit, by hand |
-| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `test_costs_api.py` |
-| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`) | `config`, `pipelines`, `costs`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py` |
+| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `test_costs_api.py`, `test_logs_api.py` |
+| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`) | `config`, `pipelines`, `costs`, `logs`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py` |
 | `backend/requirements.txt` | Backend Python packages | One install list for the backend venv | `8245e94` (`6782bf3`) | none | `uv pip install -r` |
-| `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`) |
-| `backend/mock_data.json` | Sample runs, run details and billing rows for mock mode | Data, not code; read by `load_mock_data()` | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | none | `config.load_mock_data()` |
+| `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`) |
+| `backend/mock_data.json` | Sample runs, run details, billing rows and (since 3b) Cloud Logging entries for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`) | none | `config.load_mock_data()` |
 | `backend/costs.py` | Module 2: estimate maths (Approach 2), compare, the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py` |
 | `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring). Agreed exception to "one module = one backend file": the PRD splits Module 2 into two independent approaches, so `costs.py` = Approach 2 + routes and `billing.py` = Approach 1; "one file per approach" is easier to explain than an extra glue file (from build plan) | `656718a` (`cad4326`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
+| `backend/logs.py` | Module 3 Log Viewer: run filter, API filter, task names by custom job, readable messages for Vertex events, entry → row, the Cloud Logging read, `GET /api/logs/{job_id}` | "One PRD module = one backend file" (`CLAUDE.md`); docstring "Module 3: Logging Viewer - recent Cloud Logging entries of one pipeline run." Pure functions first (`d0b35d9`), route later | `d0b35d9` (`21faff2`, `ff2c2da`) | `json`, `config`, `pipelines`, `google.cloud.logging`, `fastapi` | `main.py`, `test_logs.py`, `test_logs_api.py` |
 | `backend/conftest.py` | Empty file | "its presence makes pytest put backend/ on the import path, so tests can 'import costs'" | `5faf9b1` | none | pytest |
 | `backend/tests/test_costs.py` | 11 unit tests for the estimate maths and `compare_costs` | Hand-checked expected values, agreed 29 Oct | `5faf9b1` (`1cf1701`) | `costs` | pytest |
 | `backend/tests/test_costs_api.py` | 14 mock-mode API tests for `/api/costs/{job_id}`, `/api/cost-trends`, `/api/pipelines/{job_id}` | API tests with `TestClient`, no Google calls (workflow rule in `CLAUDE.md` / 0e) | `6782bf3` (`abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `main.app`, `costs`, `config.settings` | pytest |
 | `backend/tests/test_billing.py` | 12 unit tests for `billing.py` | Hand-checked values; round rate 88 INR/USD so sums are easy | `656718a` | `billing` | pytest |
+| `backend/tests/test_logs.py` | 12 unit tests L1–L12 for the pure functions in `logs.py` | "No Google Cloud calls. Expected values agreed in the 3b chat on 1 Nov, shapes copied from a real run." | `d0b35d9` (`21faff2` appended the API tests, `0b1a97e` moved them out again) | `logs` | pytest |
+| `backend/tests/test_logs_api.py` | 7 mock-mode API tests A1–A7 for `/api/logs/{job_id}` | Split out of `test_logs.py` when it reached 234 lines (~200-line rule), "same split as test_costs / test_costs_api" | `0b1a97e` | `main.app`, `logs`, `config.settings` | pytest |
 | `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
 | `frontend/index.html` | The one HTML page; loads `/src/main.jsx` | Vite's entry page (single-page app) | `be5656f` | `main.jsx` | browser, Vite |
@@ -173,19 +186,23 @@ brackets.
 | `frontend/vite.config.js` | React plugin + `/api` proxy to port 8000 | Proxy avoids CORS | `be5656f` | `@vitejs/plugin-react` | Vite |
 | `frontend/src/main.jsx` | Mounts `<App />` with `CssBaseline` in `StrictMode` | React entry point | `be5656f` | `App.jsx`, MUI | `index.html` |
 | `frontend/src/App.jsx` | Top bar (project + region from `/api/health`), side menu, swaps sections | The single page; menu and main area built from one `SECTIONS` list | `be5656f` (`9d6a886`) | `api.js` (`getHealth`), all 6 section files, MUI | `main.jsx` |
-| `frontend/src/api.js` | Every backend call: `getJson`, `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends` | "All calls to the backend live in this file" | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`) | `fetch` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx` |
-| `frontend/src/format.js` | `formatTime`, `formatDuration`, `formatLabels` | Shared display helpers "for reuse across sections" (`eafa0df`, `CLAUDE.md` rule) | `eafa0df` | none | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx` |
+| `frontend/src/api.js` | Every backend call: `getJson`, `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends`, `getRunLogs` | "All calls to the backend live in this file" | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`, `b201000`) | `fetch` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx`, `LogViewer.jsx` |
+| `frontend/src/format.js` | `formatTime`, `formatDuration`, `formatLabels` | Shared display helpers "for reuse across sections" (`eafa0df`, `CLAUDE.md` rule) | `eafa0df` | none | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `LogTable.jsx`, `LogPayloadDialog.jsx` |
 | `frontend/src/csv.js` | `toCsv`, `downloadCsv` (browser download) | "shared by the per-step cost table and the daily cost trend" | `423196c` | `Blob`, `URL` | `CostBreakdown.jsx`, `CostTrends.jsx` |
 | `frontend/src/sections/PipelineDashboard.jsx` | Module 1 section: loads runs, filter / sort state, table, opens details | Module 1's one section file | `be5656f` placeholder (`9d6a886`, `eafa0df`, `d5fb78a`, `1b7f75e`, `9a655e3`, `93c2f1b`, `cf4a4b0`, `0e5ea06`, `0f8c259`) | `api.js`, `format.js`, `PipelineToolbar`, `PipelineDetails`, `StatusChip` | `App.jsx` |
 | `frontend/src/sections/PipelineToolbar.jsx` | Search box, status filter, date filters, sort toggle, Refresh button | Display-only part moved out when the section grew (`9a655e3`, `CLAUDE.md` ~200-line rule) | `9a655e3` (`93c2f1b`, `cf4a4b0`) | MUI | `PipelineDashboard.jsx` |
 | `frontend/src/sections/StatusChip.jsx` | Coloured chip for a status | "Shared by the runs table and the pipeline details dialog" | `0e5ea06` | MUI `Chip` | `PipelineDashboard.jsx`, `PipelineDetails.jsx` |
 | `frontend/src/sections/PipelineDetails.jsx` | Details dialog for one run: logs button, parameters table, tasks table | "Loads its own run's details, so the dashboard only has to remember which run is open" (`CLAUDE.md` exception added in `3c2b7fa`) | `0f8c259` (`3c2b7fa`) | `api.js` (`getPipelineDetails`), `format.js`, `StatusChip` | `PipelineDashboard.jsx` |
-| `frontend/src/sections/CostAnalysis.jsx` | Module 2 section: run picker, loads cost and trends, `formatCost` | Module 2's one section file | `be5656f` placeholder (`abeb3d8`, `1cf1701`, `423196c`) | `api.js`, `CostBreakdown`, `CostTrends` | `App.jsx` |
+| `frontend/src/sections/CostAnalysis.jsx` | Module 2 section: loads runs, cost and trends, `formatCost`; uses the shared `RunPicker` | Module 2's one section file | `be5656f` placeholder (`abeb3d8`, `1cf1701`, `423196c`, `b201000` moved its local `RunPicker` out) | `api.js`, `CostBreakdown`, `CostTrends`, `RunPicker` | `App.jsx` |
+| `frontend/src/sections/RunPicker.jsx` | The "Pipeline run" dropdown (`<job_id> (<status>)` items), disabled while the selected run's data loads | "Shared by Cost Analysis and the Log Viewer, so it lives in its own display-only file" (`CLAUDE.md` shared-component rule); moved unchanged out of `CostAnalysis.jsx` | `b201000` | MUI | `CostAnalysis.jsx`, `LogViewer.jsx` |
 | `frontend/src/sections/CostBreakdown.jsx` | Estimated cost cards, per-step table (estimated + allocated actual), CSV export | Display-only part of Module 2 ("No fetching or state") | `abeb3d8` (`1cf1701`, `423196c`) | `csv.js`, `format.js`, `ActualCostCards`, `SummaryCard` | `CostAnalysis.jsx` |
 | `frontend/src/sections/ActualCostCards.jsx` | Exact-cost cards (Approach 1), difference, % error | Display-only; split out in `1cf1701` under the child-component rule: when a section passes ~200 lines, a display-only part moves into its own file in `sections/` (from build plan). With it split out, `CostBreakdown.jsx` is 151 lines and `ActualCostCards.jsx` 97 | `1cf1701` | `format.js`, `SummaryCard` | `CostBreakdown.jsx` |
 | `frontend/src/sections/SummaryCard.jsx` | `SummaryCard` and `CardRow` | "Shared by CostBreakdown and ActualCostCards" | `1cf1701` | MUI | `CostBreakdown.jsx`, `ActualCostCards.jsx` |
 | `frontend/src/sections/CostTrends.jsx` | Daily / monthly bar charts, cost per pipeline table, daily CSV export | Display-only; "CostAnalysis loads the trends once and passes them in" | `423196c` | `recharts`, `csv.js`, MUI | `CostAnalysis.jsx` |
-| `frontend/src/sections/LogViewer.jsx` | Placeholder ("Coming soon") | One section per PRD module, created up front in 0b | `be5656f` | MUI | `App.jsx` |
+| `frontend/src/sections/LogViewer.jsx` | Module 3 section: loads runs and one run's logs, filter state, `filterEntries`, `severityRank`, `uniqueTaskNames`, which entry's dialog is open | One section per PRD module, created up front in 0b as a placeholder; data, fetching and logic stay here | `be5656f` placeholder (`573082b`, `b25bdfb`, `21061c7`) | `api.js` (`getPipelines`, `getRunLogs`), `RunPicker`, `LogToolbar`, `LogTable`, `LogPayloadDialog` | `App.jsx` |
+| `frontend/src/sections/LogToolbar.jsx` | Task, Minimum severity and Search messages inputs | "Display only: the filter controls above the log table. The filtering itself is in LogViewer.jsx" (same split as `PipelineToolbar.jsx`) | `b25bdfb` | MUI | `LogViewer.jsx` |
+| `frontend/src/sections/LogTable.jsx` | Log table (Time, Severity chip, Task, Message), sticky header, 600 px scroll, clickable rows | "Display only: shows the log entries it is given. Loading and logic stay in LogViewer.jsx" | `573082b` (`21061c7`) | `format.js`, MUI | `LogViewer.jsx` |
+| `frontend/src/sections/LogPayloadDialog.jsx` | Dialog for one log entry: structured JSON payload, stack trace as plain text, or the plain text message | "Display only: unlike PipelineDetails it loads nothing, the section passes the entry in" | `21061c7` | `format.js`, MUI | `LogViewer.jsx` |
 | `frontend/src/sections/ModelRegistry.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
 | `frontend/src/sections/ModelDeployment.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
 | `frontend/src/sections/EndpointManagement.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
@@ -200,14 +217,20 @@ brackets.
 main.py
 ├── config.py  (settings, load_mock_data)  ◄── config.yaml, mock_data.json
 ├── pipelines.py ──► config.py, google.cloud.aiplatform
-└── costs.py
-    ├── config.py
-    ├── pipelines.py   (get_pipeline_details, reused as a plain function)
-    └── billing.py ──► google.cloud.bigquery   (no config import: gets values as arguments)
+├── costs.py
+│   ├── config.py
+│   ├── pipelines.py   (get_pipeline_details, reused as a plain function)
+│   └── billing.py ──► google.cloud.bigquery   (no config import: gets values as arguments)
+└── logs.py
+    ├── config.py      (settings, load_mock_data("logs"))
+    ├── pipelines.py   (get_pipeline_details, logging_url, short_status)
+    └── google.cloud.logging   (Client created inside read_log_entries only)
 
 tests/test_costs.py     ──► costs.py
 tests/test_billing.py   ──► billing.py
 tests/test_costs_api.py ──► main.app, costs.py, config.settings
+tests/test_logs.py      ──► logs.py
+tests/test_logs_api.py  ──► main.app, logs.py, config.settings
 ```
 
 ### SDK and pipeline dependency tree
@@ -226,10 +249,15 @@ index.html → main.jsx → App.jsx ──► api.js (getHealth)
   │     ├── StatusChip.jsx
   │     └── PipelineDetails.jsx ──► api.js (getPipelineDetails), format.js, StatusChip.jsx
   ├── CostAnalysis.jsx ──► api.js (getPipelines, getRunCost, getCostTrends)
+  │     ├── RunPicker.jsx
   │     ├── CostBreakdown.jsx ──► csv.js, format.js, SummaryCard.jsx
   │     │     └── ActualCostCards.jsx ──► format.js, SummaryCard.jsx
   │     └── CostTrends.jsx ──► recharts, csv.js
-  ├── LogViewer.jsx          (placeholder)
+  ├── LogViewer.jsx ──► api.js (getPipelines, getRunLogs)
+  │     ├── RunPicker.jsx     (shared with CostAnalysis)
+  │     ├── LogToolbar.jsx
+  │     ├── LogTable.jsx ──► format.js
+  │     └── LogPayloadDialog.jsx ──► format.js
   ├── ModelRegistry.jsx      (placeholder)
   ├── ModelDeployment.jsx    (placeholder)
   └── EndpointManagement.jsx (placeholder)
@@ -1078,11 +1106,11 @@ placeholders):
 {"severity": "ERROR", "message": "Training failed",
  "gcp": {"project_id": "<PROJECT_NUMBER>", "region": "asia-south1",
          "service_account": "mlops-pipeline-sa@<PROJECT_ID>.iam.gserviceaccount.com"},
- "pipeline": {"pipeline_name": "sample-training-pipeline", "pipeline_run_id": "5108622393228656640",
+ "pipeline": {"pipeline_name": "sample-training-pipeline", "pipeline_run_id": "<RUN_ID>",
               "pipeline_job_id": "sample-training-pipeline-20261031125538",
               "pipeline_template": "sample-training-pipeline", "experiment_name": null},
  "component": {"component_name": "train_model", "component_id": "comp-train-model",
-               "task_id": "2769060111170142208", "task_name": "train-model", "task_retry_count": null},
+               "task_id": "<TASK_ID>", "task_name": "train-model", "task_retry_count": null},
  "execution": {"timestamp": "2026-10-31T…Z", "log_level": "ERROR", "duration_seconds": 3.895,
                "machine_type": null, "hostname": "cmle-training-workerpool0-…",
                "container_image": "python:3.11-slim"},
@@ -1118,9 +1146,9 @@ items 12–13; see [6.3](#63-checks-per-part), row 3a.
 `--fail --debug`, about $0.04). Five SDK lines in Cloud Logging: load-data DEBUG "Dataset
 columns", INFO "Loaded iris dataset"; train-model INFO "Training started", WARNING
 "fail_on_purpose is set, so this step will fail on purpose", ERROR "Training failed" with the
-stack trace above. Verified: `pipeline_run_id` 5108622393228656640 = the run's billing ID
+stack trace above. Verified: `pipeline_run_id` `<RUN_ID>` = the run's billing ID
 (label `vertex-ai-pipelines-run-billing-id`, the same Run ID as the dashboard); `task_id`
-2769060111170142208 (Vertex's numeric task ID); region asia-south1; `component_id`
+`<TASK_ID>` (Vertex's numeric task ID); region asia-south1; `component_id`
 comp-train-model; service account from the metadata server; hostname
 `cmle-training-workerpool0-…`; `duration_seconds` 3.895 on the ERROR line.
 
@@ -1166,6 +1194,210 @@ trace. Then `.venv/bin/pytest sdk -q` (16 passed).
 - *How would you ship the SDK in production?* Publish the wheel (`pyproject.toml` is ready) to an Artifact Registry Python repo and install it with `packages_to_install` + `pip_index_urls`; embedding is the demo shortcut.
 - *What if logging itself fails?* `write_log` catches everything and writes one line to stderr, so a logging bug never fails a step; real step errors are logged with `log_exception` and re-raised so Vertex marks the step FAILED.
 
+### Part 3b: Logging Viewer
+**Goal.** PRD Module 3 – UI Integration: "For every pipeline execution, users should be able
+to: View recent logs, Filter logs by task, Search log messages, Filter by severity, View
+structured JSON payload, Navigate to Cloud Logging." The SDK half (3a) writes the lines; 3b
+reads them back into the portal.
+
+**Approach we took.**
+1. `backend/logs.py` pure functions first, with 12 unit tests (L1–L12): the Cloud Logging
+   filter for one run, the API filter with a start time, task names by custom job ID, readable
+   one-line messages for Vertex's state-change events, and entry → row.
+2. `GET /api/logs/{job_id}` in the same file: one Cloud Logging call per run (newest 500),
+   rows returned oldest first; mock entries in `mock_data.json` modelled on the real run;
+   7 mock-mode API tests (A1–A7); one real curl check on a temporary uvicorn (:8001).
+3. API tests moved to their own file when `test_logs.py` reached 234 lines.
+4. `RunPicker` moved out of `CostAnalysis.jsx` into a shared file; `getRunLogs` in `api.js`.
+5. `LogViewer.jsx` section + display-only `LogTable.jsx`: run picker, logs table, "Open in
+   Cloud Logging" button.
+6. Speed fix after measuring ~8–9 s in the browser: one page of up to 500 entries
+   (`page_size=500`).
+7. Filters in the browser (task, minimum severity, message search) with a display-only
+   `LogToolbar.jsx`.
+8. Click a row → `LogPayloadDialog.jsx` with the structured JSON payload and the stack trace
+   as readable text.
+
+**Why this way, not another.**
+| Choice | Used | Not used | Why |
+|---|---|---|---|
+| Which logs (D1) | Every entry of the run: run-level entries (`resource.type="aiplatform.googleapis.com/PipelineJob"`, `pipeline_job_id` label) **plus** each step's entries (`resource.type="ml_job"`, `job_id` label = the step's custom job), the same filters as 1c's links | Only SDK lines (`jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"`, the 3a cheat-sheet filter) | Older runs from before the SDK have no SDK lines and would show nothing; Vertex's own run and task events (RUNNING, FAILED with the error) also matter. On the real run only 5 of 169 entries are SDK lines |
+| How many calls (D2) | One Cloud Logging call per run (newest 500, one page); filters run in the browser like 1b | A query per filter change | "The backend sends the run's entries once, so filters cost no extra Cloud Logging calls" (`LogViewer.jsx`); a load takes ~4–5 s, so instant filters matter |
+| Severity filter (D3) | A minimum level, like Logs Explorer ("Warning" shows WARNING and everything worse), on the entry's top-level `severity` | Exact-level match; `jsonPayload.levelname` | Vertex adds `levelname` "INFO" to every stdout line (3a finding), so it says nothing about the real level; the SDK's ERROR line has `levelname` "INFO" |
+| JSON payload (D4) | Click a row → dialog with the whole `jsonPayload`, plus `stack_trace` again as plain text | Expanding rows inline; a separate page | Same pattern as 1c's row click; inside the JSON the trace's line breaks show as `\n`, so it is shown again "as plain text that reads like a normal Python traceback" |
+| Cloud Logging link (D5) | One link per run, with the viewer's own filter (without the timestamp) and a time range run creation → now | Links per task | 1c's per-task links already exist in the details dialog; the Console link "carries its own time range" (`logs.py`) |
+| Order (D6) | Load the newest 500 (`DESCENDING` + `max_results`), then `entries.reverse()` to show oldest first | Newest first | Keeps the newest when a run has more than 500; "many lines share one timestamp and multi-line output such as a traceback would read upside down" newest first (`logs.py`) |
+| Entry format | `entry.to_api_repr()`: the same JSON as `gcloud logging read --format=json` | The client's `LogEntry` objects | "Real and mock entries go through the same entry_to_dict" (`logs.py`), and mock entries can be copied from `gcloud` output |
+| Client creation | Inside `read_log_entries` | At import | "So mock mode and the tests never need Google credentials (same as billing.py's query)" |
+| Step name of run-level events | "Run level" (`RUN_LEVEL`) for every entry without a `job_id` label | Matching Vertex's event task names to steps | Vertex names tasks in its events by display name ("Train model"), "so they can't be matched to a step reliably"; same wording as 2b's Run level cost row |
+| Run picker | Shared `RunPicker.jsx` | A second copy in the Log Viewer | `CLAUDE.md`: a small component used by two files gets its own display-only file |
+
+Decisions D1–D6 were agreed by Rohit on 1 Nov (he took the chat's defaults).
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `d0b35d9` | 3b: logs.py pure functions (Cloud Logging filter for one run, readable messages for Vertex run events, entry -> row with task name and severity) + 12 unit tests | `backend/logs.py`, `backend/tests/test_logs.py` | Pure functions, no route; L1–L12 | Logic tested on real-shaped entries before any Google call |
+| `21faff2` | 3b: GET /api/logs/{job_id} - newest 500 Cloud Logging entries of a run, shown oldest first; mock entries modelled on a real run + 7 mock-mode API tests | `backend/logs.py`, `backend/main.py`, `backend/mock_data.json`, `backend/tests/test_logs.py` | `read_log_entries`, `load_raw_entries`, `get_run_logs`; router in `main.py`; `logs` + `_logs_note` mock data; A1–A7 | The route works in mock mode and against the real run (curl on :8001) before any UI |
+| `0b1a97e` | 3b: move the Log Viewer API tests to test_logs_api.py (same split as test_costs / test_costs_api) | `backend/tests/test_logs.py`, `backend/tests/test_logs_api.py` | Tests moved unchanged (only the class docstring reworded) | `test_logs.py` was 234 lines, over the ~200-line rule |
+| `b201000` | 3b: move RunPicker to its own shared file (Cost Analysis and Log Viewer both use it) + getRunLogs in api.js | `frontend/src/sections/RunPicker.jsx`, `frontend/src/sections/CostAnalysis.jsx`, `frontend/src/api.js` | `RunPicker` moved unchanged; `getRunLogs(jobId)` | No visible change; checked on its own before the new section uses it |
+| `573082b` | 3b: Log Viewer section - run picker, recent logs table (time, severity, task, message), Cloud Logging link | `frontend/src/sections/LogViewer.jsx`, `frontend/src/sections/LogTable.jsx` | Placeholder replaced; display-only table | PRD "View recent logs" + "Navigate to Cloud Logging" |
+| `ff2c2da` | 3b: read a run's logs in one Cloud Logging page (page_size=500; the API's default page of 50 needed several round trips) | `backend/logs.py` | `page_size=MAX_ENTRIES` | Measured fix (~7–9 s → ~4–5 s), kept apart from features |
+| `b25bdfb` | 3b: Log Viewer filters - task, minimum severity, message search (in the browser, no extra Cloud Logging calls) | `frontend/src/sections/LogViewer.jsx`, `frontend/src/sections/LogToolbar.jsx` | `filterEntries`, `severityRank`, `uniqueTaskNames`; toolbar | PRD "Filter logs by task", "Search log messages", "Filter by severity" |
+| `21061c7` | 3b: Log Viewer JSON payload dialog - click a row to see the entry's structured JSON payload and a readable stack trace | `frontend/src/sections/LogViewer.jsx`, `frontend/src/sections/LogTable.jsx`, `frontend/src/sections/LogPayloadDialog.jsx` | Clickable rows; `selectedEntry`; dialog | PRD "View structured JSON payload" |
+
+**Files created or changed.** New: `backend/logs.py`, `backend/tests/test_logs.py`,
+`backend/tests/test_logs_api.py`, `frontend/src/sections/RunPicker.jsx`, `LogTable.jsx`,
+`LogToolbar.jsx`, `LogPayloadDialog.jsx`. Changed: `backend/main.py` (router),
+`backend/mock_data.json` (`logs`, `_logs_note`), `frontend/src/api.js` (`getRunLogs`),
+`frontend/src/sections/CostAnalysis.jsx` (imports `RunPicker`), `LogViewer.jsx` (placeholder
+replaced). Sizes now: `logs.py` 148, `test_logs.py` 143, `test_logs_api.py` 93,
+`LogViewer.jsx` 164, `LogTable.jsx` 79, `LogPayloadDialog.jsx` 67, `LogToolbar.jsx` 66,
+`RunPicker.jsx` 27, `CostAnalysis.jsx` 108 (was 131).
+
+**Data flow (one run).** Log Viewer opens → `getPipelines()` → newest run →
+`loadLogs(jobId)` (clears old logs, resets Task to "All") → `getRunLogs(jobId)` →
+`GET /api/logs/{job_id}` → `get_run_logs` → `pipelines.get_pipeline_details(job_id)` (1c: mock
+mode, 404, 502) → `task_names_by_job(tasks)` (`{custom_job_id: task_name}`, steps that never
+ran skipped) → `run_log_filter(job_id, custom_job_ids)` → `api_log_filter(run_filter,
+create_time)` → `load_raw_entries` (mock: `mock_data.json` `logs[job_id]`; real:
+`read_log_entries` → `list_entries(..., DESCENDING, max_results=500, page_size=500)` →
+`to_api_repr()`; any error → 502 "Could not load logs from Cloud Logging: …") →
+`entry_to_dict` for each (severity or "DEFAULT"; task name from the `job_id` label, else "Run
+level"; `entry_message`) → `entries.reverse()` → JSON → `logs` state → on every render
+`filterEntries(entries, task, minSeverity, searchText)` → `LogToolbar` + "Showing X of Y
+entries" + `LogTable` → row click → `selectedEntry` → `LogPayloadDialog`.
+
+Filters built for the real run (custom job IDs replaced):
+```
+(resource.type="aiplatform.googleapis.com/PipelineJob" AND resource.labels.pipeline_job_id="sample-training-pipeline-20261031125538")
+OR (resource.type="ml_job" AND (resource.labels.job_id="<LOAD_DATA_JOB>" OR resource.labels.job_id="<TRAIN_MODEL_JOB>"))
+```
+The API call prepends `timestamp>="<create_time>" AND (…)`; the Console link uses the filter
+without it.
+
+Response of `GET /api/logs/{job_id}` (mock FAILED run, abridged; `…` = shortened):
+```json
+{"job_id": "demo-training-pipeline-20261021170000",
+ "logging_url": "https://console.cloud.google.com/logs/query;query=%28resource.type%3D…;timeRange=2026-10-21T11:30:00Z%2F<now + 1 s>?project=<PROJECT_ID>",
+ "max_entries": 500,
+ "entries": [
+  {"insert_id": "…", "timestamp": "2026-10-21T11:30:03.500000Z", "severity": "INFO",
+   "task_name": "Run level", "message": "Pipeline run: RUNNING",
+   "payload": {"@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobLogEntry",
+               "pipelineName": "demo-training-pipeline", "state": "PIPELINE_STATE_RUNNING", …}},
+  {"insert_id": "demo00000001", "timestamp": "2026-10-21T11:30:10.000000Z", "severity": "INFO",
+   "task_name": "load-data", "message": "Waiting for job to be provisioned.", "payload": null},
+  …
+  {"insert_id": "demo00000009", "timestamp": "2026-10-21T11:33:10.200000Z", "severity": "ERROR",
+   "task_name": "train-model", "message": "Training failed",
+   "payload": {"message": "Training failed", "gcp": {…}, "pipeline": {"pipeline_run_id": "2222222222222222222", …},
+               "component": {…}, "execution": {…}, "correlation": {…}, "metadata": {…},
+               "levelname": "INFO", "stack_trace": "Traceback (most recent call last):\n  …\nValueError: Deliberate failure (fail_on_purpose=True) for the dashboard demo\n"}},
+  …
+  {"insert_id": "…", "timestamp": "2026-10-21T11:33:48.000000Z", "severity": "ERROR",
+   "task_name": "Run level",
+   "message": "Pipeline run: FAILED - The DAG failed because some tasks failed. The failed tasks are: [train-model].",
+   "payload": {…, "state": "PIPELINE_STATE_FAILED", "error": {"code": 9, "message": " The DAG failed …"}}}
+ ]}
+```
+
+**Key functions.**
+| Name | File | What it does |
+|---|---|---|
+| `run_log_filter` | `backend/logs.py` | Run-level group, plus `OR` the `ml_job` group when there are custom jobs; every group bracketed |
+| `api_log_filter` | same | `timestamp>="<create_time>" AND (<run filter>)` |
+| `task_names_by_job` | same | `{custom_job_id: task_name}` from 1c's tasks, skipping steps that never ran |
+| `event_message` | same | One line for a Vertex state-change event (`"Train model: FAILED - …"`, `"Pipeline run: RUNNING"`), or None |
+| `entry_message` | same | `textPayload`; else `jsonPayload.message` (kept even if ""); else the event line or the JSON text |
+| `entry_to_dict` | same | Raw entry → `{insert_id, timestamp, severity, task_name, message, payload}` |
+| `read_log_entries` | same | The one Cloud Logging call (newest 500, one page) |
+| `load_raw_entries` | same | Mock or real raw entries, newest first |
+| `get_run_logs` | same | `GET /api/logs/{job_id}`: details → filters → entries → reversed → response |
+| `getRunLogs` | `frontend/src/api.js` | `GET /api/logs/<jobId>` |
+| `loadLogs` | `sections/LogViewer.jsx` | Selects a run, clears old logs, resets Task, fetches |
+| `filterEntries`, `severityRank`, `uniqueTaskNames` | same | Browser filters (task, minimum severity, search) and the Task options |
+| `SeverityChip`, `LOG_COLUMNS`, `cellStyle` | `sections/LogTable.jsx` | Severity colours, columns, nowrap / pre-wrap cells |
+| `LogPayloadDialog` | `sections/LogPayloadDialog.jsx` | JSON payload, stack trace or plain text of one entry |
+
+**Tests & checks.** 12 unit tests L1–L12 (`test_logs.py`) and 7 mock-mode API tests A1–A7
+(`test_logs_api.py`), each listed in [6.1](#61-test-inventory); 72 tests in total pass (fresh
+output in [6.2](#62-real-outputs)). Lint clean and `vite build` OK after every frontend piece.
+Real route checked with curl on the real run and an older run (6.2), the counts confirmed with
+`gcloud` ([6.4](#64-checks-i-ran-myself-cloud) item 14), the filter numbers checked in node
+with the real `filterEntries` on the real entries, and every screen clicked through in the
+browser; see [6.3](#63-checks-per-part), row 3b.
+
+**What the real data showed** (run `sample-training-pipeline-20261031125538`, read with
+`gcloud` on 1 Nov: 169 entries, the same count as the portal).
+- Only 5 entries are SDK lines; 11 are run-level entries, 8 of them without a `message`
+  (Vertex state-change events → `event_message`, e.g. "Train model: FAILED - …").
+- Vertex's run-level events name tasks by display name ("Train model"), so they stay "Run level".
+- The uncaught traceback arrives as **15 separate stderr ERROR lines**, while the SDK writes
+  **one** ERROR entry with `stack_trace`. pip's warnings on stderr are ERROR too.
+- A step's whole output shares one timestamp, so newest-first would show tracebacks upside down.
+- `insertId` is not unique: 163 distinct of 169 (Vertex reuses it for one task's events).
+- Teardown lines ("Job failed.") arrive about 3 minutes after the run's end time, which is why
+  the API filter has no end time.
+- Portal result (temporary uvicorn :8001, 1 Nov): 169 entries; INFO 138 / ERROR 29 / DEBUG 1 /
+  WARNING 1; Run level 11 / load-data 63 / train-model 95; first "Pipeline run: RUNNING", last
+  "Job failed.". Older run `sample-training-pipeline-20261028160441` (before the SDK): 119
+  entries, INFO 91 / ERROR 28, all of them noise (pip stderr and the line-by-line traceback).
+
+**Browser checks** (in the 3b chat, built-in browser, 1366×900, real mode): 169 rows oldest
+first, 29 red + 1 orange severity chips; filters train-model → 95, train-model + Error → 21,
++ search "deliberate" → 2, "zzz" → "No log entries match"; switching run resets Task and keeps
+the severity (older run: Error → 28 of 119); payload dialog for "Training failed" shows every
+SDK group, `levelname` "INFO" against the ERROR title, `pipeline_run_id` = the billing ID, and
+a readable stack trace; a text entry shows "Plain text entry (no JSON payload)"; a run-level
+event shows Vertex's event JSON; Cost Analysis unchanged after the `RunPicker` move; no console
+errors.
+
+**Problems we hit & fixes.**
+- The google-cloud-logging client adds "last 24 hours" to any filter without the word
+  `timestamp` (`_add_defaults_to_filter` in `logging_v2/_helpers.py`), so older runs showed
+  nothing → `api_log_filter` starts at the run's creation time (also keeps the search small).
+- In the Logging query language `OR` binds tighter than `AND` (unlike SQL) → every group is
+  bracketed (L1, L2).
+- Most run-level entries have no `message` → `event_message` builds one from `state` and
+  `error` (L10–L12); Vertex's error messages can start with a space → `.strip()`.
+- The Logging API leaves `severity` out when it is DEFAULT → `"DEFAULT"` (L8).
+- Blank stderr lines have `message` "" → kept as "" (L9), the table shows "(empty message)".
+- `insertId` repeats → React row key `${insert_id}-${timestamp}`.
+- Newest-first order reads tracebacks upside down → load newest, `reverse()`.
+- ~8–9 s per load in the browser (vs ~1.1 s for the details route): the API's default page is
+  50 entries, so 169 entries needed 4 round trips → `page_size=500` cut it to ~4–5 s
+  (measured: 9.07 / 6.92 s before, 5.42 / 4.33 s after); the remaining ~2 s is Cloud Logging's
+  own query time.
+- `test_logs.py` reached 234 lines → API tests moved to `test_logs_api.py`.
+- Snap `gcloud` cannot write with `> file` either (like `bq` in 2b) → `| cat > file`.
+
+**Link to other parts.** Reuses 1c (`get_pipeline_details` with its mock mode / 404 / 502,
+`logging_url`, `short_status`, the run-level and `ml_job` filters of its log links), 1b (filter
+in the browser during render, inputs in a display-only toolbar, "Showing X of Y" wording), 2b
+(`RunPicker` and the `loadCost` pattern, now shared; "Run level" wording) and 3a (SDK field
+names in the payload dialog; level from `severity`, not `levelname`).
+
+**Demo script.** Portal → Log Viewer → pick the FAILED run `sample-training-pipeline-20261031125538`:
+169 rows oldest first. Minimum severity Error → 29; Task train-model → 21; click "Training
+failed" → the JSON payload with every SDK group and the readable stack trace. Then pick the
+older run `…20261028160441` with Error still selected → 28 of 119, none real. Lines to say:
+"the SDK writes one ERROR entry with the whole stack trace; without it the same crash is 15
+separate ERROR lines and pip warnings are ERROR too (28 'errors' on an old run, none real)";
+"one Cloud Logging call per run, filters in the browser"; "severity, not levelname". Finish
+with "Open in Cloud Logging". Terminal:
+```bash
+curl -s http://localhost:8000/api/logs/<JOB_ID> | .venv/bin/python -c "import json,sys,collections; d=json.load(sys.stdin); e=d['entries']; print(len(e), collections.Counter(x['severity'] for x in e))"
+.venv/bin/pytest backend/tests/test_logs.py backend/tests/test_logs_api.py -q   # 19 passed
+```
+
+**Be ready to answer.**
+- *How does the viewer find all logs of one run?* Two groups in one filter: the run's own entries (`aiplatform.googleapis.com/PipelineJob` with the job ID label) and each step's custom job entries (`ml_job` with the custom job IDs from the run's details), from the run's creation time on.
+- *Why not filter in Cloud Logging every time the user types?* One call per run (~4–5 s) and filters in the browser make every filter instant and cost no extra calls; a run has a few hundred lines and the cap is 500.
+- *Why filter on `severity` and not `levelname`?* Vertex adds `levelname` "INFO" to every stdout line, so the SDK's ERROR line says `levelname` "INFO"; the entry's top-level `severity` is the real level, and the filter is a minimum like Logs Explorer.
+- *Why load the newest 500 but show them oldest first?* Newest first keeps the latest lines when a run has more than 500; oldest first reads like a log file, because a traceback's lines share one timestamp and would read upside down.
+- *What does the SDK give you that plain prints don't?* On the same failure the SDK writes one ERROR entry with the whole stack trace and the run / task / trace fields; without it the traceback is 15 separate ERROR lines and pip warnings also show as ERROR (28 "errors" on the old run, none real).
+
 ---
 
 ## 5. How the parts relate
@@ -1178,25 +1410,28 @@ trace. Then `.venv/bin/pytest sdk -q` (16 passed).
 | 0d setup.sh fixes | 0a | security story; safe pushing |
 | 0e Workflow | – | 2a, 2b (tests, commit rules) |
 | 1a Pipeline list | 0b | 1b (filter/sort), 1c (`job_id` click), 2a/2b (run picker, `run_id`) |
-| 1b Toolbar | 1a | `format.js` reused by 1c, 2b; display-only file rule reused by Module 2 files |
-| 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`) |
+| 1b Toolbar | 1a | `format.js` reused by 1c, 2b, 3b; display-only file rule reused by Module 2 and 3b files; filter-in-the-browser pattern and "Showing X of Y" reused by 3b |
+| 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`), 3b (`get_pipeline_details` for custom job IDs and `create_time`, `logging_url`, `short_status`, the run-level / `ml_job` log filters) |
 | 2a Estimated cost | 1c | 2b (estimate kept on billing errors, per-step shares for allocation, difference / % error) |
-| 2b Exact cost | 1a, 1c, 2a | Module 5 later (`formatCost`, per the code comment) |
-| 3a Logging SDK | 0c (sample pipeline, `mlops-pipeline-sa` with `logging.logWriter`), 1a (Run ID meaning: the SDK's `pipeline_run_id` from `dsl.PIPELINE_JOB_ID_PLACEHOLDER` is the same billing ID 1a shows), 1c (per-step log links filter on the `ml_job` custom job, where SDK lines land; 1c's details dialog was checked on a running run during 3a's real run) | 3b log viewer: field names (`jsonPayload.pipeline.*`, `component.*`, `execution.*`, ...), level from the entry's `severity`, not Vertex's `jsonPayload.levelname`; filters `jsonPayload.pipeline.pipeline_job_id` (one run) and `jsonPayload.component.task_name` (one task) |
+| 2b Exact cost | 1a, 1c, 2a | 3b (run picker, now the shared `RunPicker.jsx`; `loadCost` pattern; "Run level" wording), Module 5 later (`formatCost`, per the code comment) |
+| 3a Logging SDK | 0c (sample pipeline, `mlops-pipeline-sa` with `logging.logWriter`), 1a (Run ID meaning: the SDK's `pipeline_run_id` from `dsl.PIPELINE_JOB_ID_PLACEHOLDER` is the same billing ID 1a shows), 1c (per-step log links filter on the `ml_job` custom job, where SDK lines land; 1c's details dialog was checked on a running run during 3a's real run) | 3b log viewer: field names shown in the payload dialog (`pipeline.*`, `component.*`, `execution.*`, `stack_trace`, ...), level from the entry's `severity`, not Vertex's `jsonPayload.levelname`. (3b selects a run's logs by resource labels, not by `jsonPayload.pipeline.pipeline_job_id`, so older runs without SDK lines work too) |
+| 3b Logging Viewer | 1b (browser filters, display-only toolbar), 1c (`get_pipeline_details`, `logging_url`, `short_status`, log filters), 2b (run picker pattern, "Run level" wording), 3a (SDK fields, `severity` vs `levelname`) | Later modules can reuse the shared `RunPicker.jsx`; the SDK + viewer pair is the Module 3 demo |
 
 ---
 
 ## 6. Testing & verification
 
 Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 Oct"), run on
-**31 Oct 2026** for Part 3a (marked "31 Oct"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
+**31 Oct 2026** for Part 3a (marked "31 Oct"), run on **1 Nov 2026** for Part 3b (marked "1 Nov"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-53 test functions: 37 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+72 test functions: 56 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
-`test_mlops_logger.py`. Expected values were worked out by hand and agreed before each
-test was written (file docstrings: "agreed on 29 Oct").
+`test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
+named with the file, so they don't mix with the cost API's A1–A14). Expected values were worked
+out by hand and agreed before each test was written (file docstrings: "agreed on 29 Oct";
+3b: "agreed in the 3b chat on 1 Nov").
 
 **How the tests are set up**
 - `backend/conftest.py` is empty on purpose. pytest finds it and puts `backend/` on the import
@@ -1226,6 +1461,12 @@ test was written (file docstrings: "agreed on 29 Oct").
   `7788`, a fake job resource name in asia-south1, env project `demo-project`; `project_env`
   changes the env value). `read_lines()` parses every line printed to stdout (pytest's
   `capsys`) as JSON. The SDK tests don't need `config.yaml`.
+- Log tests (3b): `test_logs.py` calls the pure functions in `logs.py` with plain dicts in Cloud
+  Logging's JSON shape (copied from the real run, IDs replaced) and `TASK_NAMES = {"111":
+  "load-data", "222": "train-model"}`. `test_logs_api.py` puts its tests in a `TestLogsApi`
+  class whose autouse fixture switches on mock mode (same `monkeypatch.setitem` as
+  `test_costs_api.py`); A7 replaces `logs.load_raw_entries` with a function that raises
+  `RuntimeError("boom")`.
 
 **Prices used (TEST_PRICING, USD per hour):** e2-highmem-2 = 2 × 0.0301 + 16 × 0.00404 =
 **0.12484**; n1-standard-4 = 4 × 0.0436 + 15 × 0.00585 = **0.26215**; T4 = **0.4715**; boot disk
@@ -1303,6 +1544,36 @@ Mock billing rows use the real trial rate 95.98874999870618 INR/USD.
 | S14 | `test_t14_log_before_init` | Logging before `initialize_logger` | fresh module (reload), `log_info("before init")` | 1 line, INFO, message kept | Empty groups instead of a crash; duration counts from first use |
 | S15 | `test_t15_non_json_metadata_becomes_text` | Values JSON can't handle | `run_date=datetime(2026, 10, 30, 12, 0)` | `"2026-10-30 12:00:00"` | `json.dumps(default=str)` → `str(datetime)` |
 | S16 | `test_t16_project_id_argument_wins_over_env` | Project ID argument beats the env var | env `CLOUD_ML_PROJECT_ID=123456789012` (`project_env`), STD init + `project_id="demo-project"`, `log_info("x")` | `gcp.project_id` = `demo-project` | On Vertex the env var holds the project number, so the pipeline passes the ID and it must win |
+
+**test_logs.py (part 3b, commit `d0b35d9`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| L1 | `test_run_filter_with_steps` | Filter for a run with steps | `run_log_filter("run-1", ["111", "222"])` | `(resource.type="aiplatform.googleapis.com/PipelineJob" AND resource.labels.pipeline_job_id="run-1") OR (resource.type="ml_job" AND (resource.labels.job_id="111" OR resource.labels.job_id="222"))` | Run-level group OR the step group; brackets because OR binds tighter than AND |
+| L2 | `test_run_filter_without_steps` | No custom jobs yet | `run_log_filter("run-1", [])` | the run-level group only | No `ml_job` group without custom jobs (no empty `()`) |
+| L3 | `test_api_filter_adds_start_time` | Start time for the API | `api_log_filter("A OR B", "2026-10-31T07:25:38.123456Z")` | `timestamp>="2026-10-31T07:25:38.123456Z" AND (A OR B)` | The word `timestamp` stops the client's 24-hour default; the run filter stays bracketed |
+| L4 | `test_task_names_skip_steps_that_never_ran` | Custom job → task name | load-data `111`, train-model `222`, save-model `None` | `{"111": "load-data", "222": "train-model"}` | A step that never ran has no custom job and no logs |
+| L5 | `test_sdk_entry_severity_wins_over_levelname` | SDK entry → row | `ml_job` / `222`, severity ERROR, `levelname` INFO, message "Training failed", `stack_trace` | `{insert_id "a1", timestamp, severity "ERROR", task_name "train-model", message "Training failed", payload = the jsonPayload}` | Level from top-level `severity`; task from the `job_id` label |
+| L6 | `test_text_entry` | Text entry | `ml_job` / `111`, `textPayload` "Job is running." | task "load-data", message "Job is running.", payload None | Text entries have no JSON payload |
+| L7 | `test_run_level_entry_with_message` | Run-level entry with a message | PipelineJob resource, `jsonPayload.message` "Using system cache key." | task "Run level", message "Using system cache key." | No `job_id` label → Run level; `message` wins over the nested payload |
+| L8 | `test_no_severity_no_message_shows_json` | No severity, no message, not an event | `jsonPayload` `{"levelname": "INFO", "status": "ok"}` | severity "DEFAULT", message `{"levelname": "INFO", "status": "ok"}` | The API omits DEFAULT; nothing readable, so the JSON text |
+| L9 | `test_empty_stderr_line_stays_empty` | Blank stderr line (pip noise) | severity ERROR, `jsonPayload.message` "" | severity "ERROR", message "" | An existing empty message is kept, not replaced by JSON |
+| L10 | `test_task_event_message` | Vertex task event | PipelineJob resource; `payload` `{state FAILED, taskName "Train model", error {code 3, message "The replica workerpool0-0 exited with a non-zero status of 1."}}` | task "Run level", message "Train model: FAILED - The replica workerpool0-0 exited with a non-zero status of 1." | Event one level down in `payload`; display names can't be matched to steps |
+| L11 | `test_run_event_with_error` | Vertex run event with error | `state` PIPELINE_STATE_FAILED, error " The DAG failed because some tasks failed." | "Pipeline run: FAILED - The DAG failed because some tasks failed." | `short_status` drops the prefix; leading space stripped |
+| L12 | `test_run_event_without_error` | Vertex run event | `state` PIPELINE_STATE_RUNNING | "Pipeline run: RUNNING" | No `taskName` → "Pipeline run"; no error part |
+
+**test_logs_api.py (mock mode; part 3b, written in `21faff2`, moved here in `0b1a97e`)**
+Mock log entries (`mock_data.json` → `logs`, stored newest first): FAILED `…20261021170000` 15
+entries (5 run level, 5 load-data, 5 train-model), SUCCEEDED `…20261020143000` 5, RUNNING
+`…20261022073000` 3.
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| A1 (logs) | `test_failed_run_oldest_first` | Response shape and order | `GET /api/logs/<FAILED>` | 200; `job_id` matches; `max_entries` 500; 15 entries; timestamps ascending; first "Pipeline run: RUNNING"; last "Pipeline run: FAILED - The DAG failed because some tasks failed. The failed tasks are: [train-model]." | Stored newest first, reversed by the route; first and last are Vertex run events |
+| A2 (logs) | `test_failed_run_counts` | Severities, tasks, text entries | same | severities INFO 8, ERROR 5, DEBUG 1, WARNING 1; tasks Run level 5, load-data 5, train-model 5; 3 with payload None | Counted from the 15 mock entries (F1–F15); 3 `textPayload` entries |
+| A3 (logs) | `test_sdk_error_entry` | The SDK ERROR row | entry "Training failed" | ERROR, train-model, `payload.levelname` "INFO", `stack_trace` ends with "ValueError: Deliberate failure (fail_on_purpose=True) for the dashboard demo\n", `pipeline_run_id` "2222222222222222222" | Severity, not levelname; run ID = the mock run's billing ID |
+| A4 (logs) | `test_logging_url` | Console link | same | starts `https://console.cloud.google.com/logs/query;query=`, contains `;timeRange=2026-10-21T11:30:00Z%2F` and `5555555555555555502`, ends `?project=<config project_id>` | Range starts at creation time; the train-model custom job is in the filter |
+| A5 (logs) | `test_succeeded_and_running_runs` | Other mock runs | `GET` SUCCEEDED and RUNNING | 5 entries (Run level 2, load-data 1, train-model 1, save-model 1); 3 entries | Counted from the mock entries |
+| A6 (logs) | `test_unknown_run_is_404` | Wrong job ID | `GET /api/logs/no-such-run` | 404, "Pipeline run not found: no-such-run" | Reuses 1c's 404 from `get_pipeline_details` |
+| A7 (logs) | `test_cloud_logging_error_is_502` | Cloud Logging failure | `load_raw_entries` raises "boom" | 502, detail starts "Could not load logs from Cloud Logging:" and contains "boom" | A Google problem is a 502, like 1c and 2b |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -1472,6 +1743,74 @@ ALL CHECKS PASSED
 ```
 `wc -l`: `sdk/mlops_logger.py` 210, `pipelines/sample_pipeline.py` 245.
 
+**Fresh outputs for Part 3b (1 Nov 2026, about 13:23 IST, commit `21061c7`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17, pytest 9.1.1, fastapi 0.162.0,
+google-cloud-logging 3.17.0) with the real `config.yaml` present (the backend tests switch to
+mock mode; no Google calls in pytest).
+
+`.venv/bin/pytest backend sdk -q`
+```
+........................................................................ [100%]
+...
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+72 passed, 14 warnings in 3.46s
+```
+Same 14 warnings as on 31 Oct (Google's Python 3.11 `FutureWarning`s and Starlette's httpx
+notice), none from our code.
+
+`.venv/bin/pytest backend/tests/test_logs.py backend/tests/test_logs_api.py -v -p no:warnings` (the 19 new tests by name)
+```
+backend/tests/test_logs.py::test_run_filter_with_steps PASSED            [  5%]
+backend/tests/test_logs.py::test_run_filter_without_steps PASSED         [ 10%]
+backend/tests/test_logs.py::test_api_filter_adds_start_time PASSED       [ 15%]
+backend/tests/test_logs.py::test_task_names_skip_steps_that_never_ran PASSED [ 21%]
+backend/tests/test_logs.py::test_sdk_entry_severity_wins_over_levelname PASSED [ 26%]
+backend/tests/test_logs.py::test_text_entry PASSED                       [ 31%]
+backend/tests/test_logs.py::test_run_level_entry_with_message PASSED     [ 36%]
+backend/tests/test_logs.py::test_no_severity_no_message_shows_json PASSED [ 42%]
+backend/tests/test_logs.py::test_empty_stderr_line_stays_empty PASSED    [ 47%]
+backend/tests/test_logs.py::test_task_event_message PASSED               [ 52%]
+backend/tests/test_logs.py::test_run_event_with_error PASSED             [ 57%]
+backend/tests/test_logs.py::test_run_event_without_error PASSED          [ 63%]
+backend/tests/test_logs_api.py::TestLogsApi::test_failed_run_oldest_first PASSED [ 68%]
+backend/tests/test_logs_api.py::TestLogsApi::test_failed_run_counts PASSED [ 73%]
+backend/tests/test_logs_api.py::TestLogsApi::test_sdk_error_entry PASSED [ 78%]
+backend/tests/test_logs_api.py::TestLogsApi::test_logging_url PASSED     [ 84%]
+backend/tests/test_logs_api.py::TestLogsApi::test_succeeded_and_running_runs PASSED [ 89%]
+backend/tests/test_logs_api.py::TestLogsApi::test_unknown_run_is_404 PASSED [ 94%]
+backend/tests/test_logs_api.py::TestLogsApi::test_cloud_logging_error_is_502 PASSED [100%]
+============================== 19 passed in 2.79s ==============================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+Exit code 0 (oxlint prints nothing when there is nothing to report).
+
+`npm --prefix frontend run build`
+```
+vite v8.3.5 building client environment for production...
+✓ 1143 modules transformed.
+dist/index.html                  0.32 kB │ gzip:   0.23 kB
+dist/assets/index-y7kKnbDv.js  853.19 kB │ gzip: 255.20 kB
+(!) Some chunks are larger than 500 kB after minification.
+✓ built in 698ms
+```
+Exit code 0; the chunk warning is the same Recharts one as on 30 Oct (848 → 853 kB with the
+Log Viewer files).
+
+**curl** against the backend already running on port 8000 in **real mode** (`use_mock_data:
+false`, company ADC; read-only routes, Cloud Logging reads are free):
+| Command | HTTP | Key fields in the JSON |
+|---|---|---|
+| `curl -s http://localhost:8000/api/logs/sample-training-pipeline-20261031125538` (twice, `-w "%{time_total}"`) | 200, 200 | 6.20 s and 4.32 s; 169 entries, `max_entries` 500; INFO 138 / ERROR 29 / DEBUG 1 / WARNING 1; Run level 11 / load-data 63 / train-model 95; first "Pipeline run: RUNNING", last "Job failed."; 5 SDK lines; 163 distinct `insert_id`s, 169 distinct `insert_id`-`timestamp` keys; `logging_url` starts `https://console.cloud.google.com/logs/query;query=%28resource.type%3D%22aip…` |
+| `curl -s http://localhost:8000/api/logs/sample-training-pipeline-20261028160441` | 200 | 119 entries; INFO 91 / ERROR 28 |
+| `curl -s http://localhost:8000/api/logs/no-such-run` | 404 | `{"detail": "Pipeline run not found: no-such-run"}` |
+
+Every number matches the 3b chat's real outputs (temporary uvicorn :8001 and `gcloud`, 1 Nov).
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -1488,16 +1827,18 @@ ALL CHECKS PASSED
 | 2a | C1–C11, A1–A5, A10 (17 at the time; all pass, re-run 30 Oct) | lint clean, `vite build` OK (from build plan) | Live route on the real company runs = hand values to 8 decimals: $0.07032486 and $0.07080440 (from build plan); 3 mock cost routes (re-run 30 Oct) | Cards and per-step table on the real runs, no console errors (from build plan) | No new runs (free read calls only) |
 | 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the 848 kB chunk warning (from build plan; re-run 30 Oct) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
 | 3a | S1–S16 (53 in total with `backend`; all pass, 31 Oct) | lint clean, no frontend change (31 Oct) | not run on 31 Oct (uvicorn not running; no backend change) | Details dialog on the running 31 Oct run: PENDING steps listed with "-", `log_level` DEBUG in the parameters (31 Oct) | Compile + spec check of `sample_pipeline.json` (31 Oct); one real `--fail --debug` run, 5 SDK lines read back with `gcloud logging read` (31 Oct); see 6.4 items 12–13 |
+| 3b | L1–L12, A1–A7 (logs) (72 in total; all pass, 1 Nov) | lint clean and build OK after every frontend piece; fresh lint + build 1 Nov | Real route on a temporary uvicorn :8001 after `21faff2` (169 entries) and before / after `ff2c2da` (9.07 / 6.92 s → 5.42 / 4.33 s); real-mode curl on :8000 (1 Nov, 6.2) | Built-in browser 1366×900: rows, chips, filters, run switch, payload dialog, Cost Analysis after the `RunPicker` move, no console errors (1 Nov); filter numbers checked in node with the real `filterEntries` on the real entries | `gcloud logging read` of the run's filter → 169 entries, same as the portal (1 Nov); see 6.4 item 14 |
 
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
 `<TRIAL_PROJECT_ID>`, `<COMPANY_PROJECT_ID>`, `<BUCKET>` (= `<project>-mlops`),
-`<COMPANY_ACCOUNT>`, `<TRIAL_ACCOUNT>`, `<PROJECT_NUMBER>`, `<BILLING_TABLE>` (table ID `<BILLING_TABLE_ID>`), `<RUN_ID>`, `<OTHER_BUCKET>`. Commands that create or change something,
+`<COMPANY_ACCOUNT>`, `<TRIAL_ACCOUNT>`, `<PROJECT_NUMBER>`, `<BILLING_TABLE>` (table ID `<BILLING_TABLE_ID>`), `<RUN_ID>`, `<TASK_ID>`, `<OTHER_BUCKET>`. Commands that create or change something,
 or cost money, were **not** re-run; they say "Ran successfully on …" with the evidence to show.
 Read-only checks (list / describe / show, dry runs) were re-run by Rohit on 30 Oct 2026 at
 about 13:55 IST (repo at `daec022`); their outputs are under **R1–R17**, with real IDs, accounts
-and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026.
+and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026, item 14
+(Part 3b) on 1 Nov 2026.
 
 1. **gcloud profiles.**
    History: `gcloud config configurations create company`, `gcloud config configurations rename default --new-name=trial`, `gcloud config set account <COMPANY_ACCOUNT>`, `gcloud config set project <COMPANY_PROJECT_ID>`, `gcloud config set ai/region asia-south1` (27 Oct); `gcloud config configurations activate trial|company`, `gcloud config list`, `gcloud config get project` (27–29 Oct).
@@ -1746,13 +2087,28 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     - Entry level = our `severity`, and `severity` is removed from `jsonPayload`;
       `execution.log_level` stays. Vertex adds its own `jsonPayload.levelname` ("INFO" for
       every stdout line, "ERROR" for stderr), which is not the entry's level.
-    - `pipeline_run_id` 5108622393228656640 = the run's billing ID (Run ID in the dashboard);
-      `task_id` 2769060111170142208; region asia-south1; `component_id` comp-train-model;
+    - `pipeline_run_id` `<RUN_ID>` = the run's billing ID (Run ID in the dashboard);
+      `task_id` `<TASK_ID>`; region asia-south1; `component_id` comp-train-model;
       service account `mlops-pipeline-sa@<PROJECT_ID>.iam.gserviceaccount.com`; hostname
       `cmle-training-workerpool0-…`; `duration_seconds` 3.895 on the ERROR line.
     - `machine_type` null (the metadata server returns nothing inside a Vertex step);
       `project_id` = `<PROJECT_NUMBER>` (from `CLOUD_ML_PROJECT_ID`), fixed in `747bb0a`.
     Read-only, so it could be re-run for free; not re-run for these notes.
+14. **All Cloud Logging entries of one run, read with gcloud (Part 3b).**
+    Commands (1 Nov, laptop terminal, company profile; `<JOB_ID>` = `sample-training-pipeline-20261031125538`):
+    - The run's filter (the same two groups as `run_log_filter`, with the steps' custom job IDs
+      taken from `curl -s http://localhost:8000/api/pipelines/<JOB_ID>`) saved to
+      `~/logs_filter_125538.txt` (exact command not recorded, confirm with Rohit).
+    - `gcloud logging read "$(cat ~/logs_filter_125538.txt)" --project=<PROJECT_ID> --limit=500 --format=json | cat > pipelines/real_logs_125538.json`
+      (`| cat >` because snap `gcloud` cannot write with `> file`, like `bq` in 2b;
+      `pipelines/real_logs_125538.json` is git-ignored and holds real IDs, never staged).
+    Meant to prove: the portal shows every entry of the run (same count), and gives the real
+    entry shapes for `logs.py`, its tests and the mock entries.
+    Ran successfully on 1 Nov 2026: 169 entries, the same count as `GET /api/logs/<JOB_ID>`.
+    Evidence: the counts and findings in Part 3b ("What the real data showed"): 5 SDK lines, 11
+    run-level entries (8 without `message`), the traceback as 15 stderr ERROR lines, 163
+    distinct `insertId`s, teardown lines about 3 minutes after the run's end. Read-only and
+    free; not re-run for these notes.
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -1761,6 +2117,8 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | `GET /api/pipelines` (list route) and `GET /api/health` | Covered by curl in mock and real mode; they only pass data through, the logic is in the parsing helpers above. |
 | 502 paths when Vertex AI fails (list and details routes) | Seen by hand (expired login, backend stopped); an automated test would need a fake Vertex client. |
 | `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. |
+| `logs.read_log_entries` (the real Cloud Logging call) | No automated test: it needs real Cloud Logging. Covered by the real curl checks (169 entries on the 31 Oct run, 119 on an older run; 6.2) and the `gcloud` count (6.4 item 14); every function around it is unit-tested (L1–L12) and the route runs in mock mode (A1–A7 (logs)), including its 502 path. |
+| Log Viewer browser logic (`filterEntries`, `severityRank`, `uniqueTaskNames`) | Frontend, like the row below; the expected counts were checked once in node with the real functions on the real run's 169 entries, and again by hand in the browser. A small JS test runner would be the next step if the frontend gets tests. |
 | `config.py` (missing `config.yaml` message) | Small and seen by hand; low risk. |
 | All frontend files (`App.jsx`, sections, `api.js`, `format.js`, `csv.js`) | The PRD asks for unit tests for core backend functionality; the frontend is checked by lint, build and clicking through every screen. |
 | `setup.sh` | Infrastructure script that creates cloud resources; verified by running it for real (6.4). |
@@ -1791,10 +2149,10 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (53 tests: 37 backend + 16 SDK, all mock / pure, no Google calls), `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
-7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline; `false` → Vertex AI and BigQuery via ADC.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (72 tests: 56 backend + 16 SDK, all mock / pure, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline; `false` → Vertex AI, BigQuery and Cloud Logging via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug]`. `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
-9. Read a run's SDK logs (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. In the Console: Logs Explorer with the same filter.
+9. Read a run's logs: in the portal, **Log Viewer** → pick the run (or `curl -s http://localhost:8000/api/logs/<JOB_ID>`); "Open in Cloud Logging" opens Logs Explorer with the same filter. Only the SDK lines, with gcloud (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. Saving gcloud output: `| cat > file` (snap gcloud can't write with `> file`).
 10. Install the SDK elsewhere: `pip install ./sdk` (package `mlops-logger`, then `import mlops_logger`).
 
 ### PRD coverage checklist
@@ -1838,7 +2196,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Estimated / compute / accelerator / storage cost, confidence | Done | `estimate_run_cost`, `CostBreakdown.jsx` |
 | Actual, Estimated, Difference, % Error | Done | `compare_costs`, `ActualCostCards.jsx` |
 
-**Module 3: Production Logging SDK (SDK half, Part 3a)**
+**Module 3: Production Logging SDK (SDK: Part 3a; UI Integration: Part 3b)**
 | PRD bullet | State | File |
 |---|---|---|
 | `initialize_logger`, `log_info`, `log_warning`, `log_error`, `log_exception` | Done (plus `log_debug`) | `sdk/mlops_logger.py` |
@@ -1858,16 +2216,21 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Execution context included automatically | Done (collected once at init) | `initialize_logger` |
 | Configurable log verbosity | Done (`level` argument / `log_level` pipeline parameter / `--debug`; env var `MLOPS_LOG_LEVEL` overrides) | `resolve_level` |
 | Reusable across all pipeline components | Done (standard library only; embedded with `embedded_artifact_path`; pip-installable) | `sdk/pyproject.toml`, `sample_pipeline.py` |
-| UI Integration (view, filter by task, search, severity, JSON payload, link to Cloud Logging) | Pending (Part 3b) | `sections/LogViewer.jsx` (placeholder) |
+| UI: View recent logs | Done (newest 500 per run, shown oldest first; run level + every step) | `logs.py` `get_run_logs`, `LogViewer.jsx`, `LogTable.jsx` |
+| UI: Filter logs by task | Done (Task dropdown: Run level + each step) | `filterEntries`, `LogToolbar.jsx` |
+| UI: Search log messages | Done (any case, trimmed) | `filterEntries` |
+| UI: Filter by severity | Done (minimum level on the entry's `severity`, like Logs Explorer) | `filterEntries`, `severityRank` |
+| UI: View structured JSON payload | Done (click a row; stack trace repeated as text) | `LogPayloadDialog.jsx` |
+| UI: Navigate to Cloud Logging | Done (one link per run with the viewer's filter; 1c's per-step links stay) | `pipelines.py` `logging_url`, `LogViewer.jsx` |
 
 **Modules 4–6:** every bullet Pending (placeholder sections only).
 
-**Deliverables:** 1 Source code: Partial (Modules 1–2, Module 3 SDK). 2 Logging SDK: Done
+**Deliverables:** 1 Source code: Partial (Modules 1–3). 2 Logging SDK: Done
 (`sdk/`, pip-installable, 16 tests; used by the sample pipeline). 3 Infra /
 config docs: Partial (`setup.sh`, `config.example.yaml`, these notes). 4 Deployment
 instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
-(`config.example.yaml`). 7 Unit tests: Partial (53 tests: 37 for Module 2, 16 for the SDK;
-none yet for Module 1 mapping).
+(`config.example.yaml`). 7 Unit tests: Partial (72 tests: 37 for Module 2, 16 for the SDK,
+19 for the Log Viewer backend; none yet for Module 1 mapping).
 
 ### Numbers and design decisions to know by heart
 - **Pricing (asia-south1, USD/h, checked 29 Oct 2026):** e2-highmem-2 and e2-standard-4: $0.0301 per vCPU, $0.00404 per GB; n1-standard-4: $0.0436 per vCPU, $0.00585 per GB; NVIDIA T4 $0.4715; pd-ssd $0.000321 per GB; default disk 100 GB pd-ssd; run fee $0.03 per run.
@@ -1881,10 +2244,13 @@ none yet for Module 1 mapping).
 - **Status codes:** 404 wrong job ID; 502 Google problem; 200 with `actual_error` when only billing fails.
 - **Logging SDK:** one JSON line per call on stdout → Cloud Logging (`ml_job`) → `jsonPayload`; `severity` = entry level (removed from `jsonPayload`, `execution.log_level` stays). Vertex's own `jsonPayload.levelname` is "INFO" for every stdout line: ignore it.
 - **Entry groups:** `gcp`, `pipeline`, `component`, `execution`, `correlation`, `metadata` (+ `stack_trace` for `log_exception`). Levels DEBUG 10 < INFO 20 < WARNING 30 < ERROR 40; `MLOPS_LOG_LEVEL` > `level` argument > INFO.
-- **IDs on Vertex:** `pipeline_run_id` = `{{$.pipeline_job_uuid}}` = the billing ID = dashboard Run ID (real run: 5108622393228656640); `task_id` = Vertex's numeric task ID; `component_id` = "comp-" + name with `_` → `-`; `correlation_id` = job ID; `trace_id` new per step.
+- **IDs on Vertex:** `pipeline_run_id` = `{{$.pipeline_job_uuid}}` = the billing ID = dashboard Run ID (real run: `<RUN_ID>`); `task_id` = Vertex's numeric task ID; `component_id` = "comp-" + name with `_` → `-`; `correlation_id` = job ID; `trace_id` new per step.
 - **Real run 31 Oct:** `--fail --debug`, 5 SDK lines (DEBUG, INFO, INFO, WARNING, ERROR), ERROR at 3.895 s, about $0.04.
 - **SDK delivery:** `embedded_artifact_path` (kfp ≥ 2.17.3); production: wheel in Artifact Registry + `pip_index_urls`.
-- **Filters for 3b:** one run `jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"`; one task `jsonPayload.component.task_name="<task>"`; level `severity>=WARNING`.
+- **SDK-only filters (gcloud / Logs Explorer):** one run `jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"`; one task `jsonPayload.component.task_name="<task>"`; level `severity>=WARNING`. The Log Viewer itself selects a run by resource labels instead (below).
+- **Log Viewer filter:** `(resource.type="aiplatform.googleapis.com/PipelineJob" AND resource.labels.pipeline_job_id="<JOB_ID>") OR (resource.type="ml_job" AND (resource.labels.job_id="<step 1>" OR …))`; the API call adds `timestamp>="<create_time>" AND (…)` (else the client reads only the last 24 hours). OR binds tighter than AND, so every group is bracketed.
+- **Log Viewer numbers (real failed run 31 Oct):** **169** entries, only **5** SDK lines; the uncaught traceback = **15** separate ERROR lines (the SDK: 1 entry with `stack_trace`); older run before the SDK: **28** "errors" of 119, none real; cap **500** newest per run, shown oldest first; page size **50 → 500** cut a load from ~7–9 s to ~4–5 s (the rest is Cloud Logging's ~2 s query); 163 distinct `insertId`s of 169 → row key `insert_id` + `timestamp`.
+- **Severity:** always the entry's `severity` (DEFAULT if missing), never `jsonPayload.levelname`; the filter is a minimum (DEFAULT < DEBUG < INFO < NOTICE < WARNING < ERROR < CRITICAL < ALERT < EMERGENCY).
 
 ### Security points
 - ADC everywhere: no service account key files; `.gitignore` blocks `*-key.json` and `.env`.
@@ -1904,14 +2270,18 @@ none yet for Module 1 mapping).
 | API trigger type depends on our own `trigger: api` label | Vertex AI only records schedules; nothing else marks API runs. |
 | One `CustomJob.get` per step in details | Fine for 3-step pipelines; would be slow for very large pipelines. |
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
-| No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests and the SDK 16; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
+| No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests, the SDK 16 and the Log Viewer backend 19; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
 | Billing export lags up to a day | Screen shows "No billing rows for this run yet" instead of an error. |
-| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–3a. |
+| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–3b. |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
 | Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. |
 | SDK `machine_type` is null inside Vertex steps | The metadata server returns nothing there (steps run on a GKE node); the portal's details view shows the machine type from the step's custom job. |
 | SDK `task_retry_count` always null | Vertex doesn't tell a step its attempt number; the field is kept so the schema matches the PRD. |
-| No log viewer in the portal yet | SDK half done (3a); the viewer is Part 3b. Until then, logs are read in Cloud Logging with the filters in the cheat sheet. |
+| Log Viewer loads only the newest 500 entries of a run | Enough for our runs (the real failed run has 169); the screen says when the cap is hit and "Open in Cloud Logging" shows the rest. |
+| Vertex's run-level events are not matched to steps | Vertex names tasks in its events by display name ("Train model"), so they stay under "Run level"; the step's own lines are matched exactly by custom job ID. |
+| Log table times show whole seconds | It uses the shared `formatTime`; lines in the same second keep Cloud Logging's order, and the exact time is in the entry's JSON. |
+| A Log Viewer load takes ~4–5 s on real data | One page of 500 removed the round trips; about 2 s is Cloud Logging's own query, plus ~1–2.7 s for the run's details from Vertex. Filters afterwards are instant (in the browser). |
+| The Console link's time range is run creation → now | The Console needs a range; the end is "now" on purpose, because teardown lines arrive ~3 minutes after the run ends. For an old run the range is wide but the filter keeps it to that run. |
 | SDK embedded with `embedded_artifact_path`, not installed from a package repo | Fine for a demo; production would publish the wheel to Artifact Registry (`pyproject.toml` is ready). |
 | Pipeline name, template and image are literals in each step | Only the function's code runs in the container; a comment says they must match `@dsl.pipeline` and `BASE_IMAGE`. |
 | `project_id` fix (`747bb0a`) not yet seen on a real run | Compiled and unit-tested (S16); before it, the logs showed the project number because Vertex's env var holds the number. |
@@ -1920,12 +2290,13 @@ none yet for Module 1 mapping).
 | The first commit `0a17f36` contains the trial project ID | Removed from all current files in `8321aee`; it is still in Git history. It's an ID, not a credential. |
 
 ### 2-minute walkthrough script
-1. **Problem (15 s):** MLOps engineers jump between Console pages to see pipeline runs and what they cost. This portal puts runs, details, logs links and costs on one page.
+1. **Problem (15 s):** MLOps engineers jump between Console pages to see pipeline runs and what they cost. This portal puts runs, details, logs and costs on one page.
 2. **Architecture (15 s):** React + Vite in the browser; Vite proxies `/api` to FastAPI; FastAPI talks to Vertex AI and BigQuery with Application Default Credentials; all settings in a git-ignored `config.yaml`; mock mode for offline demos and tests.
-3. **Pipeline Dashboard (30 s):** all 14 PRD columns; search, status and date filters, sort, refresh. Click the failed run: parameters, steps with machine type and runtime, the step that never ran, and a link straight to its logs in Cloud Logging.
-4. **Cost Analysis (30 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
-5. **Logging SDK (15 s):** every pipeline step calls `initialize_logger` once and `log_info` / `log_exception`; each call is one JSON line that lands in Cloud Logging with project, run, task, machine and trace fields; show the ERROR entry with its stack trace from the failed run.
-6. **Production-minded points (15 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, 53 tests with hand-checked values.
+3. **Pipeline Dashboard (25 s):** all 14 PRD columns; search, status and date filters, sort, refresh. Click the failed run: parameters, steps with machine type and runtime, the step that never ran, and a link straight to its logs in Cloud Logging.
+4. **Cost Analysis (25 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
+5. **Logging SDK (10 s):** every pipeline step calls `initialize_logger` once and `log_info` / `log_exception`; each call is one JSON line that lands in Cloud Logging with project, run, task, machine and trace fields.
+6. **Log Viewer (20 s):** pick the failed run: 169 lines oldest first; Minimum severity Error, Task train-model; click "Training failed" for the JSON payload and the readable stack trace; "one Cloud Logging call per run, filters in the browser", "severity, not levelname"; the old run has 28 "errors", none real, because without the SDK a crash is 15 separate lines.
+7. **Production-minded points (10 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, 72 tests with hand-checked values.
 
 ---
 
@@ -1936,3 +2307,5 @@ none yet for Module 1 mapping).
 | 30 Oct 2026 | New section 6 "Testing & verification" (test inventory with hand calculations, outputs re-run at `ea65c94`, checks per part, cloud checks to paste, test gaps). Changed earlier sections: every part's "Tests & checks" now links to section 6; "reason not recorded" spots filled from qa-prep.md and the build plan (Vite, MUI, Recharts, axios and nothing else still open); backend and frontend start commands added to the cheat sheet; cheat sheet and changelog renumbered to 7 and 8 | `b97503c` "0f: testing & verification section in dev notes", plus `daec022` (adds `docs/DEV_NOTES.md` itself to the file map; missed in `b97503c` because the copied file arrived late) |
 | 30 Oct 2026 | Filled the last four "why" spots (Vite, MUI, Recharts, fetch vs axios; from Rohit). Rebuilt 6.4 from Rohit's shell history: commands per item with placeholders, "Ran successfully on …" + evidence for setup.sh, pipeline submits, real bq queries and piece 6 (not re-run), and real outputs R1–R17 of the read-only checks Rohit re-ran at about 13:55 IST | the `0f:` commit "fill open reasons and cloud outputs in dev notes" |
 | 31 Oct 2026 | Part 3a: new build-log section "Part 3a: Logging SDK" (incl. what the real 31 Oct run showed and the running-run check for 1c). Updated: header (covers 0a–3a), section 1 module status, connections map (step → stdout → Cloud Logging `ml_job`, metadata server), file map (3 `sdk/` files, 45 files; `.gitignore`, `pipelines/*` and this file's commit lists), new SDK and pipeline dependency tree, part-relations rows 0c and 3a, test inventory S1–S16, fresh 3a outputs in 6.2 (53 passed, lint, compile + spec check; curl not run because uvicorn wasn't running), 6.3 row 3a, 6.4 items 12–13, test gaps, cheat sheet (how to run with `--debug`, Module 3 checklist, numbers, limitations, walkthrough). No earlier section's code changed, so no earlier section was rewritten; the `setup.sh` / `sample_pipeline.py` test-gap row was split in two | `3a: dev notes`, plus `3a: dev notes: exact logging commands from Rohit's terminal` (6.4 item 13 now has the two commands exactly as Rohit ran them) |
+| 1 Nov 2026 | Part 3b: new build-log section "Part 3b: Logging Viewer" (decisions D1–D6, real-data findings, browser checks, demo lines). Updated: header (covers 0a–3b, 50 commits), section 1 (portal features, module 3 Done, `google-cloud-logging` now used, new "query per filter change" alternative), connections map (`logs.py` route, FastAPI → Cloud Logging read, mock `logs`, the Log Viewer's Console link), file map (7 new files, 52 files; `config.py`, `main.py`, `pipelines.py`, `mock_data.json`, `api.js`, `format.js`, `CostAnalysis.jsx`, `LogViewer.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1b, 1c, 2b and a new 3b row, test inventory L1–L12 and A1–A7 (logs) with setup notes, fresh 3b outputs in 6.2 (72 passed, 19 new tests by name, lint, build, real-mode curl on :8000), 6.3 row 3b, 6.4 item 14, test gaps (`read_log_entries`, Log Viewer browser logic), cheat sheet (how to run, Module 3 UI checklist all Done, deliverables, numbers, five 3b limitations replacing "No log viewer", walkthrough step 6 with timings rebalanced to 2 minutes). Fixed because the code they described now exists and works differently: the 3a row's "Reused by" in section 5 and the cheat-sheet line "Filters for 3b" both predicted that 3b would select a run by `jsonPayload.pipeline.pipeline_job_id`; 3b uses resource labels (D1), so both now say so. The 3a build-log section itself was not changed. Also replaced the real run's billing ID and task ID, written out in the 3a section, 6.4 item 13 and the cheat sheet on 31 Oct, with `<RUN_ID>` / `<TASK_ID>` (no real IDs in the notes) | `3b: dev notes` |
+| 1 Nov 2026 | 0g noted only: the company GitLab was connected and its starter README merged (`bcaebd3` "Initial commit" from GitLab, merged in `2761454` "0g: connect company GitLab (merge starter README)"). Its build-log section, the `README.md` file-map row and the README deliverable line come later from another chat | `3b: dev notes` |
