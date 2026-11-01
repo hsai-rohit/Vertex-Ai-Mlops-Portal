@@ -376,5 +376,849 @@
       "usage_start": "2026-09-28T10:00:00Z",
       "usage_end": "2026-09-28T11:00:00Z"
     }
-  ]
+  ],
+  "_logs_note": "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake.",
+  "logs": {
+    "demo-training-pipeline-20261021170000": [
+      {
+        "insertId": "7f7dedcc120c89bc705909172bd4e8472e36a385a418c8b222d398a4d0736fcd",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobLogEntry",
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineName": "demo-training-pipeline",
+          "startTime": "2026-10-21T11:30:03.000000Z",
+          "state": "PIPELINE_STATE_FAILED",
+          "error": {
+            "code": 9,
+            "message": " The DAG failed because some tasks failed. The failed tasks are: [train-model]."
+          }
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "ERROR",
+        "timestamp": "2026-10-21T11:33:48.000000Z"
+      },
+      {
+        "insertId": "0879b2aca4c73c8dc0d17e46e8a60c3321c0360e3d13ea961420afa74e721f1c",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineCloudLoggingLogEntry",
+          "payload": {
+            "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobTaskLogEntry",
+            "taskName": "Train model",
+            "state": "FAILED",
+            "startTime": "2026-10-21T11:32:25.000000Z",
+            "endTime": "2026-10-21T11:33:47.000000Z",
+            "error": {
+              "code": 3,
+              "message": "The replica workerpool0-0 exited with a non-zero status of 1. Termination reason: Error."
+            }
+          },
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineJobId": "2222222222222222222",
+          "pipelineName": "demo-training-pipeline",
+          "taskId": "7777777777777777002",
+          "taskName": "Train model"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_task_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "ERROR",
+        "timestamp": "2026-10-21T11:33:47.200000Z"
+      },
+      {
+        "insertId": "demo00000010",
+        "jsonPayload": {
+          "levelname": "ERROR",
+          "message": "ValueError: Deliberate failure (fail_on_purpose=True) for the dashboard demo"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555502",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "ERROR",
+        "timestamp": "2026-10-21T11:33:10.300000Z"
+      },
+      {
+        "insertId": "demo00000009",
+        "jsonPayload": {
+          "message": "Training failed",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "2222222222222222222",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "train_model",
+            "component_id": "comp-train-model",
+            "task_id": "7777777777777777002",
+            "task_name": "train-model",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-21T11:33:10.200000+00:00",
+            "log_level": "ERROR",
+            "duration_seconds": 2.715,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261021170000",
+            "trace_id": "64d387fd0c0c910094bfc317e3cef74e",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1"
+          },
+          "levelname": "INFO",
+          "stack_trace": "Traceback (most recent call last):\n  File \"/tmp/tmp.demo/ephemeral_component.py\", line 56, in train_model\n    raise ValueError(\"Deliberate failure (fail_on_purpose=True) for the dashboard demo\")\nValueError: Deliberate failure (fail_on_purpose=True) for the dashboard demo\n"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555502",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "ERROR",
+        "timestamp": "2026-10-21T11:33:10.200000Z"
+      },
+      {
+        "insertId": "demo00000008",
+        "jsonPayload": {
+          "message": "fail_on_purpose is set, so this step will fail on purpose",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "2222222222222222222",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "train_model",
+            "component_id": "comp-train-model",
+            "task_id": "7777777777777777002",
+            "task_name": "train-model",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-21T11:33:10.100000+00:00",
+            "log_level": "WARNING",
+            "duration_seconds": 2.614,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261021170000",
+            "trace_id": "64d387fd0c0c910094bfc317e3cef74e",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1"
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555502",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "WARNING",
+        "timestamp": "2026-10-21T11:33:10.100000Z"
+      },
+      {
+        "insertId": "demo00000007",
+        "jsonPayload": {
+          "message": "Training started",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "2222222222222222222",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "train_model",
+            "component_id": "comp-train-model",
+            "task_id": "7777777777777777002",
+            "task_name": "train-model",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-21T11:33:10.000000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 2.513,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261021170000",
+            "trace_id": "64d387fd0c0c910094bfc317e3cef74e",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "fail_on_purpose": true
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555502",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-21T11:33:10.000000Z"
+      },
+      {
+        "insertId": "demo00000006",
+        "logName": "projects/demo-project/logs/ml.googleapis.com%2F5555555555555555502",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555502",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "textPayload": "Job is running.",
+        "timestamp": "2026-10-21T11:32:40.000000Z"
+      },
+      {
+        "insertId": "c24593d4c313554f8edbb18ac8c8cefa662a746eaf3eedd91282780eaa36d91d",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineCloudLoggingLogEntry",
+          "payload": {
+            "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobTaskLogEntry",
+            "taskName": "Load data",
+            "state": "SUCCEEDED",
+            "startTime": "2026-10-21T11:30:09.000000Z",
+            "endTime": "2026-10-21T11:32:21.000000Z"
+          },
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineJobId": "2222222222222222222",
+          "pipelineName": "demo-training-pipeline",
+          "taskId": "7777777777777777001",
+          "taskName": "Load data"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_task_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-21T11:32:21.200000Z"
+      },
+      {
+        "insertId": "demo00000005",
+        "logName": "projects/demo-project/logs/ml.googleapis.com%2F5555555555555555501",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555501",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "textPayload": "Job completed successfully.",
+        "timestamp": "2026-10-21T11:32:20.000000Z"
+      },
+      {
+        "insertId": "demo00000004",
+        "jsonPayload": {
+          "message": "Loaded iris dataset",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "2222222222222222222",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "load_data",
+            "component_id": "comp-load-data",
+            "task_id": "7777777777777777001",
+            "task_name": "load-data",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-21T11:31:55.100000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 1.305,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261021170000",
+            "trace_id": "1e26a87d38f9c396ea15df368d31e0c1",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "rows": 150
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555501",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-21T11:31:55.100000Z"
+      },
+      {
+        "insertId": "demo00000003",
+        "jsonPayload": {
+          "message": "Dataset columns",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "2222222222222222222",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "load_data",
+            "component_id": "comp-load-data",
+            "task_id": "7777777777777777001",
+            "task_name": "load-data",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-21T11:31:55.000000+00:00",
+            "log_level": "DEBUG",
+            "duration_seconds": 1.204,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261021170000",
+            "trace_id": "1e26a87d38f9c396ea15df368d31e0c1",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "columns": [
+              "sepal length (cm)",
+              "sepal width (cm)",
+              "petal length (cm)",
+              "petal width (cm)",
+              "target"
+            ]
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555501",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "DEBUG",
+        "timestamp": "2026-10-21T11:31:55.000000Z"
+      },
+      {
+        "insertId": "demo00000002",
+        "jsonPayload": {
+          "levelname": "ERROR",
+          "message": "WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager."
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555501",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "ERROR",
+        "timestamp": "2026-10-21T11:31:50.000000Z"
+      },
+      {
+        "insertId": "demo00000001",
+        "logName": "projects/demo-project/logs/ml.googleapis.com%2F5555555555555555501",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "5555555555555555501",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "textPayload": "Waiting for job to be provisioned.",
+        "timestamp": "2026-10-21T11:30:10.000000Z"
+      },
+      {
+        "insertId": "c24593d4c313554f8edbb18ac8c8cefa662a746eaf3eedd91282780eaa36d91d",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineCloudLoggingLogEntry",
+          "payload": {
+            "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobTaskLogEntry",
+            "taskName": "Load data",
+            "state": "RUNNING",
+            "startTime": "2026-10-21T11:30:09.000000Z"
+          },
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineJobId": "2222222222222222222",
+          "pipelineName": "demo-training-pipeline",
+          "taskId": "7777777777777777001",
+          "taskName": "Load data"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_task_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-21T11:30:09.200000Z"
+      },
+      {
+        "insertId": "4a5a8cee70b3131b012896bd8f1c733f13f22b9585fce0712a4fd92c79fb29d3",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobLogEntry",
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineName": "demo-training-pipeline",
+          "startTime": "2026-10-21T11:30:03.000000Z",
+          "state": "PIPELINE_STATE_RUNNING"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261021170000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-21T11:30:03.500000Z"
+      }
+    ],
+    "demo-training-pipeline-20261020143000": [
+      {
+        "insertId": "e41ed2e7229d1441e3b5a5b80e20c7faaa031bbdba985715d8c45cea57b7bf7c",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobLogEntry",
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineName": "demo-training-pipeline",
+          "startTime": "2026-10-20T09:00:02.000000Z",
+          "state": "PIPELINE_STATE_SUCCEEDED"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261020143000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-20T09:07:12.000000Z"
+      },
+      {
+        "insertId": "demo00000013",
+        "jsonPayload": {
+          "message": "Uploaded model",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "1111111111111111111",
+            "pipeline_job_id": "demo-training-pipeline-20261020143000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "save_model",
+            "component_id": "comp-save-model",
+            "task_id": "7777777777777777003",
+            "task_name": "save-model",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-20T09:07:00.000000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 0.957,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261020143000",
+            "trace_id": "fcc5bee96be262da0ae4812e2e701f1b",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "gcs_uri": "gs://demo-project-mlops/models/sample-model/model.pkl"
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "6666666666666666603",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-20T09:07:00.000000Z"
+      },
+      {
+        "insertId": "demo00000012",
+        "jsonPayload": {
+          "message": "Training finished",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "1111111111111111111",
+            "pipeline_job_id": "demo-training-pipeline-20261020143000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "train_model",
+            "component_id": "comp-train-model",
+            "task_id": "7777777777777777002",
+            "task_name": "train-model",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-20T09:05:00.000000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 3.118,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261020143000",
+            "trace_id": "54da9cde24b5a1bc3a8e19e531cba6bb",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "test_accuracy": 1.0
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "6666666666666666602",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-20T09:05:00.000000Z"
+      },
+      {
+        "insertId": "demo00000011",
+        "jsonPayload": {
+          "message": "Loaded iris dataset",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "1111111111111111111",
+            "pipeline_job_id": "demo-training-pipeline-20261020143000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "load_data",
+            "component_id": "comp-load-data",
+            "task_id": "7777777777777777001",
+            "task_name": "load-data",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-20T09:02:00.000000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 1.402,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261020143000",
+            "trace_id": "ef817f54c6b81d7d8258580a616186be",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "rows": 150
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "6666666666666666601",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-20T09:02:00.000000Z"
+      },
+      {
+        "insertId": "8e712b6140d0fe750fbc4ae31c352abbe908435c786684191122bac0016e4816",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobLogEntry",
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineName": "demo-training-pipeline",
+          "startTime": "2026-10-20T09:00:02.000000Z",
+          "state": "PIPELINE_STATE_RUNNING"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261020143000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-20T09:00:03.500000Z"
+      }
+    ],
+    "demo-training-pipeline-20261022073000": [
+      {
+        "insertId": "demo00000015",
+        "jsonPayload": {
+          "message": "Training started",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "3333333333333333333",
+            "pipeline_job_id": "demo-training-pipeline-20261022073000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "train_model",
+            "component_id": "comp-train-model",
+            "task_id": "7777777777777777002",
+            "task_name": "train-model",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-22T02:03:30.000000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 2.207,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261022073000",
+            "trace_id": "a750aa5722cf7ae7edfca60d3e509ed6",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "fail_on_purpose": false
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "4444444444444444402",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-22T02:03:30.000000Z"
+      },
+      {
+        "insertId": "demo00000014",
+        "jsonPayload": {
+          "message": "Loaded iris dataset",
+          "gcp": {
+            "project_id": "demo-project",
+            "region": "us-central1",
+            "service_account": "demo-pipeline-sa@demo-project.iam.gserviceaccount.com"
+          },
+          "pipeline": {
+            "pipeline_name": "demo-training-pipeline",
+            "pipeline_run_id": "3333333333333333333",
+            "pipeline_job_id": "demo-training-pipeline-20261022073000",
+            "pipeline_template": "demo-training-pipeline",
+            "experiment_name": null
+          },
+          "component": {
+            "component_name": "load_data",
+            "component_id": "comp-load-data",
+            "task_id": "7777777777777777001",
+            "task_name": "load-data",
+            "task_retry_count": null
+          },
+          "execution": {
+            "timestamp": "2026-10-22T02:02:00.000000+00:00",
+            "log_level": "INFO",
+            "duration_seconds": 1.351,
+            "machine_type": null,
+            "hostname": "cmle-training-workerpool0-demo-0-abcde",
+            "container_image": "python:3.11-slim"
+          },
+          "correlation": {
+            "correlation_id": "demo-training-pipeline-20261022073000",
+            "trace_id": "114454c88696c7f5740cb4a53209fe10",
+            "request_id": null
+          },
+          "metadata": {
+            "business_unit": "mlops-demo",
+            "model_version": "1",
+            "rows": 150
+          },
+          "levelname": "INFO"
+        },
+        "logName": "projects/demo-project/logs/workerpool0-0",
+        "resource": {
+          "type": "ml_job",
+          "labels": {
+            "job_id": "4444444444444444401",
+            "project_id": "demo-project",
+            "task_name": "workerpool0-0"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-22T02:02:00.000000Z"
+      },
+      {
+        "insertId": "cf394155dcf2d03072af90620495983e400058d0ad1ee4363876d1ae6579b70a",
+        "jsonPayload": {
+          "@type": "type.googleapis.com/google.cloud.aiplatform.logging.PipelineJobLogEntry",
+          "pipelineJobDisplayName": "demo-training-pipeline",
+          "pipelineName": "demo-training-pipeline",
+          "startTime": "2026-10-22T02:00:04.000000Z",
+          "state": "PIPELINE_STATE_RUNNING"
+        },
+        "logName": "projects/demo-project/logs/aiplatform.googleapis.com%2Fpipeline_job_events",
+        "resource": {
+          "type": "aiplatform.googleapis.com/PipelineJob",
+          "labels": {
+            "location": "us-central1",
+            "pipeline_job_id": "demo-training-pipeline-20261022073000",
+            "resource_container": "projects/demo-project"
+          }
+        },
+        "severity": "INFO",
+        "timestamp": "2026-10-22T02:00:04.500000Z"
+      }
+    ]
+  }
 }

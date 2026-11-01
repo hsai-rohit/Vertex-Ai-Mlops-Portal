@@ -2,7 +2,14 @@
 
 import json
 
+from fastapi import APIRouter, HTTPException
+# Alias because Python has its own logging module.
+from google.cloud import logging as cloud_logging
+
+from config import load_mock_data, settings
 import pipelines
+
+router = APIRouter()
 
 # Task name for entries about the whole run, not one step (same wording as the
 # Run level row in the cost table). Vertex's run-level events name tasks by
@@ -86,4 +93,50 @@ def entry_to_dict(raw, task_names):
         "task_name": task_names.get(job_id, RUN_LEVEL),
         "message": entry_message(raw),
         "payload": raw.get("jsonPayload"),
+    }
+
+
+def read_log_entries(log_filter):
+    """Newest MAX_ENTRIES Cloud Logging entries that match log_filter."""
+    # Created here, not at import, so mock mode and the tests never need Google
+    # credentials (same as billing.py's query).
+    client = cloud_logging.Client(project=settings["project_id"])
+    entries = client.list_entries(
+        filter_=log_filter, order_by=cloud_logging.DESCENDING, max_results=MAX_ENTRIES
+    )
+    # Same JSON shape as `gcloud logging read --format=json`, so real and mock
+    # entries go through the same entry_to_dict.
+    return [entry.to_api_repr() for entry in entries]
+
+
+def load_raw_entries(job_id, log_filter):
+    """A run's raw log entries, newest first: from mock_data.json or Cloud Logging."""
+    if settings["use_mock_data"]:
+        return load_mock_data("logs").get(job_id, [])
+    return read_log_entries(log_filter)
+
+
+@router.get("/api/logs/{job_id}")
+def get_run_logs(job_id: str):
+    """Return one run's recent log entries (run level and every step), oldest first."""
+    # Reuses 1c's mock mode and 404 / 502, like costs.py does.
+    details = pipelines.get_pipeline_details(job_id)
+    task_names = task_names_by_job(details["tasks"])
+    run_filter = run_log_filter(job_id, list(task_names))
+    try:
+        raw_entries = load_raw_entries(job_id, api_log_filter(run_filter, details["create_time"]))
+    except Exception as error:
+        raise HTTPException(status_code=502, detail=f"Could not load logs from Cloud Logging: {error}")
+    entries = [entry_to_dict(raw, task_names) for raw in raw_entries]
+    # The API returns newest first so MAX_ENTRIES keeps the newest; we show them
+    # oldest first (like Logs Explorer and a log file) because many lines share one
+    # timestamp and multi-line output such as a traceback would read upside down.
+    entries.reverse()
+    return {
+        "job_id": job_id,
+        # Same filter without the timestamp: the Console link carries its own
+        # time range (run creation -> now).
+        "logging_url": pipelines.logging_url(run_filter, details["create_time"], None),
+        "max_entries": MAX_ENTRIES,
+        "entries": entries,
     }
