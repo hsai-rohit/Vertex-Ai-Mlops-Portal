@@ -4,6 +4,7 @@
 # --- Web server ---
 fastapi>=0.115          # the API framework (routes like /api/health)
 uvicorn>=0.30           # runs the FastAPI app on port 8000
+python-multipart>=0.0.9   # lets FastAPI read file uploads and form fields (Module 4)
 
 # --- Settings ---
 pyyaml>=6.0             # reads config.yaml
