@@ -1324,7 +1324,7 @@ Response of `GET /api/logs/{job_id}` (mock FAILED run, abridged; `…` = shorten
 (`test_logs_api.py`), each listed in [6.1](#61-test-inventory); 72 tests in total pass (fresh
 output in [6.2](#62-real-outputs)). Lint clean and `vite build` OK after every frontend piece.
 Real route checked with curl on the real run and an older run (6.2), the counts confirmed with
-`gcloud` ([6.4](#64-checks-i-ran-myself-cloud) item 14), the filter numbers checked in node
+`gcloud` and in Logs Explorer through the viewer's own link ([6.4](#64-checks-i-ran-myself-cloud) items 14–15), the filter numbers checked in node
 with the real `filterEntries` on the real entries, and every screen clicked through in the
 browser; see [6.3](#63-checks-per-part), row 3b.
 
@@ -1827,7 +1827,7 @@ Every number matches the 3b chat's real outputs (temporary uvicorn :8001 and `gc
 | 2a | C1–C11, A1–A5, A10 (17 at the time; all pass, re-run 30 Oct) | lint clean, `vite build` OK (from build plan) | Live route on the real company runs = hand values to 8 decimals: $0.07032486 and $0.07080440 (from build plan); 3 mock cost routes (re-run 30 Oct) | Cards and per-step table on the real runs, no console errors (from build plan) | No new runs (free read calls only) |
 | 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the 848 kB chunk warning (from build plan; re-run 30 Oct) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
 | 3a | S1–S16 (53 in total with `backend`; all pass, 31 Oct) | lint clean, no frontend change (31 Oct) | not run on 31 Oct (uvicorn not running; no backend change) | Details dialog on the running 31 Oct run: PENDING steps listed with "-", `log_level` DEBUG in the parameters (31 Oct) | Compile + spec check of `sample_pipeline.json` (31 Oct); one real `--fail --debug` run, 5 SDK lines read back with `gcloud logging read` (31 Oct); see 6.4 items 12–13 |
-| 3b | L1–L12, A1–A7 (logs) (72 in total; all pass, 1 Nov) | lint clean and build OK after every frontend piece; fresh lint + build 1 Nov | Real route on a temporary uvicorn :8001 after `21faff2` (169 entries) and before / after `ff2c2da` (9.07 / 6.92 s → 5.42 / 4.33 s); real-mode curl on :8000 (1 Nov, 6.2) | Built-in browser 1366×900: rows, chips, filters, run switch, payload dialog, Cost Analysis after the `RunPicker` move, no console errors (1 Nov); filter numbers checked in node with the real `filterEntries` on the real entries | `gcloud logging read` of the run's filter → 169 entries, same as the portal (1 Nov); see 6.4 item 14 |
+| 3b | L1–L12, A1–A7 (logs) (72 in total; all pass, 1 Nov) | lint clean and build OK after every frontend piece; fresh lint + build 1 Nov | Real route on a temporary uvicorn :8001 after `21faff2` (169 entries) and before / after `ff2c2da` (9.07 / 6.92 s → 5.42 / 4.33 s); real-mode curl on :8000 (1 Nov, 6.2) | Built-in browser 1366×900: rows, chips, filters, run switch, payload dialog, Cost Analysis after the `RunPicker` move, no console errors (1 Nov); filter numbers checked in node with the real `filterEntries` on the real entries | `gcloud logging read` of the run's filter → 169 entries, same as the portal; "Open in Cloud Logging" → Logs Explorer with the same query and the same 169 results and counts (1 Nov); see 6.4 items 14–15 |
 
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
@@ -1837,7 +1837,7 @@ are taken from his shell history (27–29 Oct 2026), with real values replaced b
 or cost money, were **not** re-run; they say "Ran successfully on …" with the evidence to show.
 Read-only checks (list / describe / show, dry runs) were re-run by Rohit on 30 Oct 2026 at
 about 13:55 IST (repo at `daec022`); their outputs are under **R1–R17**, with real IDs, accounts
-and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026, item 14
+and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026, items 14–15
 (Part 3b) on 1 Nov 2026.
 
 1. **gcloud profiles.**
@@ -2096,12 +2096,25 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     Read-only, so it could be re-run for free; not re-run for these notes.
 14. **All Cloud Logging entries of one run, read with gcloud (Part 3b).**
     Commands (1 Nov, laptop terminal, company profile; `<JOB_ID>` = `sample-training-pipeline-20261031125538`):
-    - The run's filter (the same two groups as `run_log_filter`, with the steps' custom job IDs
-      taken from `curl -s http://localhost:8000/api/pipelines/<JOB_ID>`) saved to
-      `~/logs_filter_125538.txt` (exact command not recorded, confirm with Rohit).
+    - Build the run's filter from the portal's details route (repo root, uvicorn on :8000 in
+      real mode):
+      ```bash
+      curl -s http://localhost:8000/api/pipelines/<JOB_ID> | .venv/bin/python -c '
+      import json, sys
+      d = json.load(sys.stdin)
+      ids = [t["custom_job_id"] for t in d["tasks"] if t["custom_job_id"]]
+      jobs = " OR ".join("resource.labels.job_id=\"%s\"" % i for i in ids)
+      run = "(resource.type=\"aiplatform.googleapis.com/PipelineJob\" AND resource.labels.pipeline_job_id=\"%s\")" % d["job_id"]
+      print("timestamp>=\"%s\" AND (%s OR (resource.type=\"ml_job\" AND (%s)))" % (d["create_time"], run, jobs))
+      ' > ~/logs_filter_125538.txt
+      ```
+      Output: one line starting `timestamp>="2026-10-31T07:25:41.931419Z"` with 2 custom job IDs
+      (save-model never ran, so it has none): the same filter `logs.py` builds
+      (`api_log_filter(run_log_filter(...), create_time)`).
     - `gcloud logging read "$(cat ~/logs_filter_125538.txt)" --project=<PROJECT_ID> --limit=500 --format=json | cat > pipelines/real_logs_125538.json`
-      (`| cat >` because snap `gcloud` cannot write with `> file`, like `bq` in 2b;
-      `pipelines/real_logs_125538.json` is git-ignored and holds real IDs, never staged).
+      The first try with `> pipelines/real_logs_125538.json` crashed (snap `gcloud`: `OSError`
+      Bad file descriptor, empty file); `| cat >` worked, like `bq` in 2b.
+      `pipelines/real_logs_125538.json` is git-ignored and holds real IDs, never staged.
     Meant to prove: the portal shows every entry of the run (same count), and gives the real
     entry shapes for `logs.py`, its tests and the mock entries.
     Ran successfully on 1 Nov 2026: 169 entries, the same count as `GET /api/logs/<JOB_ID>`.
@@ -2109,6 +2122,14 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     run-level entries (8 without `message`), the traceback as 15 stderr ERROR lines, 163
     distinct `insertId`s, teardown lines about 3 minutes after the run's end. Read-only and
     free; not re-run for these notes.
+15. **The Log Viewer's "Open in Cloud Logging" link (Part 3b).**
+    Action (1 Nov, about 13:18 IST, browser): in the portal's Log Viewer, run `<JOB_ID>`, click
+    "Open in Cloud Logging".
+    Meant to prove: the link opens Logs Explorer with the viewer's own filter and a time range
+    that includes every entry, so the portal and the Console show the same logs.
+    Ran successfully on 1 Nov 2026: Logs Explorer showed the same query, 169 results, Info 138 /
+    Error 29 / Debug 1 / Warning 1, last line "Job failed." at 13:11:28.571 (Logs Explorer local time): the same as
+    the portal (6.2) and `gcloud` (item 14).
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -2307,5 +2328,5 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 | 30 Oct 2026 | New section 6 "Testing & verification" (test inventory with hand calculations, outputs re-run at `ea65c94`, checks per part, cloud checks to paste, test gaps). Changed earlier sections: every part's "Tests & checks" now links to section 6; "reason not recorded" spots filled from qa-prep.md and the build plan (Vite, MUI, Recharts, axios and nothing else still open); backend and frontend start commands added to the cheat sheet; cheat sheet and changelog renumbered to 7 and 8 | `b97503c` "0f: testing & verification section in dev notes", plus `daec022` (adds `docs/DEV_NOTES.md` itself to the file map; missed in `b97503c` because the copied file arrived late) |
 | 30 Oct 2026 | Filled the last four "why" spots (Vite, MUI, Recharts, fetch vs axios; from Rohit). Rebuilt 6.4 from Rohit's shell history: commands per item with placeholders, "Ran successfully on …" + evidence for setup.sh, pipeline submits, real bq queries and piece 6 (not re-run), and real outputs R1–R17 of the read-only checks Rohit re-ran at about 13:55 IST | the `0f:` commit "fill open reasons and cloud outputs in dev notes" |
 | 31 Oct 2026 | Part 3a: new build-log section "Part 3a: Logging SDK" (incl. what the real 31 Oct run showed and the running-run check for 1c). Updated: header (covers 0a–3a), section 1 module status, connections map (step → stdout → Cloud Logging `ml_job`, metadata server), file map (3 `sdk/` files, 45 files; `.gitignore`, `pipelines/*` and this file's commit lists), new SDK and pipeline dependency tree, part-relations rows 0c and 3a, test inventory S1–S16, fresh 3a outputs in 6.2 (53 passed, lint, compile + spec check; curl not run because uvicorn wasn't running), 6.3 row 3a, 6.4 items 12–13, test gaps, cheat sheet (how to run with `--debug`, Module 3 checklist, numbers, limitations, walkthrough). No earlier section's code changed, so no earlier section was rewritten; the `setup.sh` / `sample_pipeline.py` test-gap row was split in two | `3a: dev notes`, plus `3a: dev notes: exact logging commands from Rohit's terminal` (6.4 item 13 now has the two commands exactly as Rohit ran them) |
-| 1 Nov 2026 | Part 3b: new build-log section "Part 3b: Logging Viewer" (decisions D1–D6, real-data findings, browser checks, demo lines). Updated: header (covers 0a–3b, 50 commits), section 1 (portal features, module 3 Done, `google-cloud-logging` now used, new "query per filter change" alternative), connections map (`logs.py` route, FastAPI → Cloud Logging read, mock `logs`, the Log Viewer's Console link), file map (7 new files, 52 files; `config.py`, `main.py`, `pipelines.py`, `mock_data.json`, `api.js`, `format.js`, `CostAnalysis.jsx`, `LogViewer.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1b, 1c, 2b and a new 3b row, test inventory L1–L12 and A1–A7 (logs) with setup notes, fresh 3b outputs in 6.2 (72 passed, 19 new tests by name, lint, build, real-mode curl on :8000), 6.3 row 3b, 6.4 item 14, test gaps (`read_log_entries`, Log Viewer browser logic), cheat sheet (how to run, Module 3 UI checklist all Done, deliverables, numbers, five 3b limitations replacing "No log viewer", walkthrough step 6 with timings rebalanced to 2 minutes). Fixed because the code they described now exists and works differently: the 3a row's "Reused by" in section 5 and the cheat-sheet line "Filters for 3b" both predicted that 3b would select a run by `jsonPayload.pipeline.pipeline_job_id`; 3b uses resource labels (D1), so both now say so. The 3a build-log section itself was not changed. Also replaced the real run's billing ID and task ID, written out in the 3a section, 6.4 item 13 and the cheat sheet on 31 Oct, with `<RUN_ID>` / `<TASK_ID>` (no real IDs in the notes) | `3b: dev notes` |
+| 1 Nov 2026 | Part 3b: new build-log section "Part 3b: Logging Viewer" (decisions D1–D6, real-data findings, browser checks, demo lines). Updated: header (covers 0a–3b, 50 commits), section 1 (portal features, module 3 Done, `google-cloud-logging` now used, new "query per filter change" alternative), connections map (`logs.py` route, FastAPI → Cloud Logging read, mock `logs`, the Log Viewer's Console link), file map (7 new files, 52 files; `config.py`, `main.py`, `pipelines.py`, `mock_data.json`, `api.js`, `format.js`, `CostAnalysis.jsx`, `LogViewer.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1b, 1c, 2b and a new 3b row, test inventory L1–L12 and A1–A7 (logs) with setup notes, fresh 3b outputs in 6.2 (72 passed, 19 new tests by name, lint, build, real-mode curl on :8000), 6.3 row 3b, 6.4 item 14, test gaps (`read_log_entries`, Log Viewer browser logic), cheat sheet (how to run, Module 3 UI checklist all Done, deliverables, numbers, five 3b limitations replacing "No log viewer", walkthrough step 6 with timings rebalanced to 2 minutes). Fixed because the code they described now exists and works differently: the 3a row's "Reused by" in section 5 and the cheat-sheet line "Filters for 3b" both predicted that 3b would select a run by `jsonPayload.pipeline.pipeline_job_id`; 3b uses resource labels (D1), so both now say so. The 3a build-log section itself was not changed. Also replaced the real run's billing ID and task ID, written out in the 3a section, 6.4 item 13 and the cheat sheet on 31 Oct, with `<RUN_ID>` / `<TASK_ID>` (no real IDs in the notes) | `3b: dev notes`, plus `3b: dev notes: exact filter command and the Cloud Logging link check` (6.4 item 14 now has the exact command that built the filter file and the failed `> file` first try; new item 15: the viewer's Cloud Logging link checked in Logs Explorer) |
 | 1 Nov 2026 | 0g noted only: the company GitLab was connected and its starter README merged (`bcaebd3` "Initial commit" from GitLab, merged in `2761454` "0g: connect company GitLab (merge starter README)"). Its build-log section, the `README.md` file-map row and the README deliverable line come later from another chat | `3b: dev notes` |
