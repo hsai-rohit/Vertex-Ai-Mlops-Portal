@@ -1,9 +1,8 @@
 // All calls to the backend live in this file.
 
-// Fetch a backend path and return its JSON.
+// Return a response's JSON, or throw an Error with the backend's message.
 // fetch() does not fail on HTTP errors (like 500), so we check response.ok ourselves.
-export async function getJson(path) {
-  const response = await fetch(path)
+async function readJson(response, path) {
   if (!response.ok) {
     let message = `Request to ${path} failed with status ${response.status}`
     // FastAPI puts our error message (e.g. the 502 from Vertex AI) in "detail".
@@ -16,6 +15,19 @@ export async function getJson(path) {
     throw new Error(message)
   }
   return response.json()
+}
+
+// Fetch a backend path and return its JSON.
+export async function getJson(path) {
+  const response = await fetch(path)
+  return readJson(response, path)
+}
+
+// Send a form (fields and files) to a backend path and return its JSON.
+// No Content-Type header: the browser sets the multipart boundary itself.
+export async function postForm(path, formData) {
+  const response = await fetch(path, { method: 'POST', body: formData })
+  return readJson(response, path)
 }
 
 // Backend status plus project ID and region from config.yaml.
@@ -47,4 +59,14 @@ export function getCostTrends() {
 // One run's recent Cloud Logging entries (oldest first) and a link to Cloud Logging (Module 3).
 export function getRunLogs(jobId) {
   return getJson(`/api/logs/${encodeURIComponent(jobId)}`)
+}
+
+// Registered models, one row per model with its newest version (Module 4).
+export function getModels() {
+  return getJson('/api/models')
+}
+
+// Register one model file with its metadata (Module 4, Method 1).
+export function registerModel(formData) {
+  return postForm('/api/models', formData)
 }
