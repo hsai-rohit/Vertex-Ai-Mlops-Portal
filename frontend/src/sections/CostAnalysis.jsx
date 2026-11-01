@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import CircularProgress from '@mui/material/CircularProgress'
-import MenuItem from '@mui/material/MenuItem'
-import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { getCostTrends, getPipelines, getRunCost } from '../api.js'
 import CostBreakdown from './CostBreakdown.jsx'
 import CostTrends from './CostTrends.jsx'
+import RunPicker from './RunPicker.jsx'
 
 // 0.0703248 -> "$0.0703", 3.53016 INR -> "₹3.5302". Four decimals because one run costs only a few cents.
 // signed = true adds "+" to positive values (for Difference). The browser's own formatter
@@ -21,28 +20,6 @@ function formatCost(value, currency, signed = false) {
     maximumFractionDigits: 4,
     signDisplay: signed ? 'exceptZero' : 'auto',
   }).format(value)
-}
-
-function RunPicker({ runs, selectedJobId, onChange, disabled }) {
-  return (
-    <TextField
-      select
-      size="small"
-      label="Pipeline run"
-      value={selectedJobId}
-      onChange={(event) => onChange(event.target.value)}
-      // Disabled while a cost is loading, so a slow answer for an old run
-      // can never overwrite the cost of a newer one.
-      disabled={disabled}
-      sx={{ minWidth: 420, mb: 2 }}
-    >
-      {runs.map((run) => (
-        <MenuItem key={run.job_id} value={run.job_id}>
-          {`${run.job_id} (${run.status})`}
-        </MenuItem>
-      ))}
-    </TextField>
-  )
 }
 
 // Spinner, error, empty message or the cost - whichever fits the current state.

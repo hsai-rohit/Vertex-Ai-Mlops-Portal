@@ -43,3 +43,8 @@ export function getRunCost(jobId) {
 export function getCostTrends() {
   return getJson('/api/cost-trends')
 }
+
+// One run's recent Cloud Logging entries (oldest first) and a link to Cloud Logging (Module 3).
+export function getRunLogs(jobId) {
+  return getJson(`/api/logs/${encodeURIComponent(jobId)}`)
+}
