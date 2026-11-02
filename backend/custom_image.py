@@ -1,4 +1,4 @@
-"""Module 4 Method 2: everything needed to build a model image - Python version, Dockerfile, build context, image name, GCS paths.
+"""Module 4 Method 2: everything about the model image - Python version, Dockerfile, build context, image name, GCS paths, and the Cloud Build call that builds and pushes it.
 
 Used when the user gives no container image: the portal builds one with Cloud Build
 from the build context made here (piece 4).
@@ -6,13 +6,17 @@ from the build context made here (piece 4).
 
 import io
 import tarfile
+from datetime import timedelta
 from pathlib import Path
+
+from google.cloud.devtools import cloudbuild_v1
 
 BUILD_PYTHON_VERSIONS = ["3.9", "3.10", "3.11", "3.12"]
 PREDICT_ROUTE = "/predict"
 HEALTH_ROUTE = "/health"
 SERVING_PORT = 8080
 STORAGE_LIBRARY = "google-cloud-storage==2.18.2"
+BUILD_TIMEOUT_SECONDS = 1200
 
 # The prediction server copied into every image; it runs inside the image, not in the portal.
 SERVER_FILE = Path(__file__).resolve().parent.parent / "serving" / "server.py"
@@ -90,3 +94,30 @@ def custom_paths(bucket, model_name, version, artifact_name):
         "context_blob": f"{folder}/source/build-context.tar.gz",
         "metadata_blob": f"{folder}/metadata.json",
     }
+
+
+def build_image(project_id, region, bucket, context_blob, image, service_account):
+    """Builds and pushes the serving image with Cloud Build; returns {"id", "log_url"}."""
+    source = cloudbuild_v1.StorageSource(bucket=bucket, object_=context_blob)
+    build = cloudbuild_v1.Build(
+        source=cloudbuild_v1.Source(storage_source=source),
+        steps=[cloudbuild_v1.BuildStep(name="gcr.io/cloud-builders/docker", args=["build", "-t", image, "."])],
+        # images= makes Cloud Build push the image to Artifact Registry after the step.
+        images=[image],
+        service_account=f"projects/{project_id}/serviceAccounts/{service_account}",
+        # A user-chosen service account requires a logging option; CLOUD_LOGGING_ONLY sends the
+        # build log to Cloud Logging (mlops-build-sa has logging.logWriter).
+        options=cloudbuild_v1.BuildOptions(logging=cloudbuild_v1.BuildOptions.LoggingMode.CLOUD_LOGGING_ONLY),
+        timeout=timedelta(seconds=BUILD_TIMEOUT_SECONDS),
+    )
+    client = cloudbuild_v1.CloudBuildClient()
+    # The build runs in the portal's region.
+    parent = f"projects/{project_id}/locations/{region}"
+    operation = client.create_build(request={"parent": parent, "project_id": project_id, "build": build})
+    # Read before waiting, so the error message can point to the build log.
+    info = {"id": operation.metadata.build.id, "log_url": operation.metadata.build.log_url}
+    try:
+        operation.result(timeout=BUILD_TIMEOUT_SECONDS + 300)
+    except Exception as error:
+        raise RuntimeError(f"{error} (build log: {info['log_url']})") from None
+    return info

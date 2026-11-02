@@ -3,11 +3,10 @@
 Checks are in custom_model_files.py, the image recipe in custom_image.py, shared registration code in models.py.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from google.api_core.exceptions import PreconditionFailed
-from google.cloud.devtools import cloudbuild_v1
 
 from config import load_mock_data, settings
 import custom_image
@@ -27,7 +26,6 @@ STEP_NAMES = [
     "Store model metadata",
 ]
 OWN_IMAGE = "SKIPPED (own image)"
-BUILD_TIMEOUT_SECONDS = 1200
 
 
 def choose_image(form, container_image):
@@ -150,34 +148,6 @@ def delete_blobs(blobs):
             pass
 
 
-def build_image(plan):
-    """Builds and pushes the serving image with Cloud Build; returns {"id", "log_url"}."""
-    project = settings["project_id"]
-    source = cloudbuild_v1.StorageSource(bucket=settings["bucket"], object_=plan["paths"]["context_blob"])
-    build = cloudbuild_v1.Build(
-        source=cloudbuild_v1.Source(storage_source=source),
-        steps=[cloudbuild_v1.BuildStep(name="gcr.io/cloud-builders/docker", args=["build", "-t", plan["serving_image"], "."])],
-        # images= makes Cloud Build push the image to Artifact Registry after the step.
-        images=[plan["serving_image"]],
-        service_account=f"projects/{project}/serviceAccounts/{settings['build_service_account']}",
-        # A user-chosen service account requires a logging option; CLOUD_LOGGING_ONLY sends the
-        # build log to Cloud Logging (mlops-build-sa has logging.logWriter).
-        options=cloudbuild_v1.BuildOptions(logging=cloudbuild_v1.BuildOptions.LoggingMode.CLOUD_LOGGING_ONLY),
-        timeout=timedelta(seconds=BUILD_TIMEOUT_SECONDS),
-    )
-    client = cloudbuild_v1.CloudBuildClient()
-    # The build runs in the portal's region.
-    parent = f"projects/{project}/locations/{settings['region']}"
-    operation = client.create_build(request={"parent": parent, "project_id": project, "build": build})
-    # Read before waiting, so the error message can point to the build log.
-    info = {"id": operation.metadata.build.id, "log_url": operation.metadata.build.log_url}
-    try:
-        operation.result(timeout=BUILD_TIMEOUT_SECONDS + 300)
-    except Exception as error:
-        raise RuntimeError(f"{error} (build log: {info['log_url']})") from None
-    return info
-
-
 def upload_step(form, plan, files):
     """Step 3; returns the uploaded blobs so later steps can remove them if they fail."""
     uploaded = []
@@ -199,7 +169,10 @@ def upload_step(form, plan, files):
 def real_custom_registration(form, plan, files):
     uploaded = upload_step(form, plan, files)
     try:
-        build = None if plan["own_image"] else build_image(plan)
+        build = None if plan["own_image"] else custom_image.build_image(
+            settings["project_id"], settings["region"], settings["bucket"],
+            plan["paths"]["context_blob"], plan["serving_image"], settings["build_service_account"],
+        )
     except Exception as error:
         delete_blobs(uploaded)
         raise HTTPException(status_code=502, detail=f"Build container image failed: {error}")
