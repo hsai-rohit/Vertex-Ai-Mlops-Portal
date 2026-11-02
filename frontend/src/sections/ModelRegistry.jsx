@@ -3,8 +3,10 @@ import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import CircularProgress from '@mui/material/CircularProgress'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
-import { getModels, registerModel } from '../api.js'
+import { getModels, registerCustomModel, registerModel } from '../api.js'
 import ModelForm from './ModelForm.jsx'
 import ModelTable from './ModelTable.jsx'
 import RegistrationStatus from './RegistrationStatus.jsx'
@@ -24,6 +26,12 @@ const EMPTY_FORM = {
   environment: 'Dev',
 }
 
+// Method 2's three files, none chosen yet (keys are the field names POST /api/models/custom reads).
+const NO_CUSTOM_FILES = { predictor_file: null, requirements_file: null, artifact_file: null }
+
+const UPLOAD_TEXT = 'Registering... uploading to Cloud Storage and Vertex AI Model Registry (about a minute)'
+const BUILD_TEXT = 'Registering... building the container image with Cloud Build can take about 5 minutes'
+
 // Spinner, error, empty message or the table - whichever fits the current state.
 function ModelListContent({ models, loading, error }) {
   if (loading) return <CircularProgress />
@@ -37,7 +45,10 @@ function ModelRegistry() {
   const [modelsLoading, setModelsLoading] = useState(true)
   const [listError, setListError] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
+  const [method, setMethod] = useState('file')
   const [file, setFile] = useState(null)
+  const [customFiles, setCustomFiles] = useState(NO_CUSTOM_FILES)
+  const [containerImage, setContainerImage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState(null)
   const [submitError, setSubmitError] = useState(null)
@@ -66,15 +77,37 @@ function ModelRegistry() {
     setForm({ ...form, [name]: value })
   }
 
+  function updateCustomFile(name, chosenFile) {
+    setCustomFiles({ ...customFiles, [name]: chosenFile })
+  }
+
+  // Switching method keeps the metadata form but clears the last result.
+  function handleMethodChange(event, newMethod) {
+    if (newMethod === null) return // clicking the selected button again gives null
+    setMethod(newMethod)
+    setResult(null)
+    setSubmitError(null)
+  }
+
+  // Method 1 sends one model file; Method 2 sends three files and the optional image.
+  function sendRegistration() {
+    const formData = new FormData()
+    Object.entries(form).forEach(([name, value]) => formData.append(name, value))
+    if (method === 'file') {
+      formData.append('file', file)
+      return registerModel(formData)
+    }
+    Object.entries(customFiles).forEach(([name, chosenFile]) => formData.append(name, chosenFile))
+    formData.append('container_image', containerImage)
+    return registerCustomModel(formData)
+  }
+
   // The form values stay afterwards, so registering v2 = change Version and submit again.
   function handleSubmit() {
-    const formData = new FormData()
-    formData.append('file', file)
-    Object.entries(form).forEach(([name, value]) => formData.append(name, value))
     setSubmitting(true)
     setResult(null)
     setSubmitError(null)
-    registerModel(formData)
+    sendRegistration()
       .then((data) => {
         setResult(data)
         // Reload so a newly registered model shows up in the table.
@@ -84,24 +117,51 @@ function ModelRegistry() {
       .finally(() => setSubmitting(false))
   }
 
+  const canSubmit =
+    method === 'file'
+      ? file !== null
+      : customFiles.predictor_file !== null &&
+        customFiles.requirements_file !== null &&
+        customFiles.artifact_file !== null
+  // Only a Method 2 registration without the user's own image runs a Cloud Build.
+  const progressText = method === 'custom' && containerImage.trim() === '' ? BUILD_TEXT : UPLOAD_TEXT
+
   return (
     <>
       <Typography variant="h4" gutterBottom>
         Model Registry
       </Typography>
       <Typography variant="h6" gutterBottom>
-        Register a model (Method 1: upload a .pkl or .joblib file)
+        Register a model
       </Typography>
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        color="primary"
+        value={method}
+        onChange={handleMethodChange}
+        sx={{ mb: 2 }}
+      >
+        <ToggleButton value="file">Method 1: model file (.pkl / .joblib)</ToggleButton>
+        <ToggleButton value="custom">Method 2: custom predictor</ToggleButton>
+      </ToggleButtonGroup>
       <ModelForm
         form={form}
         onFieldChange={updateField}
+        method={method}
         file={file}
         onFileChange={setFile}
+        customFiles={customFiles}
+        onCustomFileChange={updateCustomFile}
+        containerImage={containerImage}
+        onContainerImageChange={setContainerImage}
+        canSubmit={canSubmit}
         onSubmit={handleSubmit}
         submitting={submitting}
       />
       <RegistrationStatus
         submitting={submitting}
+        progressText={progressText}
         result={result}
         error={submitError}
       />

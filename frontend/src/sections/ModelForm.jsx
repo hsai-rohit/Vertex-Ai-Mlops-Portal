@@ -4,6 +4,7 @@ import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
+import CustomModelFiles from './CustomModelFiles.jsx'
 
 // The PRD's list; the backend explains which ones Method 1 can serve.
 const FRAMEWORKS = ['Scikit-Learn', 'XGBoost', 'LightGBM', 'CatBoost', 'PyTorch', 'TensorFlow', 'Custom']
@@ -47,7 +48,53 @@ function SelectField({ name, label, options, form, onFieldChange }) {
   )
 }
 
-function ModelForm({ form, onFieldChange, file, onFileChange, onSubmit, submitting }) {
+// Method 1's file picker and where the file is stored (unchanged from 4a).
+function ModelFileInput({ file, onFileChange }) {
+  return (
+    <>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
+        {/* component="label" makes the whole button open the hidden file picker. */}
+        <Button
+          variant="outlined"
+          component="label"
+        >
+          Choose model file
+          <input
+            type="file"
+            accept=".pkl,.joblib"
+            hidden
+            onChange={(event) => onFileChange(event.target.files[0] || null)}
+          />
+        </Button>
+        <Typography>{file ? `${file.name} (${file.size} bytes)` : 'No file chosen'}</Typography>
+      </Box>
+      <Typography
+        variant="caption"
+        component="p"
+        color="text.secondary"
+        sx={{ mb: 2 }}
+      >
+        Artifact Location is set by the portal: the file is stored as model.pkl / model.joblib under
+        registered-models/&lt;model name&gt;/&lt;version&gt;/ in the project bucket.
+      </Typography>
+    </>
+  )
+}
+
+function ModelForm({
+  form,
+  onFieldChange,
+  method,
+  file,
+  onFileChange,
+  customFiles,
+  onCustomFileChange,
+  containerImage,
+  onContainerImageChange,
+  canSubmit,
+  onSubmit,
+  submitting,
+}) {
   return (
     <Box sx={{ mb: 3 }}>
       {/* Two columns on wider screens, one column on small ones. */}
@@ -79,35 +126,23 @@ function ModelForm({ form, onFieldChange, file, onFileChange, onSubmit, submitti
           onFieldChange={onFieldChange}
         />
       </Box>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
-        {/* component="label" makes the whole button open the hidden file picker. */}
-        <Button
-          variant="outlined"
-          component="label"
-        >
-          Choose model file
-          <input
-            type="file"
-            accept=".pkl,.joblib"
-            hidden
-            onChange={(event) => onFileChange(event.target.files[0] || null)}
-          />
-        </Button>
-        <Typography>{file ? `${file.name} (${file.size} bytes)` : 'No file chosen'}</Typography>
-      </Box>
-      <Typography
-        variant="caption"
-        component="p"
-        color="text.secondary"
-        sx={{ mb: 2 }}
-      >
-        Artifact Location is set by the portal: the file is stored as model.pkl / model.joblib under
-        registered-models/&lt;model name&gt;/&lt;version&gt;/ in the project bucket.
-      </Typography>
+      {method === 'file' ? (
+        <ModelFileInput
+          file={file}
+          onFileChange={onFileChange}
+        />
+      ) : (
+        <CustomModelFiles
+          customFiles={customFiles}
+          onCustomFileChange={onCustomFileChange}
+          containerImage={containerImage}
+          onContainerImageChange={onContainerImageChange}
+        />
+      )}
       <Button
         variant="contained"
         onClick={onSubmit}
-        disabled={submitting || !file}
+        disabled={submitting || !canSubmit}
       >
         Register model
       </Button>

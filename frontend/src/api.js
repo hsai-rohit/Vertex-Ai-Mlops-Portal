@@ -70,3 +70,8 @@ export function getModels() {
 export function registerModel(formData) {
   return postForm('/api/models', formData)
 }
+
+// Register a model with a custom predictor (Module 4, Method 2).
+export function registerCustomModel(formData) {
+  return postForm('/api/models/custom', formData)
+}
