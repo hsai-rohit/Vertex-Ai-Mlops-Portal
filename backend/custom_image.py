@@ -6,6 +6,7 @@ from the build context made here (piece 4).
 
 import io
 import tarfile
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -17,6 +18,14 @@ HEALTH_ROUTE = "/health"
 SERVING_PORT = 8080
 STORAGE_LIBRARY = "google-cloud-storage==2.18.2"
 BUILD_TIMEOUT_SECONDS = 1200
+POLL_SECONDS = 10
+# Build statuses that mean "not finished yet"; every other status is final.
+RUNNING_STATES = {
+    cloudbuild_v1.Build.Status.STATUS_UNKNOWN,
+    cloudbuild_v1.Build.Status.PENDING,
+    cloudbuild_v1.Build.Status.QUEUED,
+    cloudbuild_v1.Build.Status.WORKING,
+}
 
 # The prediction server copied into every image; it runs inside the image, not in the portal.
 SERVER_FILE = Path(__file__).resolve().parent.parent / "serving" / "server.py"
@@ -115,9 +124,26 @@ def build_image(project_id, region, bucket, context_blob, image, service_account
     parent = f"projects/{project_id}/locations/{region}"
     operation = client.create_build(request={"parent": parent, "project_id": project_id, "build": build})
     # Read before waiting, so the error message can point to the build log.
-    info = {"id": operation.metadata.build.id, "log_url": operation.metadata.build.log_url}
-    try:
-        operation.result(timeout=BUILD_TIMEOUT_SECONDS + 300)
-    except Exception as error:
-        raise RuntimeError(f"{error} (build log: {info['log_url']})") from None
-    return info
+    build_id = operation.metadata.build.id
+    log_url = operation.metadata.build.log_url
+    # We don't call operation.result(): polling the regional operation returns 404 although the
+    # build succeeds (seen live on 2 Nov). Reading the build by its regional name works, and it
+    # is the same call "gcloud builds describe" uses.
+    name = f"{parent}/builds/{build_id}"
+    wait_for_build(client, name, build_id, log_url)
+    return {"id": build_id, "log_url": log_url}
+
+
+def wait_for_build(client, name, build_id, log_url):
+    """Reads the build every POLL_SECONDS until it has finished. Raises RuntimeError unless it succeeded."""
+    max_seconds = BUILD_TIMEOUT_SECONDS + 300
+    deadline = time.monotonic() + max_seconds
+    build = client.get_build(request={"name": name})
+    while build.status in RUNNING_STATES:
+        if time.monotonic() > deadline:
+            minutes = max_seconds // 60
+            raise RuntimeError(f"Build {build_id} still running after {minutes} minutes (build log: {log_url})")
+        time.sleep(POLL_SECONDS)
+        build = client.get_build(request={"name": name})
+    if build.status != cloudbuild_v1.Build.Status.SUCCESS:
+        raise RuntimeError(f"Build {build.status.name}: {build.status_detail} (build log: {log_url})")
