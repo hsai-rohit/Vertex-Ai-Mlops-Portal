@@ -6,16 +6,18 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a).
+with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Part 4b).
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
 `<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`, `<JOB_ID>`, `<RUN_ID>`, `<TASK_ID>`,
-`<OWNER_EMAIL>` (the owner typed into the Model Registry form). The real values
+`<OWNER_EMAIL>` (the owner typed into the Model Registry form), `<BUILD_ID>` (a Cloud Build
+build ID), `<REGION>` (the portal's region in `config.yaml`). The real values
 live only in `config.yaml`, which is git-ignored.
 
-Covers parts **0a–4a**: 57 commits, from `0a17f36` to `f8b989a` (0a–2b in 30 commits up to
+Covers parts **0a–4b**: 66 commits, from `0a17f36` to `7807fd4` (0a–2b in 30 commits up to
 `423196c`, then four `0f:` notes commits, four `3a:` code commits, two `3a:` notes commits,
-eight `3b:` code commits, two `3b:` notes commits, five `4a:` code commits, and the GitLab
+eight `3b:` code commits, two `3b:` notes commits, five `4a:` code commits, two `4a:` notes
+commits, seven `4b:` code commits, and the GitLab
 starter commit `bcaebd3` with its `0g:` merge `2761454`, whose own section comes later).
 
 ---
@@ -42,6 +44,10 @@ you can:
 - register a `.pkl` / `.joblib` model file in Vertex AI Model Registry with all 12 PRD
   metadata fields, see each step's status, and list the registered models (Module 4,
   Method 1). The file is checked without ever being loaded on the server.
+- register a model with a **custom predictor** (`predictor.py` + `requirements.txt` + a model
+  artifact, optionally your own container image): the portal checks the files without running
+  them, builds the serving image with Cloud Build (or uses yours) and registers a Vertex AI custom
+  container model (Module 4, Method 2).
 
 Pipeline steps can log through the **logging SDK** (`sdk/mlops_logger.py`, Module 3): one
 structured JSON line per call, which Vertex AI sends to Cloud Logging, where the Log Viewer
@@ -56,7 +62,7 @@ A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 | 1. Vertex AI Pipeline Dashboard | Done (execution graph, which the PRD marks optional, not built) | `backend/pipelines.py`, `sections/PipelineDashboard.jsx`, `PipelineToolbar.jsx`, `PipelineDetails.jsx` |
 | 2. Pipeline Cost Analysis | Done, with partial points listed in the PRD checklist (section 7) | `backend/costs.py`, `backend/billing.py`, `sections/CostAnalysis.jsx` + 4 display files |
 | 3. Production Logging SDK + viewer | Done: SDK (Part 3a) and Log Viewer (Part 3b) | `sdk/mlops_logger.py`, used by `pipelines/sample_pipeline.py`; viewer: `backend/logs.py`, `sections/LogViewer.jsx` + 4 display files |
-| 4. Model Registration | Partial: Method 1 (upload `.pkl` / `.joblib`), metadata, framework list and workflow done (Part 4a); Method 2 pending (Part 4b) | `backend/models.py`, `model_files.py`, `model_metadata.py`, `sections/ModelRegistry.jsx` + 3 display files |
+| 4. Model Registration | Done: Method 1 (upload `.pkl` / `.joblib`), metadata, framework list and workflow (Part 4a); Method 2 (custom predictor, requirements, optional image; Part 4b) | `backend/models.py`, `model_files.py`, `model_metadata.py`, `custom_models.py`, `custom_model_files.py`, `custom_image.py`, `serving/server.py`, `sections/ModelRegistry.jsx` + 4 display files |
 | 5. Model Deployment | Pending (placeholder) | `sections/ModelDeployment.jsx` |
 | 6. Endpoint Management | Pending (placeholder) | `sections/EndpointManagement.jsx` |
 
@@ -72,8 +78,9 @@ about why it beat other options, that is marked.
 | Recharts | Daily / monthly bar charts in `CostTrends.jsx` (added in `423196c`) | Listed in `CLAUDE.md` Stack from 0a. Why Recharts: charts are plain React components, so the daily / monthly bar charts are a few lines. Chart.js needs a wrapper and D3 is too low-level for simple bar charts (from Rohit). |
 | FastAPI | Backend web framework; each route is a plain Python function | PRD: "Backend: Python (FastAPI preferred)". |
 | uvicorn | Runs the FastAPI app on port 8000 | `backend/requirements.txt` comment. |
-| Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export), `google-cloud-logging` (Log Viewer reads, since 3b), `google-cloud-storage` (model files and `metadata.json`, since 4a); `aiplatform` also registers models (`Model.upload`, `Model.list`) | "One library per service we call" (`backend/requirements.txt`). |
+| Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export), `google-cloud-logging` (Log Viewer reads, since 3b), `google-cloud-storage` (model files and `metadata.json`, since 4a), `google-cloud-build` (builds Method 2 images, since 4b); `aiplatform` also registers models (`Model.upload`, `Model.list`) | "One library per service we call" (`backend/requirements.txt`). |
 | python-multipart | Lets FastAPI read file uploads and form fields (`File`, `Form`) in `POST /api/models` (4a) | `backend/requirements.txt` comment; FastAPI refuses `File` / `Form` routes without it. |
+| Cloud Build + Artifact Registry (4b) | Cloud Build builds a Method 2 serving image from a build context in GCS and pushes it to the `mlops-repo` Docker repository | Decision D1 in Part 4b: no Docker daemon, docker login or large push from the portal machine; ~$0.006 per one-minute build, 2,500 free build-minutes a month |
 | PyYAML | Reads `config.yaml` (`yaml.safe_load`) | All settings live in `config.yaml` (`CLAUDE.md`). |
 | pytest + httpx | Unit tests and mock-mode API tests (`TestClient` needs httpx) | `CLAUDE.md` Stack; httpx comment in `backend/requirements.txt`. |
 | oxlint | Lints the frontend (`npm --prefix frontend run lint`) | It came with the Vite React template as its linter (from build plan). |
@@ -90,6 +97,8 @@ about why it beat other options, that is marked.
 | A backend route for CSV | Browser builds the file (`csv.js`) | "so no backend route is needed" (`csv.js`). |
 | Filtering on the server | Filtering in the browser | Commit `1b7f75e` says "filtered in the browser". Why: "simple to explain; fine for demo-sized data" (from build plan); the backend already sends every run, so filtering is instant and needs no new endpoint or cloud calls; with thousands of runs the filters would move to `PipelineJob.list(filter=..., order_by=...)` with paging (from qa-prep.md). |
 | Loading an uploaded pickle to check it (`pickle.load` / `joblib.load`) (4a) | Reading its opcodes with `pickletools` (standard library), never loading it | Decision D1 in Part 4a: "The server never unpickles uploads; Vertex AI loads the model in its own serving container" (`model_files.py`); loading a pickle runs code from the file. |
+| Building Method 2 images with Custom Prediction Routines or a local `docker build` (4b) | Cloud Build, as its own service account `mlops-build-sa` | Decisions D1–D2 in Part 4b: those need a Docker daemon, docker login and a large push from the portal machine and don't work on Cloud Run; a build runs `pip install` on user requirements, so it gets least privilege |
+| Importing or running `predictor.py` to check it (4b) | Parsing it with `ast` | Decision D3 in Part 4b: "predictor.py is only parsed with ast, never imported or run: it runs later inside the serving container on Vertex AI, not on this server" (`custom_model_files.py`) |
 | A Cloud Logging query per filter change (3b) | One Cloud Logging call per run (newest 500), filters in the browser | Decision D2 in Part 3b, same idea as 1b: "the backend sends the run's entries once, so filters cost no extra Cloud Logging calls" (`LogViewer.jsx`); a load takes ~4–5 s, so instant filters matter. |
 
 ---
@@ -117,6 +126,10 @@ about why it beat other options, that is marked.
                          │  ├─ models.py ──── /api/models (GET, POST)   │
                          │  │   ├─ model_files.py (file check, stdlib)  │
                          │  │   └─ model_metadata.py (metadata rules)   │
+                         │  ├─ custom_models.py ─ /api/models/custom    │
+                         │  │   ├─ custom_model_files.py (ast, pins)    │
+                         │  │   ├─ custom_image.py (recipe, Cloud Build)│
+                         │  │   └─ models.py (shared registration code) │
                          │  └─ config.py ◄── config.yaml (git-ignored)  │
                          │                ◄── mock_data.json (mock mode)│
                          └──────┬───────────────┬───────────────┬───────┘
@@ -132,6 +145,19 @@ about why it beat other options, that is marked.
                                     metadata.json
                       aiplatform ──► Vertex AI Model Registry (Model.upload with parent_model
                                      for new versions; Model.list for the table)
+
+                    custom_models.py (4b), ADC:
+                      storage ──► gs://<BUCKET>/registered-models/<model>/<version>/
+                                    artifacts/<file>, source/predictor.py, source/requirements.txt,
+                                    source/build-context.tar.gz (only when built), metadata.json
+                      cloudbuild ──► Cloud Build (regional, runs as mlops-build-sa)
+                                       reads build-context.tar.gz from the bucket
+                                       docker build, then pushes ──► Artifact Registry mlops-repo
+                                       <REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/<model>:<version>
+                                       build log ──► Cloud Logging
+                                     get_build every 10 s until the build finishes
+                      aiplatform ──► Vertex AI Model Registry (custom container: image,
+                                     /predict, /health, port 8080; Vertex pulls the image at deploy)
 
    Browser ── "View logs" / "Open run logs" / "Open in Cloud Logging" link (new tab)
              ──► Cloud Logging Console (the URL is built by pipelines.py logging_url())
@@ -153,14 +179,17 @@ about why it beat other options, that is marked.
 | Browser → Vite dev server | `fetch('/api/...')` in `getJson()`; the model upload with `postForm()` (`POST`, `FormData` body, multipart) | none (local) | none | `frontend/src/api.js` | same |
 | Vite → FastAPI | Dev proxy `'/api': 'http://localhost:8000'` | none (local) | none | `frontend/vite.config.js` | same |
 | config.yaml → every backend file | `load_config()` runs once at import; others do `from config import settings` | none | all keys | `backend/config.py` | `use_mock_data: true` switches the routes below to mock data |
-| mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows`, `logs`, `models` | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py`, `logs.py`, `models.py` | this *is* mock mode |
+| mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows`, `logs`, `models` | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py` | this *is* mock mode |
 | FastAPI → Vertex AI (list runs) | `aiplatform.PipelineJob.list(order_by="create_time desc")` | ADC of whoever runs uvicorn | `project_id`, `region` (`aiplatform.init`) | `backend/pipelines.py` `list_pipelines()` | returns `mock_data.json` → `pipelines` |
 | FastAPI → Vertex AI (one run) | `aiplatform.PipelineJob.get(job_id)` then `aiplatform.CustomJob.get(...)` per step for the machine type | ADC | `project_id`, `region` | `pipelines.py` `get_pipeline_details()`, `machine_type_of()` | returns `pipeline_details[job_id]`, or 404 |
 | FastAPI → pricing table | `settings["pricing"]` passed into `estimate_run_cost()` | none | `pricing` | `backend/costs.py` | same pricing, mock tasks |
 | FastAPI → BigQuery billing export | `bigquery.Client(project=...)`, parameterised query, `_PARTITIONTIME` window, `maximum_bytes_billed=100_000_000` | ADC | `project_id`, `billing_table` | `backend/billing.py` `query_billing_rows()`, called from `costs.py` `load_billing_rows()` / `load_all_billing_rows()` | rows from `billing_rows` (no date window); no BigQuery call |
 | FastAPI → Cloud Logging (read a run's logs, 3b) | `cloud_logging.Client(project=...)` created inside the function, then `client.list_entries(filter_=..., order_by=DESCENDING, max_results=500, page_size=500)`; each entry → `to_api_repr()` (same JSON as `gcloud logging read --format=json`) | ADC of whoever runs uvicorn; needs log read rights (Logs Viewer) | `project_id` | `backend/logs.py` `read_log_entries()`, called from `load_raw_entries()` / `get_run_logs()` | entries from `mock_data.json` → `logs[job_id]` (stored newest first like the API); no Cloud Logging call |
 | FastAPI → Cloud Storage (model file + metadata, 4a) | `storage.Client(project=...)` created inside the function; `blob.upload_from_string(data, if_generation_match=0)` for `…/artifacts/model.pkl` (or `.joblib`), then `metadata.json`; `blob.delete()` only to undo the upload when Vertex fails | ADC of whoever runs uvicorn; needs write rights on the bucket | `project_id`, `bucket` | `backend/models.py` `upload_model_file()`, `write_metadata()`, `model_blob()` | no Cloud Storage call: mock registration checks everything and writes nothing; the Artifact Location still shows `config.yaml`'s bucket |
-| FastAPI → Vertex AI Model Registry (4a) | `aiplatform.Model(model_name=...)` (does the model exist? `NotFound` → no), `aiplatform.Model.upload(..., parent_model=..., is_default_version=True, sync=True)`, `aiplatform.Model.list(order_by="create_time desc")`; every call passes `project=` and `location=` | ADC (Vertex AI User) | `project_id`, `region` (also picks the `us` / `europe` / `asia` prebuilt image registry) | `backend/models.py` `find_parent_model()`, `register_in_vertex()`, `list_models()` | list from `mock_data.json` → `models`; POST returns 409 for a mock version that exists, else steps "SKIPPED (mock mode)" and a fake `vertex_model`; the mock list doesn't change |
+| FastAPI → Vertex AI Model Registry (4a) | `aiplatform.Model(model_name=...)` (does the model exist? `NotFound` → no), `aiplatform.Model.upload(..., parent_model=..., is_default_version=True, sync=True)`, `aiplatform.Model.list(order_by="create_time desc")`; every call passes `project=` and `location=` | ADC (Vertex AI User) | `project_id`, `region` (also picks the `us` / `europe` / `asia` prebuilt image registry) | `backend/models.py` `find_parent_model()`, `register_in_vertex()` (since 4b also called by `custom_models.py`, with the custom container's `/predict`, `/health` and port 8080), `list_models()` | list from `mock_data.json` → `models`; POST returns 409 for a mock version that exists, else steps "SKIPPED (mock mode)" and a fake `vertex_model`; the mock list doesn't change |
+| FastAPI → Cloud Storage (Method 2 files, 4b) | `models.version_folder_used` (list the version folder, max 1 result), then `upload_one` per file with `if_generation_match=0`: artifact, `predictor.py`, `requirements.txt`, and `build-context.tar.gz` when the portal builds; `delete_blobs` removes this request's files if a later step fails; `metadata.json` via `models.write_metadata` | ADC of whoever runs uvicorn; bucket write rights | `project_id`, `bucket` | `backend/custom_models.py` `upload_step`, `upload_sources`, `delete_blobs` | no Cloud Storage call; mock registration checks everything and writes nothing |
+| FastAPI → Cloud Build (4b) | `cloudbuild_v1.CloudBuildClient()` created inside the function; `create_build(parent=projects/<PROJECT_ID>/locations/<REGION>, build=…)` with the GCS build context, one `docker build` step, `images=[…]` (push), `service_account=…mlops-build-sa…`, `CLOUD_LOGGING_ONLY`, 20-min timeout; then `get_build` on `…/builds/<BUILD_ID>` every 10 s (not `operation.result()`, D8) | ADC of whoever runs uvicorn (needs to create builds); the build itself runs as `mlops-build-sa` | `project_id`, `region`, `bucket`, `build_service_account`, `artifact_repo` (image name) | `backend/custom_image.py` `build_image`, `wait_for_build`, called from `custom_models.py` | no build: step "SKIPPED (mock mode)" |
+| Cloud Build → Cloud Storage / Artifact Registry / Cloud Logging (4b) | Reads `build-context.tar.gz`, pushes `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/<model>:<version>`, writes the build log | `mlops-build-sa`: `storage.objectViewer` on the bucket, `artifactregistry.writer` on `mlops-repo`, `logging.logWriter` on the project | – | `setup.sh` section 6 grants the roles | not used |
 | UI → Cloud Logging | Plain link, opens Console in a new tab; filter + time range in the URL | the user's own browser login to the Console | `project_id` (in `?project=`) | URL built in `pipelines.py` `logging_url()`; shown in `PipelineDetails.jsx` (run + each step) and `LogViewer.jsx` (the viewer's filter, time range run creation → now) | details links point to a fake `demo-project`; the Log Viewer link is built live by `get_run_logs`, so it carries `config.yaml`'s `project_id` |
 | Pipeline script → Vertex AI + GCS | `aiplatform.PipelineJob(...).submit(service_account=...)`; outputs under `pipeline_root` | ADC on the laptop to submit; the run itself runs as `mlops-pipeline-sa` | `project_id`, `region`, `bucket`, `pipeline_service_account` | `pipelines/sample_pipeline.py` `submit_pipeline()` | not used (always real; costs money) |
 | Pipeline step → Cloud Logging | `print(json.dumps(entry))` in `write_log`; Vertex sends the step's stdout to Cloud Logging (`ml_job`, job_id = the step's custom job); `severity` becomes the entry level | the step's service account `mlops-pipeline-sa` (`logging.logWriter`) | `project_id` (passed as a pipeline parameter since `747bb0a`) | `sdk/mlops_logger.py`; inputs from `logging_inputs()` in `pipelines/sample_pipeline.py` | not used (tests capture stdout instead) |
@@ -171,8 +200,8 @@ about why it beat other options, that is marked.
 
 ## 3. File map
 
-One row per file in `git ls-files` (except `frontend/package-lock.json`): 61 files. (`README.md`,
-the GitLab starter README merged in `2761454`, makes 62; its row comes with the 0g section.)
+One row per file in `git ls-files` (except `frontend/package-lock.json`): 74 files. (`README.md`,
+the GitLab starter README merged in `2761454`, makes 75; its row comes with the 0g section.)
 "Created in" is the commit that added the file; later commits that changed it are in
 brackets.
 
@@ -180,21 +209,24 @@ brackets.
 |---|---|---|---|---|---|
 | `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`) | none | Git |
 | `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`) | none | Claude Code sessions, Rohit |
-| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`) | none | Rohit, for study and the demo |
+| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`, `4b: dev notes`) | none | Rohit, for study and the demo |
 | `H_Sai_Rohit.md` | The problem statement (PRD) | Kept in the repo so it can be followed "strictly" (`CLAUDE.md`) | `0a17f36` | none | `CLAUDE.md` points to it |
-| `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block |
-| `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`) | `gcloud` | Rohit, by hand |
-| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py` |
-| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`) | `config`, `pipelines`, `costs`, `logs`, `models`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py` |
-| `backend/requirements.txt` | Backend Python packages | One install list for the backend venv; 4a added `python-multipart` ("lets FastAPI read file uploads and form fields (Module 4)") | `8245e94` (`6782bf3`, `4442488`) | none | `uv pip install -r` |
-| `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`), `models.py` (`last_part`) |
-| `backend/mock_data.json` | Sample runs, run details, billing rows, (since 3b) Cloud Logging entries and (since 4a) registered models for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." 4a added `models` (`iris-classifier` v1, `churn-xgb` v2, shaped like `GET /api/models`) and `_models_note` | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`, `4442488`) | none | `config.load_mock_data()` |
+| `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block. `59872e7` added `build_service_account` ("Cloud Build runs as this account when the portal builds a Method 2 model image") |
+| `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`, `59872e7` added section 6: `mlops-build-sa` with `storage.objectViewer` on the bucket, `artifactregistry.writer` on `mlops-repo`, `logging.logWriter` on the project) | `gcloud` | Rohit, by hand |
+| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py` |
+| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`, `b69cff8`) | `config`, `pipelines`, `costs`, `logs`, `models`, `custom_models`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py` |
+| `backend/requirements.txt` | Backend Python packages | One install list for the backend venv; 4a added `python-multipart` ("lets FastAPI read file uploads and form fields (Module 4)"), 4b `google-cloud-build` ("Cloud Build: builds Method 2 model images (Module 4)") | `8245e94` (`6782bf3`, `4442488`, `59872e7`) | none | `uv pip install -r` |
+| `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`) (`models.py` used `last_part` until `59872e7`) |
+| `backend/mock_data.json` | Sample runs, run details, billing rows, (since 3b) Cloud Logging entries and (since 4a) registered models for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." 4a added `models` (`iris-classifier` v1, `churn-xgb` v2, shaped like `GET /api/models`) and `_models_note`; 4b added a third model `lgbm-iris` v1 (custom image, older create time so newest-first order stays) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`, `4442488`, `b69cff8`) | none | `config.load_mock_data()` |
 | `backend/costs.py` | Module 2: estimate maths (Approach 2), compare, the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py` |
 | `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring). Agreed exception to "one module = one backend file": the PRD splits Module 2 into two independent approaches, so `costs.py` = Approach 2 + routes and `billing.py` = Approach 1; "one file per approach" is easier to explain than an extra glue file (from build plan) | `656718a` (`cad4326`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
 | `backend/logs.py` | Module 3 Log Viewer: run filter, API filter, task names by custom job, readable messages for Vertex events, entry → row, the Cloud Logging read, `GET /api/logs/{job_id}` | "One PRD module = one backend file" (`CLAUDE.md`); docstring "Module 3: Logging Viewer - recent Cloud Logging entries of one pipeline run." Pure functions first (`d0b35d9`), route later | `d0b35d9` (`21faff2`, `ff2c2da`) | `json`, `config`, `pipelines`, `google.cloud.logging`, `fastapi` | `main.py`, `test_logs.py`, `test_logs_api.py` |
 | `backend/model_files.py` | Module 4: checks an uploaded `.pkl` / `.joblib` without loading it: extension, size, pickle header, every class it would import (`pickletools`), unsafe imports, framework classes | Docstring: "The server never unpickles uploads; Vertex AI loads the model in its own serving container." Standard library only, so the security check is tested on its own (D1, D7) | `afb450f` | `pickletools` | `models.py`, `test_model_files.py` |
-| `backend/model_metadata.py` | Module 4 metadata rules: name / version / label / tag rules, prebuilt serving container per framework, GCS paths, version description, form check, metadata record | "Pure functions, no Google Cloud calls (the routes and Google calls are in models.py)"; agreed exception to one backend file per module (D7) | `fdaf314` | `re` | `models.py`, `test_model_metadata.py` |
-| `backend/models.py` | Module 4 Method 1: `POST /api/models` (check → GCS upload without overwrite → `Model.upload` → `metadata.json`), `GET /api/models`, mock mode | Routes and the Cloud Storage / Vertex AI calls only; "The file check is in model_files.py, the metadata rules in model_metadata.py" (docstring) | `4442488` | `config`, `model_files`, `model_metadata`, `pipelines` (`last_part`), `google.cloud.aiplatform`, `google.cloud.storage`, `fastapi` | `main.py`, `test_models_api.py` |
+| `backend/model_metadata.py` | Module 4 metadata rules: name / version / label / tag rules, prebuilt serving container per framework, GCS paths, version description, form check, metadata record; since `59872e7` also `model_to_dict` (a Vertex model's dict → list row) | "Pure functions, no Google Cloud calls (the routes and Google calls are in models.py)"; agreed exception to one backend file per module (D7) | `fdaf314` (`59872e7`) | `re` | `models.py`, `custom_models.py`, `test_model_metadata.py` |
+| `backend/models.py` | Module 4 Method 1: `POST /api/models` (check → GCS upload without overwrite → `Model.upload` → `metadata.json`), `GET /api/models`, mock mode; since `59872e7` also the code Method 2 shares: `metadata_form` (the 11 form fields via `Depends`), `version_folder_used`, custom container routes in `register_in_vertex`, `registration_method` | Routes and the Cloud Storage / Vertex AI calls only; "The file check is in model_files.py, the metadata rules in model_metadata.py" (docstring) | `4442488` (`59872e7`) | `config`, `model_files`, `model_metadata`, `google.cloud.aiplatform`, `google.cloud.storage`, `fastapi` | `main.py`, `custom_models.py`, `test_models_api.py` |
+| `backend/custom_model_files.py` | Module 4 Method 2 checks: `predictor.py` parsed with `ast` (top-level `load` / `predict`), `requirements.txt` exact pins, framework pin, artifact name and size (pickles: 4a's scan), Artifact Registry image URI | Docstring: "predictor.py is only parsed with ast, never imported or run"; checks kept apart like `model_files.py` (Part 4b D3, D6) | `b417330` | `ast`, `re`, `model_files` | `custom_models.py`, `test_custom_model_files.py` |
+| `backend/custom_image.py` | Module 4 Method 2 image: Python version, Dockerfile, build context (`.tar.gz`), image name, GCS paths, and the Cloud Build call (`build_image`, `wait_for_build`) | Docstring: "everything about the model image … and the Cloud Build call that builds and pushes it"; no `settings` import, values come as arguments (Part 4b D1, D6, D8) | `9a1cc44` (`b1f66fb` moved `build_image` in, `7807fd4` polling) | `io`, `tarfile`, `time`, `google.cloud.devtools.cloudbuild_v1`, reads `serving/server.py` | `custom_models.py`, `test_custom_image.py`, `test_custom_image_build.py` |
+| `backend/custom_models.py` | Module 4 Method 2 route `POST /api/models/custom`: checks, GCS uploads, Cloud Build (or own image), Vertex registration, `metadata.json`, mock mode, six steps | Docstring: "custom predictor route, Cloud Storage uploads, Cloud Build and Vertex AI. Checks are in custom_model_files.py, the image recipe in custom_image.py, shared registration code in models.py." | `b69cff8` (`b1f66fb`) | `config`, `custom_image`, `custom_model_files`, `model_metadata`, `models`, `fastapi` | `main.py`, `test_custom_models_api.py` |
 | `backend/conftest.py` | Empty file | "its presence makes pytest put backend/ on the import path, so tests can 'import costs'" | `5faf9b1` | none | pytest |
 | `backend/tests/test_costs.py` | 11 unit tests for the estimate maths and `compare_costs` | Hand-checked expected values, agreed 29 Oct | `5faf9b1` (`1cf1701`) | `costs` | pytest |
 | `backend/tests/test_costs_api.py` | 14 mock-mode API tests for `/api/costs/{job_id}`, `/api/cost-trends`, `/api/pipelines/{job_id}` | API tests with `TestClient`, no Google calls (workflow rule in `CLAUDE.md` / 0e) | `6782bf3` (`abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `main.app`, `costs`, `config.settings` | pytest |
@@ -202,8 +234,12 @@ brackets.
 | `backend/tests/test_logs.py` | 12 unit tests L1–L12 for the pure functions in `logs.py` | "No Google Cloud calls. Expected values agreed in the 3b chat on 1 Nov, shapes copied from a real run." | `d0b35d9` (`21faff2` appended the API tests, `0b1a97e` moved them out again) | `logs` | pytest |
 | `backend/tests/test_logs_api.py` | 7 mock-mode API tests A1–A7 for `/api/logs/{job_id}` | Split out of `test_logs.py` when it reached 234 lines (~200-line rule), "same split as test_costs / test_costs_api" | `0b1a97e` | `main.app`, `logs`, `config.settings` | pytest |
 | `backend/tests/test_model_files.py` | 10 unit tests MF1–MF10 for `model_files.py` on tiny hand-made pickles | "Expected values agreed in the 4a chat on 1 Nov; no Google Cloud calls, nothing is unpickled" | `afb450f` (`b75b83f` INST assert) | `model_files`, `pickle` (only `dumps`, to build inputs) | pytest |
+| `backend/tests/test_custom_model_files.py` | 10 unit tests CF1–CF10 for `custom_model_files.py` | "Expected values agreed in the 4b chat on 2 Nov; nothing is imported, run or unpickled" | `b417330` | `custom_model_files` | pytest |
+| `backend/tests/test_custom_image.py` | 5 unit tests CI1–CI5 for the image recipe | "Expected values agreed in the 4b chat on 2 Nov; nothing is built or uploaded" | `9a1cc44` | `custom_image`, `tarfile` | pytest |
+| `backend/tests/test_custom_image_build.py` | 3 tests CB1–CB3 for `build_image` with a fake Cloud Build client | "no Google calls"; added with the polling fix | `7807fd4` | `custom_image`, `cloudbuild_v1` (only the status values) | pytest |
 | `backend/tests/test_model_metadata.py` | 12 unit tests MM1–MM12 for `model_metadata.py` | "Expected values agreed in the 4a chat on 1 Nov; no Google Cloud calls" | `fdaf314` | `model_metadata` | pytest |
-| `backend/tests/test_models_api.py` | 8 mock-mode API tests MA1–MA8 for `/api/models` (multipart upload) | API tests in their own file from the start (same split as `test_logs_api.py`) | `4442488` | `main.app`, `models`, `config.settings` | pytest |
+| `backend/tests/test_models_api.py` | 8 mock-mode API tests MA1–MA8 for `/api/models` (multipart upload) | API tests in their own file from the start (same split as `test_logs_api.py`) | `4442488` (`59872e7` `registration_method` assert, `b69cff8` third mock model) | `main.app`, `models`, `config.settings` | pytest |
+| `backend/tests/test_custom_models_api.py` | 9 mock-mode API tests CA1–CA9 for `/api/models/custom`, using the real sample files | Same pattern as `test_models_api.py` | `b69cff8` | `main.app`, `custom_models`, `config.settings`, `examples/custom_model/*` | pytest |
 | `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
 | `frontend/index.html` | The one HTML page; loads `/src/main.jsx` | Vite's entry page (single-page app) | `be5656f` | `main.jsx` | browser, Vite |
@@ -211,7 +247,7 @@ brackets.
 | `frontend/vite.config.js` | React plugin + `/api` proxy to port 8000 | Proxy avoids CORS | `be5656f` | `@vitejs/plugin-react` | Vite |
 | `frontend/src/main.jsx` | Mounts `<App />` with `CssBaseline` in `StrictMode` | React entry point | `be5656f` | `App.jsx`, MUI | `index.html` |
 | `frontend/src/App.jsx` | Top bar (project + region from `/api/health`), side menu, swaps sections | The single page; menu and main area built from one `SECTIONS` list | `be5656f` (`9d6a886`) | `api.js` (`getHealth`), all 6 section files, MUI | `main.jsx` |
-| `frontend/src/api.js` | Every backend call: `readJson` (shared error handling), `getJson`, `postForm`, `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends`, `getRunLogs`, `getModels`, `registerModel` | "All calls to the backend live in this file"; 4a moved the error handling into `readJson` so the multipart `postForm` shares it (`getJson` behaves the same) | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`, `b201000`, `f8b989a`) | `fetch`, `FormData` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx`, `LogViewer.jsx`, `ModelRegistry.jsx` |
+| `frontend/src/api.js` | Every backend call: `readJson` (shared error handling), `getJson`, `postForm`, `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends`, `getRunLogs`, `getModels`, `registerModel`, `registerCustomModel` (4b) | "All calls to the backend live in this file"; 4a moved the error handling into `readJson` so the multipart `postForm` shares it (`getJson` behaves the same) | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`, `b201000`, `f8b989a`, `8389536`) | `fetch`, `FormData` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx`, `LogViewer.jsx`, `ModelRegistry.jsx` |
 | `frontend/src/format.js` | `formatTime`, `formatDuration`, `formatLabels` | Shared display helpers "for reuse across sections" (`eafa0df`, `CLAUDE.md` rule) | `eafa0df` | none | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `LogTable.jsx`, `LogPayloadDialog.jsx`, `RegistrationStatus.jsx`, `ModelTable.jsx` |
 | `frontend/src/csv.js` | `toCsv`, `downloadCsv` (browser download) | "shared by the per-step cost table and the daily cost trend" | `423196c` | `Blob`, `URL` | `CostBreakdown.jsx`, `CostTrends.jsx` |
 | `frontend/src/sections/PipelineDashboard.jsx` | Module 1 section: loads runs, filter / sort state, table, opens details | Module 1's one section file | `be5656f` placeholder (`9d6a886`, `eafa0df`, `d5fb78a`, `1b7f75e`, `9a655e3`, `93c2f1b`, `cf4a4b0`, `0e5ea06`, `0f8c259`) | `api.js`, `format.js`, `PipelineToolbar`, `PipelineDetails`, `StatusChip` | `App.jsx` |
@@ -228,12 +264,18 @@ brackets.
 | `frontend/src/sections/LogToolbar.jsx` | Task, Minimum severity and Search messages inputs | "Display only: the filter controls above the log table. The filtering itself is in LogViewer.jsx" (same split as `PipelineToolbar.jsx`) | `b25bdfb` | MUI | `LogViewer.jsx` |
 | `frontend/src/sections/LogTable.jsx` | Log table (Time, Severity chip, Task, Message), sticky header, 600 px scroll, clickable rows | "Display only: shows the log entries it is given. Loading and logic stay in LogViewer.jsx" | `573082b` (`21061c7`) | `format.js`, MUI | `LogViewer.jsx` |
 | `frontend/src/sections/LogPayloadDialog.jsx` | Dialog for one log entry: structured JSON payload, stack trace as plain text, or the plain text message | "Display only: unlike PipelineDetails it loads nothing, the section passes the entry in" | `21061c7` | `format.js`, MUI | `LogViewer.jsx` |
-| `frontend/src/sections/ModelRegistry.jsx` | Module 4 section: model list (load, Refresh), form state, file, registration call and result | One section per PRD module; owns all state and calls, the three files below are display only | `be5656f` placeholder (`f8b989a`) | `api.js` (`getModels`, `registerModel`), `ModelForm`, `RegistrationStatus`, `ModelTable` | `App.jsx` |
-| `frontend/src/sections/ModelForm.jsx` | Registration form: 9 text fields from `FIELDS`, Framework (all 7 PRD frameworks) and Environment selects, file picker (`.pkl`, `.joblib`), Register button | "Display only: the registration form. State and the upload call stay in ModelRegistry.jsx" | `f8b989a` | MUI | `ModelRegistry.jsx` |
-| `frontend/src/sections/RegistrationStatus.jsx` | Progress bar, error, or success: step chips, joblib scan note, stored metadata table | "Display only: progress, error or result of a registration" (PRD workflow step 5) | `f8b989a` | `format.js`, MUI | `ModelRegistry.jsx` |
+| `frontend/src/sections/ModelRegistry.jsx` | Module 4 section: model list (load, Refresh), form state, Method 1 / Method 2 switch, file(s), container image, registration call and result, progress text | One section per PRD module; owns all state and calls, the files below are display only | `be5656f` placeholder (`f8b989a`, `8389536`) | `api.js` (`getModels`, `registerModel`, `registerCustomModel`), `ModelForm`, `RegistrationStatus`, `ModelTable`, MUI `ToggleButtonGroup` | `App.jsx` |
+| `frontend/src/sections/ModelForm.jsx` | Registration form: 9 text fields from `FIELDS`, Framework (all 7 PRD frameworks) and Environment selects; Method 1: `ModelFileInput` (file picker `.pkl`, `.joblib`); Method 2: `CustomModelFiles`; Register button | "Display only: the registration form. State and the upload call stay in ModelRegistry.jsx" | `f8b989a` (`8389536`) | MUI, `CustomModelFiles` | `ModelRegistry.jsx` |
+| `frontend/src/sections/CustomModelFiles.jsx` | Method 2 inputs: three file pickers (`FILE_INPUTS`: `predictor.py`, `requirements.txt`, model artifact), "Container image (optional)", the rules caption | "Display only: the Method 2 file pickers and container image field. State stays in ModelRegistry.jsx" | `8389536` | MUI | `ModelForm.jsx` |
+| `frontend/src/sections/RegistrationStatus.jsx` | Progress bar + progress text, error, or success: step chips (5 or 6), joblib scan note, stored metadata table (rows a method doesn't have are left out; Method 2 rows: image source, build log link, serving routes, source location, predictor check, requirements) | "Display only: progress, error or result of a registration" (PRD workflow step 5) | `f8b989a` (`8389536`) | `format.js`, MUI | `ModelRegistry.jsx` |
 | `frontend/src/sections/ModelTable.jsx` | Registered models table (11 columns, sideways scroll) | "Display only: shows the registered models it is given. Loading stays in ModelRegistry.jsx" | `f8b989a` | `format.js`, MUI | `ModelRegistry.jsx` |
 | `frontend/src/sections/ModelDeployment.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
 | `frontend/src/sections/EndpointManagement.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
+| `serving/server.py` | Prediction server copied into every built image: downloads `AIP_STORAGE_URI`, calls `predictor.load` once, answers `AIP_HEALTH_ROUTE` / `AIP_PREDICT_ROUTE` on `AIP_HTTP_PORT` (defaults `/health`, `/predict`, 8080) | Docstring: "The portal copies this file into the image next to the user's predictor.py; the portal itself never imports it." Standard library + `google-cloud-storage` (Part 4b D4) | `9a1cc44` | `http.server`, `json`, `os`, `google.cloud.storage`, the user's `predictor` | `custom_image.build_context` (copied into the image) |
+| `examples/custom_model/predictor.py` | Sample predictor: `load` reads `model.txt` with `lightgbm.Booster`, `predict` returns class indexes | Sample for Method 2 and the tests (736 bytes) | `9a1cc44` | `lightgbm`, `numpy`, `os` (inside the image only) | `test_custom_models_api.py`, real registrations |
+| `examples/custom_model/requirements.txt` | `lightgbm==4.6.0`, `numpy==1.26.4` | The sample's exact pins | `9a1cc44` | none | same |
+| `examples/custom_model/model.txt` | LightGBM iris model in LightGBM's own text format (48,463 bytes) | Sample artifact that is not a pickle | `9a1cc44` | none | same |
+| `examples/custom_model/make_model.py` | Trains the sample model and saves `model.txt` | "Fixed seed and one thread so every run gives the same model" | `9a1cc44` | `lightgbm`, `sklearn.datasets` (iris data only) | Rohit, by hand |
 | `pipelines/requirements.txt` | Packages for the sample pipeline (`kfp>=2.17.3,<3`, scikit-learn 1.5.2, aiplatform, pyyaml) | "listed so this folder works on its own"; kfp raised in 3a because `embedded_artifact_path` "needs a recent kfp" | `309cbd4` (`0c15488`, `421e3a6`) | none | `uv pip install -r` |
 | `pipelines/sample_pipeline.py` | 3-step KFP pipeline (load → train → save) and the script that compiles and submits it (`--fail`, `--debug`); every step logs through the SDK | Gives the dashboard real runs, including a failed one ("so the dashboard has a failed run to show"); since 3a also the SDK's first user | `7909b05` (`0c15488`, `3a74161`, `421e3a6`, `747bb0a`) | `kfp`, `aiplatform`, `yaml`; in each step `mlops_logger` (embedded from `sdk/`) | Rohit, by hand |
 | `sdk/mlops_logger.py` | Logging SDK: `initialize_logger`, `log_debug/info/warning/error`, `log_exception`; one JSON line per call on stdout | PRD Module 3 "reusable Python MLOps SDK"; its own folder so it can be packaged and embedded on its own (standard library only) | `a7ca94f` (`747bb0a` docstring) | standard library (`json`, `urllib.request`, `traceback`, ...) | each step of `sample_pipeline.py`, `test_mlops_logger.py` |
@@ -253,12 +295,17 @@ main.py
 │   ├── config.py      (settings, load_mock_data("logs"))
 │   ├── pipelines.py   (get_pipeline_details, logging_url, short_status)
 │   └── google.cloud.logging   (Client created inside read_log_entries only)
-└── models.py
+├── models.py
+│   ├── config.py          (settings, load_mock_data("models"))
+│   ├── model_files.py ──► pickletools   (standard library only; never unpickles)
+│   ├── model_metadata.py ──► re         (pure rules, no config import)
+│   └── google.cloud.storage, google.cloud.aiplatform   (clients created inside functions)
+└── custom_models.py (4b)
     ├── config.py          (settings, load_mock_data("models"))
-    ├── model_files.py ──► pickletools   (standard library only; never unpickles)
-    ├── model_metadata.py ──► re         (pure rules, no config import)
-    ├── pipelines.py       (last_part)
-    └── google.cloud.storage, google.cloud.aiplatform   (clients created inside functions)
+    ├── custom_model_files.py ──► ast, re, model_files.py   (never imports or runs predictor.py)
+    ├── custom_image.py ──► tarfile, cloudbuild_v1   (no config import; reads serving/server.py)
+    ├── model_metadata.py
+    └── models.py          (metadata_form, version_folder_used, model_blob, register_in_vertex, write_metadata)
 
 tests/test_costs.py     ──► costs.py
 tests/test_billing.py   ──► billing.py
@@ -268,6 +315,12 @@ tests/test_logs_api.py  ──► main.app, logs.py, config.settings
 tests/test_model_files.py    ──► model_files.py
 tests/test_model_metadata.py ──► model_metadata.py
 tests/test_models_api.py     ──► main.app, models.py, config.settings
+tests/test_custom_model_files.py ──► custom_model_files.py
+tests/test_custom_image.py       ──► custom_image.py
+tests/test_custom_image_build.py ──► custom_image.py (fake CloudBuildClient, no-op sleep)
+tests/test_custom_models_api.py  ──► main.app, custom_models.py, config.settings, examples/custom_model/*
+
+serving/server.py ──► predictor.py (the user's), google.cloud.storage   (runs inside the image only)
 ```
 
 ### SDK and pipeline dependency tree
@@ -295,8 +348,9 @@ index.html → main.jsx → App.jsx ──► api.js (getHealth; readJson shared
   │     ├── LogToolbar.jsx
   │     ├── LogTable.jsx ──► format.js
   │     └── LogPayloadDialog.jsx ──► format.js
-  ├── ModelRegistry.jsx ──► api.js (getModels, registerModel)
+  ├── ModelRegistry.jsx ──► api.js (getModels, registerModel, registerCustomModel)
   │     ├── ModelForm.jsx
+  │     │     └── CustomModelFiles.jsx   (Method 2 inputs, 4b)
   │     ├── RegistrationStatus.jsx ──► format.js
   │     └── ModelTable.jsx ──► format.js
   ├── ModelDeployment.jsx    (placeholder)
@@ -1481,7 +1535,7 @@ container) is Part 4b.
 | Failure halfway (D5) | Vertex fails → delete the file just uploaded, then 502; metadata write fails → 502 that names the registered model | Leaving the file behind | Without the clean-up the same version could never be retried (the upload would get 409) |
 | Registration status (D6) | POST returns the five workflow steps (`DONE` / `SKIPPED (mock mode)`); every error names its step ("Validate files: …", "Upload to Cloud Storage: …", "Register in Vertex AI Model Registry failed: …", "Store model metadata failed …") | A job ID plus polling | Registration takes about a minute and runs inside the request (`sync=True`, a plain `def` route runs in a thread); PRD step 5 is this list shown in the UI |
 | Model list (D6) | `GET /api/models`: `Model.list(order_by="create_time desc")`, one row per model = its default (newest) version | Listing every version | "One row per model, showing its default (newest) version; all versions are in the Console" (`models.py`) |
-| Three backend files (D7) | `model_files.py` (file check, standard library only), `model_metadata.py` (metadata rules, pure), `models.py` (routes + Google calls) | One `models.py` | Exception to "one PRD module = one backend file" agreed in the 4a chat: each file can be tested and explained on its own. `models.py` 235 and `model_metadata.py` 203 lines accepted (keyword arguments one per line / constants and comments), like `pipelines.py` 222 |
+| Three backend files (D7) | `model_files.py` (file check, standard library only), `model_metadata.py` (metadata rules, pure), `models.py` (routes + Google calls) | One `models.py` | Exception to "one PRD module = one backend file" agreed in the 4a chat: each file can be tested and explained on its own. `models.py` 235 and `model_metadata.py` 203 lines accepted (keyword arguments one per line / constants and comments), like `pipelines.py` 222 (after 4b: `models.py` 230, `model_metadata.py` 226, see Part 4b D6) |
 | Upload format (D8) | `multipart/form-data` (`FormData` in the browser, `File` / `Form` in FastAPI) with `python-multipart` | JSON with the file as base64 | The browser sends files this way natively; FastAPI needs `python-multipart` to read `File` / `Form` |
 | Google clients | Created inside the functions; every `aiplatform` call gets `project=` and `location=` | Clients at import; relying on `pipelines.py`'s `aiplatform.init` | Mock mode and the tests need no credentials; no hidden dependency on another module's import |
 
@@ -1505,17 +1559,20 @@ Decisions D1–D8 were agreed in the 4a chat on 1 Nov.
 `ModelRegistry.jsx` (placeholder replaced). Sizes now: `model_files.py` 135, `model_metadata.py`
 203, `models.py` 235, `test_model_files.py` 93, `test_model_metadata.py` 153,
 `test_models_api.py` 95, `ModelRegistry.jsx` 127, `ModelForm.jsx` 118, `RegistrationStatus.jsx`
-117, `ModelTable.jsx` 56, `api.js` 72.
+117, `ModelTable.jsx` 56, `api.js` 72. (Part 4b changed several of these; current sizes are in the
+Part 4b section.)
 
 **Data flow (register one model).** Model Registry form → "Register model" →
-`handleSubmit` builds a `FormData` (`file` + the 11 form fields) → `registerModel(formData)` →
+`handleSubmit` builds a `FormData` (`file` + the 11 form fields; since 4b `sendRegistration` builds
+it) → `registerModel(formData)` →
 `postForm('/api/models', …)` (no Content-Type header: the browser sets the multipart boundary) →
-`POST /api/models` → `register_model` → `file.file.read()` → `prepare_registration` (`check_form`;
+`POST /api/models` → `register_model` (since 4b the 11 fields come from `metadata_form` via
+`Depends`) → `file.file.read()` → `prepare_registration` (`check_form`;
 `validate_model_file`: extension, size, header, `imported_names`, `check_unsafe`,
 `check_framework`; `build_labels(parse_labels, parse_tags, …)`; `serving_image`; `model_paths`;
 `version_description`; any `ValueError` → 400 "Validate files: …") → mock: `mock_registration`
 (409 if the mock list has that version; else steps DONE, DONE, SKIPPED ×3, nothing written) /
-real: `real_registration` → `upload_model_file` (`blob.upload_from_string(…,
+real: `real_registration` → (since 4b first `version_folder_used` → 409) → `upload_model_file` (`blob.upload_from_string(…,
 if_generation_match=0)`; `PreconditionFailed` → 409) → `register_in_vertex`
 (`find_parent_model` → `aiplatform.Model.upload(…, parent_model=…, is_default_version=True,
 sync=True)`; failure → `blob.delete()` + 502) → `registration_record` (`build_metadata` + where
@@ -1525,7 +1582,8 @@ and when) → `write_metadata` (`metadata.json`; failure → 502 naming the regi
 
 **Data flow (list).** Section opens → `loadModels()` → `getModels()` → `GET /api/models` →
 `list_models` → mock: `mock_data.json` → `models`; real: `aiplatform.Model.list(order_by="create_time
-desc", project=…, location=…)` → `model_to_dict` each (`split_labels`: empty-value labels → tags;
+desc", project=…, location=…)` → `model_to_dict` each (since `59872e7` in `model_metadata.py`, given
+`model.to_dict()`; `split_labels`: empty-value labels → tags;
 `framework` / `environment` read from the labels; the three portal labels hidden from Labels)
 → `ModelTable`. Any error → 502 "Could not list models from Vertex AI Model Registry: …".
 
@@ -1567,7 +1625,7 @@ and `"1"` (or `"2"`), and the same record is stored as `metadata.json`.
 | `prepare_registration` | `backend/models.py` | Every check and every value to register, before any cloud call |
 | `mock_registration`, `real_registration` | same | Mock: checks only, 409 for an existing mock version; real: upload → register → metadata, with the step-named errors and clean-up |
 | `upload_model_file`, `find_parent_model`, `register_in_vertex`, `write_metadata` | same | The four Google calls (GCS upload without overwrite, does the model exist, `Model.upload`, `metadata.json`) |
-| `model_to_dict`, `list_models`, `register_model` | same | Vertex model → row; `GET /api/models`; `POST /api/models` |
+| `model_to_dict`, `list_models`, `register_model` | same (`model_to_dict` moved to `model_metadata.py` in `59872e7`) | Vertex model → row; `GET /api/models`; `POST /api/models` |
 | `readJson`, `postForm`, `getModels`, `registerModel` | `frontend/src/api.js` | Shared error handling (FastAPI `detail`); multipart POST; the two Module 4 calls |
 | `loadModels`, `handleRefresh`, `updateField`, `handleSubmit` | `sections/ModelRegistry.jsx` | List loading, form state, registration (form values kept for the next version) |
 | `FIELDS`, `SelectField` | `sections/ModelForm.jsx` | The text fields with helper texts; Framework / Environment selects; file picker |
@@ -1616,13 +1674,15 @@ JavaScript console errors.
 - In mock mode the Artifact Location shows the bucket from `config.yaml` (only the cloud calls
   are skipped).
 - `models.py` reached 235 lines (keyword arguments one per line in `Model.upload` and the
-  12-parameter route) → accepted (D7).
+  12-parameter route) → accepted (D7). (In 4b the form fields moved into `metadata_form` and
+  `model_to_dict` into `model_metadata.py`; `models.py` is now 230.)
 
 **Cost.** Registration is free (Model Registry has no charge); 2 tiny files per version in GCS;
 no endpoint deployed.
 
 **Link to other parts.** Uses 0c (the sample `model.pkl` from `save_model`, scikit-learn 1.5.2),
-0a (the bucket, ADC) and 1a (`pipelines.last_part` for the model ID). Reuses 1a/1b patterns
+0a (the bucket, ADC) and 1a (`pipelines.last_part` for the model ID, until `59872e7` moved
+`model_to_dict` into `model_metadata.py`). Reuses 1a/1b patterns
 (Refresh button, columns array, `formatTime`, `formatLabels`) and 3b's route patterns (client
 created inside functions, mock check first, 502 with Google's message, temporary uvicorn :8001
 for the real check). Feeds Part 5: registered models with a prebuilt container are what gets
@@ -1648,6 +1708,243 @@ gcloud ai models list-version iris-classifier --region=asia-south1      # Rohit 
 - *How do versions work, and why can't a version be overwritten?* The same Model Name again becomes a new Vertex version through `parent_model`, and the newest is the default. The file is uploaded with `if_generation_match=0`, so Google refuses it if that version's file already exists; I return 409, and there's no race between checking and writing.
 - *What happens when a step fails halfway?* Each error names its step. If Vertex registration fails I delete the file I just uploaded so the version can be retried; if only `metadata.json` fails, the message says the model is registered and gives its resource name.
 
+### Part 4b: Model Registration (Method 2)
+**Goal.** PRD Module 4, Method 2: "Provide: Custom prediction script, Requirements file,
+Optional custom container image. The system should package the artifacts and register the model
+as a **Vertex AI Custom Model**." The same Model Metadata (12 fields), Supported Framework Flavors
+and Registration Workflow (steps 1–6) as Method 1 apply (quoted in Part 4a). Method 1 has to keep
+working exactly as before.
+
+**Approach we took.**
+0. Piece 0 (Rohit, his terminal): created the service account `mlops-build-sa` with three
+   rights (bucket read, repo push, log write; the owner granted the log right), and built and ran
+   the sample image locally with Docker (free) before any cloud build.
+1. `backend/custom_model_files.py`: checks `predictor.py` (parsed with `ast`, never imported or
+   run), `requirements.txt` (exact `==` pins only), the framework pin, the model artifact and the
+   container image URI; 10 unit tests CF1–CF10 (`b417330`).
+2. `serving/server.py` (the prediction server copied into every built image),
+   `backend/custom_image.py` (Python version, Dockerfile, build context, image name, GCS paths) and
+   the LightGBM iris sample in `examples/custom_model/`; 5 unit tests CI1–CI5 (`9a1cc44`).
+3. Shared pieces in `models.py` / `model_metadata.py` so both methods use the same code: the
+   metadata form through `Depends`, a version-folder guard, custom container routes in
+   `register_in_vertex`, `registration_method`; `google-cloud-build`; `build_service_account` in
+   `config.example.yaml` and `setup.sh` (`59872e7`).
+4. `backend/custom_models.py`: `POST /api/models/custom` with mock mode and 9 mock-mode API tests
+   CA1–CA9 (`b69cff8`); the Cloud Build call then moved into `custom_image.py` (`b1f66fb`). One
+   real-mode check on a temporary uvicorn (:8001) with an invalid predictor: 400 before any cloud
+   call.
+5. UI: a Method 1 / Method 2 switch in the Model Registry section, the new display-only
+   `CustomModelFiles.jsx`, and new status rows (`8389536`).
+6. Real checks (Rohit, portal + `gcloud`, 2–3 Nov): unpinned requirements (400), v1 with a
+   Cloud Build image, v2 with his own image, v1 again (409). The first v1 tries found a Cloud Build
+   wait bug, fixed in `7807fd4` (poll the build, not the regional operation) with 3 fake-client
+   tests CB1–CB3.
+7. These notes; Rohit deleted the untagged images left by the failed tries.
+
+**Why this way, not another.**
+| Choice | Used | Not used | Why |
+|---|---|---|---|
+| How the image is made (D1) | When no image is given, the portal uploads a build context (`Dockerfile`, `predictor.py`, `requirements.txt`, `server.py`) to GCS and **Cloud Build** builds and pushes `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/<model>:<version>` | Vertex AI Custom Prediction Routines (CPR) or a local `docker build` | CPR and local Docker need a Docker daemon on the portal machine, `docker login` through gcloud and a large push from the laptop, and don't work when the portal runs on Cloud Run. Cost: $0.006 per build-minute on the default `e2-standard-2` pool, 2,500 free build-minutes per month per billing account (shared with the other interns); a build takes ~1 min → ~$0.006. Artifact Registry: 0.5 GB/month free per billing account, then ~$0.10/GB-month; the sample image is ~567 MB unpacked locally |
+| Who the build runs as (D2) | Its own service account `mlops-build-sa`: `storage.objectViewer` on the bucket and `artifactregistry.writer` on `mlops-repo` (resource level, granted by Rohit), `logging.logWriter` on the project (granted by the owner) | The default Cloud Build account; the Compute Engine default account | A build runs `pip install` on the user's requirements, and installing a package can run its code, so the build gets least privilege (`setup.sh` section 6). The legacy Cloud Build account's rights were not checked, and the Compute default account has Editor. Fallback if the new account is blocked: point `build_service_account` at `mlops-pipeline-sa` and give it repo writer (config only, no code change) |
+| Checking the user's files (D3) | `predictor.py` parsed with `ast` only; contract: top-level `load(artifacts_dir)` and `predict(model, instances)`. `requirements.txt`: `package==version` lines only (no options, URLs or paths). The framework's package must be pinned at exactly the Framework Version. A model artifact file is required; `.pkl` / `.joblib` artifacts get 4a's opcode scan | Importing or running the predictor to test it; free-form requirements | "predictor.py is only parsed with ast, never imported or run: it runs later inside the serving container on Vertex AI, not on this server" (`custom_model_files.py`). "Exact pins give the same versions at every build", and "packages must come from PyPI, so the build can't download code from anywhere else" (code comments) |
+| Serving contract (D4) | Built and own images both answer `POST /predict` and `GET /health` on port **8080** (Vertex's `AIP_*` variables). `serving/server.py` uses the standard library + `google-cloud-storage`, downloads `AIP_STORAGE_URI` and loads the model once. Dockerfile: `mirror.gcr.io/library/python:<3.x>-slim`, `libgomp1`, a non-root user. An own image is checked by format only | A web framework in the image; checking the user's image by pulling it | "Vertex AI only gives the gs:// path; the container must fetch the files itself" and "Load once at start-up, so a running server always has a loaded model" (`server.py`). `mirror.gcr.io` "avoids Docker Hub pull limits on shared build machines"; "LightGBM's wheel needs the OpenMP runtime (libgomp1)" (`custom_image.py`). Vertex pulls an image only at deploy time (Part 5), so a wrong image shows up there |
+| GCS layout and overwrite (D5) | `registered-models/<model>/<version>/` with `artifacts/<file>`, `source/predictor.py`, `source/requirements.txt`, `source/build-context.tar.gz` (only when the portal builds) and `metadata.json`. Before uploading, `version_folder_used` lists the folder (both methods); every upload uses `if_generation_match=0`; a failed later step deletes the files this request uploaded | Only `if_generation_match=0` as in 4a | Method 1 and Method 2 put different files in the same version folder, "so if_generation_match alone can't stop one method from reusing a version the other registered" (`models.py`). Source files are kept apart "so the serving container doesn't download them" (`custom_image.py`); the clean-up is there "so the same version can be tried again" |
+| Code placement (D6) | Method 2 mirrors Method 1's three files: `custom_model_files.py` (checks), `custom_image.py` (image recipe + the Cloud Build call), `custom_models.py` (route and steps); shared code stays in `models.py` / `model_metadata.py` | One big `custom_models.py` | Each file can be tested and explained on its own, like D7 of 4a. Accepted sizes: `custom_models.py` 217, `model_metadata.py` 226, `models.py` 230 |
+| UI (D7) | One Model Registry section with a Method 1 / Method 2 switch; the metadata fields are shared and stay when switching; Method 2's status has 6 steps incl. "Build container image" (`DONE` / `SKIPPED (own image)` / `SKIPPED (mock mode)`); progress text: the build path shows the ~5-minute Cloud Build hint, otherwise 4a's wording | A second section; a separate Method 2 form | One place to register a model; Method 1 looks exactly as before |
+| Waiting for the build (D8) | Poll `get_build` on the build's regional name every 10 s (`7807fd4`) | `operation.result()` on the long-running operation | Polling the regional operation returned 404 although the build succeeded (seen live on 2 Nov); reading the build by its regional name works and is the call `gcloud builds describe` uses |
+
+Decisions D1–D8 were agreed in the 4b chat on 2 Nov.
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `b417330` | 4b: Method 2 file checks - predictor.py parsed with ast (never run), exact-pinned requirements, framework pin, artifact file, Artifact Registry image URI + tests | `backend/custom_model_files.py`, `backend/tests/test_custom_model_files.py` | `check_predictor`, `parse_requirements`, `requirement_texts`, `check_framework_pin`, `check_artifact`, `check_image_uri` and helpers; CF1–CF10 | The security core of Method 2, tested before any route or cloud call |
+| `9a1cc44` | 4b: prediction server for custom images (Vertex container rules), image packaging helpers (Dockerfile, build context, image name, GCS paths), LightGBM iris sample + tests | `serving/server.py`, `backend/custom_image.py`, `backend/tests/test_custom_image.py`, `examples/custom_model/make_model.py`, `model.txt`, `predictor.py`, `requirements.txt` | The image recipe and the sample; CI1–CI5 | The image could be built and run locally with Docker (free) before Cloud Build |
+| `59872e7` | 4b: shared registration pieces for Method 2 - metadata form via Depends, version-folder guard for both methods, custom container routes in register_in_vertex, registration_method, google-cloud-build, build service account in config and setup.sh, model_to_dict moved to model_metadata.py (pure, takes the model's dict) | `backend/models.py`, `backend/model_metadata.py`, `backend/requirements.txt`, `backend/tests/test_models_api.py`, `config.example.yaml`, `setup.sh` | `metadata_form`, `version_prefix`, `version_folder_used`, `plan.get("predict_route" …)`; `model_to_dict` moved (no more `pipelines` import); MA2 asserts `registration_method` | Method 1 changed first, with its tests still passing, so Method 2 could reuse it |
+| `b69cff8` | 4b: Method 2 route - POST /api/models/custom validates the predictor/requirements/artifact, uploads to GCS without overwrite, builds the image with Cloud Build as mlops-build-sa (or uses the user's image), registers a custom container model, stores metadata.json; mock mode + API tests | `backend/custom_models.py`, `backend/main.py`, `backend/mock_data.json`, `backend/tests/test_models_api.py`, `backend/tests/test_custom_models_api.py` | Route + steps; router; third mock model `lgbm-iris`; MA1 expects 3 names; CA1–CA9 | The API works in mock mode, and real mode stops at validation, before any UI |
+| `b1f66fb` | 4b: move the Cloud Build call into custom_image.py (image recipe and build together; custom_models.py keeps the route and steps) | `backend/custom_image.py`, `backend/custom_models.py` | `build_image(project_id, region, bucket, context_blob, image, service_account)`; `custom_models.py` 244 → 217 lines | ~200-line rule; `custom_image.py` stays free of `settings` |
+| `8389536` | 4b: Model Registry Method 2 UI - method switch, predictor/requirements/artifact pickers + optional container image, status rows for image source, build log, serving routes, predictor check and requirements | `frontend/src/api.js`, `sections/ModelRegistry.jsx`, `ModelForm.jsx`, `CustomModelFiles.jsx`, `RegistrationStatus.jsx` | `registerCustomModel`; method state and switch; `ModelFileInput`; the three file pickers + image field; rows hidden when a method doesn't have them | PRD Method 2 UI, workflow step 5 |
+| `7807fd4` | 4b: wait for Cloud Build by reading the build (get_build every 10 s) instead of the regional operation, which returned 404 although the build succeeded; tests with a fake client | `backend/custom_image.py`, `backend/tests/test_custom_image_build.py` | `POLL_SECONDS`, `RUNNING_STATES`, `wait_for_build`; CB1–CB3 | Bug found in the first real v1 tries (problems below) |
+
+**Files created or changed.** New: `serving/server.py`, `examples/custom_model/make_model.py`,
+`model.txt`, `predictor.py`, `requirements.txt`, `backend/custom_model_files.py`,
+`backend/custom_image.py`, `backend/custom_models.py`, `backend/tests/test_custom_model_files.py`,
+`test_custom_image.py`, `test_custom_image_build.py`, `test_custom_models_api.py`,
+`frontend/src/sections/CustomModelFiles.jsx`. Changed: `backend/models.py`, `model_metadata.py`,
+`main.py` (router), `mock_data.json` (`lgbm-iris`), `requirements.txt` (`google-cloud-build`),
+`backend/tests/test_models_api.py` (MA1, MA2), `config.example.yaml` (`build_service_account`),
+`setup.sh` (section 6), `frontend/src/api.js`, `ModelRegistry.jsx`, `ModelForm.jsx`,
+`RegistrationStatus.jsx`. Sizes now: `custom_model_files.py` 188, `custom_image.py` 149,
+`custom_models.py` 217, `models.py` 230, `model_metadata.py` 226, `serving/server.py` 113,
+`test_custom_model_files.py` 127, `test_custom_image.py` 55, `test_custom_image_build.py` 76,
+`test_custom_models_api.py` 118, `ModelRegistry.jsx` 187, `ModelForm.jsx` 153,
+`CustomModelFiles.jsx` 67, `RegistrationStatus.jsx` 157, `api.js` 77. Sample:
+`predictor.py` 736 bytes, `requirements.txt` `lightgbm==4.6.0` + `numpy==1.26.4`, `model.txt`
+48,463 bytes (made by `make_model.py`: fixed seed and one thread, so every run gives the same
+model).
+
+**Data flow (register with a custom predictor).** Model Registry → switch to "Method 2: custom
+predictor" → choose `predictor.py`, `requirements.txt`, the model artifact, optionally a container
+image → "Register model" → `sendRegistration` builds a `FormData` (11 form fields +
+`predictor_file`, `requirements_file`, `artifact_file`, `container_image`) →
+`registerCustomModel(formData)` → `postForm('/api/models/custom', …)` → `register_custom_model`
+(the 11 fields come from `models.metadata_form` through `Depends`) → `prepare_custom_registration`
+(`check_form`; `check_predictor`; `parse_requirements`; `check_framework_pin`; `check_artifact`;
+`choose_image`: own image → `check_image_uri`, else `build_python_version` + `image_uri`;
+`build_labels`; `custom_paths`; `version_description`; any `ValueError` → 400 "Validate files: …")
+→ mock: `mock_custom_registration` (409 if the mock list has that version; else steps DONE, DONE,
+SKIPPED × 4 or SKIPPED (own image) at step 4, nothing written) / real:
+`real_custom_registration` → `upload_step` (`version_folder_used` → 409; `upload_sources`: artifact,
+`predictor.py`, `requirements.txt`, and `build-context.tar.gz` from `build_context` when the portal
+builds, each with `if_generation_match=0`; `PreconditionFailed` → clean-up + 409; other errors →
+clean-up + 502) → `custom_image.build_image` unless an own image (Cloud Build as
+`mlops-build-sa`; `wait_for_build` every 10 s; not SUCCESS → clean-up + 502 with the build log
+link) → `models.register_in_vertex` (same call as Method 1 plus `/predict`, `/health`, port 8080;
+failure → clean-up + 502) → `custom_record` → `models.write_metadata` (`metadata.json`; failure →
+502 naming the registered model) → `{status, steps, metadata}` → `RegistrationStatus` → `loadModels()`.
+
+Response of `POST /api/models/custom` in mock mode (test settings: bucket `demo-bucket`, region
+`us-central1`, project `demo-project`; owner replaced):
+```json
+{"status": "REGISTERED",
+ "steps": [{"name": "Upload artifacts", "status": "DONE"},
+           {"name": "Validate files", "status": "DONE"},
+           {"name": "Upload to Cloud Storage", "status": "SKIPPED (mock mode)"},
+           {"name": "Build container image", "status": "SKIPPED (mock mode)"},
+           {"name": "Register in Vertex AI Model Registry", "status": "SKIPPED (mock mode)"},
+           {"name": "Store model metadata", "status": "SKIPPED (mock mode)"}],
+ "metadata": {"model_name": "lgbm-iris", "display_name": "LightGBM iris",
+   "description": "Custom predictor sample", "framework": "LightGBM", "framework_version": "4.6.0",
+   "python_version": "3.11", "owner": "<OWNER_EMAIL>", "version": "v2", "environment": "QA",
+   "labels": {"team": "fraud"}, "tags": ["custom"],
+   "registration_method": "Method 2 (custom predictor)",
+   "artifact_location": "gs://demo-bucket/registered-models/lgbm-iris/v2/artifacts",
+   "source_location": "gs://demo-bucket/registered-models/lgbm-iris/v2/source",
+   "serving_image": "us-central1-docker.pkg.dev/demo-project/mlops-repo/lgbm-iris:v2",
+   "image_source": "Built by Cloud Build", "build": null,
+   "serving_routes": {"predict": "/predict", "health": "/health", "port": 8080},
+   "original_filename": "model.txt",
+   "file_check": {"file_type": "other", "size_bytes": 48463},
+   "predictor_check": {"size_bytes": 736, "functions": ["load", "predict"], "imports": ["lightgbm", "numpy", "os"]},
+   "requirements": ["lightgbm==4.6.0", "numpy==1.26.4"],
+   "vertex_model": "projects/demo-project/locations/us-central1/models/lgbm-iris",
+   "vertex_version_id": "mock", "registered_at": "2026-11-02T19:58:58.720324Z"}}
+```
+In real mode `build` is `{"id": "<BUILD_ID>", "log_url": "…"}` (null with an own image, where
+`image_source` is "Provided by user"), `vertex_model` is
+`projects/<PROJECT_NUMBER>/locations/<REGION>/models/lgbm-iris`, `vertex_version_id` is "1" (or
+"2"), and the same record is stored as `metadata.json`.
+
+**Key functions.**
+| Name | File | What it does |
+|---|---|---|
+| `check_predictor` (`read_text`, `parse_predictor`, `top_level_function`, `positional_count`, `imported_modules`) | `backend/custom_model_files.py` | Empty / 1 MB / UTF-8 checks, `ast.parse`, top-level `load` (≥ 1 argument) and `predict` (≥ 2), the imports shown to the user → `{size_bytes, functions, imports}` |
+| `parse_requirements`, `parse_requirement_line`, `normalize_package`, `requirement_texts` | same | `package==version` lines only (100 KB max), PEP 503 names, no repeats → list of (name, version) |
+| `check_framework_pin`, `check_artifact`, `check_image_uri` | same | Framework package pinned at the Framework Version (none for Custom); artifact name pattern + size (pickles: 4a's scan); Artifact Registry URI with a tag or digest |
+| `build_python_version`, `dockerfile_text`, `build_context`, `image_uri`, `custom_paths` | `backend/custom_image.py` | Python 3.9–3.12 → base image; the Dockerfile; the `.tar.gz` for Cloud Build; the image name; the GCS paths |
+| `build_image`, `wait_for_build` | same | Cloud Build request (as `mlops-build-sa`, `CLOUD_LOGGING_ONLY`, `images=` push, 20-min timeout); reads the build every 10 s, gives up after 25 min |
+| `choose_image`, `prepare_custom_registration` | `backend/custom_models.py` | Every check and value to register, before any cloud call |
+| `custom_record`, `step_statuses`, `steps`, `mock_custom_registration` | same | The `metadata.json` record; the six statuses; mock mode |
+| `upload_one`, `upload_sources`, `delete_blobs`, `upload_step` | same | GCS uploads without overwrite, remembering each file for the clean-up |
+| `real_custom_registration`, `register_custom_model` | same | Upload → build → register → metadata, each error named by its step; `POST /api/models/custom` |
+| `metadata_form`, `version_folder_used`, `register_in_vertex` | `backend/models.py` | The 11 shared form fields (`Depends`); the version guard for both methods; custom container routes via `plan.get` |
+| `download_artifacts`, `find_artifacts_dir`, `read_instances`, `PredictionHandler`, `main` | `serving/server.py` | Inside the image: fetch the model files, load once, answer `/health` and `/predict` (400 bad body, 500 predict error) |
+| `load`, `predict` | `examples/custom_model/predictor.py` | The sample: `lightgbm.Booster(model_file=…)`; argmax of the class probabilities |
+| `sendRegistration`, `handleMethodChange`, `updateCustomFile` | `sections/ModelRegistry.jsx` | Builds the request for the chosen method; switching clears the last result |
+| `FILE_INPUTS`, `CustomModelFiles` | `sections/CustomModelFiles.jsx` | The three pickers, the image field, the rules caption |
+| `fileCheckText`, `predictorCheckText`, `buildLink`, `METADATA_ROWS` | `sections/RegistrationStatus.jsx` | Status texts; the build log link; rows with no value for this method are left out |
+
+**Tests & checks.** 10 unit tests CF1–CF10 (`test_custom_model_files.py`), 5 unit tests CI1–CI5
+(`test_custom_image.py`), 3 fake-client tests CB1–CB3 (`test_custom_image_build.py`) and 9
+mock-mode API tests CA1–CA9 (`test_custom_models_api.py`), each listed in
+[6.1](#61-test-inventory); MA1 and MA2 were updated. 129 tests in total pass (fresh output in
+[6.2](#62-real-outputs)). Lint clean after every piece, `vite build` OK after the UI piece.
+Nothing is imported, run or unpickled in any test, and no test calls Google. Real checks in
+[6.4](#64-checks-i-ran-myself-cloud) items 20–27; see [6.3](#63-checks-per-part), row 4b.
+
+**What the real checks showed** (company project, 2–3 Nov, Rohit in the portal + `gcloud`).
+- Local Docker run of the sample image (free): build 57 s, `{"status": "ok"}` on `/health` and
+  `{"predictions": [0, 1, 2]}` on `/predict`; image 567 MB unpacked.
+- Unpinned requirements (`backend/requirements.txt` sent as the requirements file) → 400
+  "Validate files: requirements.txt line 5: write it as package==version, e.g. numpy==1.26.4", no
+  cloud call.
+- `lgbm-iris` v1 with a Cloud Build image (after `7807fd4`): 6 × DONE, build SUCCESS in 64 s,
+  Vertex version 1. Vertex has `/predict`, `/health`, port 8080 and the image
+  `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/lgbm-iris:v1`; GCS has `artifacts/model.txt`,
+  the three `source/` files and `metadata.json`.
+- v2 with Rohit's own image (the v1 image): step 4 "SKIPPED (own image)", Image Source "Provided
+  by user", Vertex version 2; no `build-context.tar.gz` in `v2/source/`.
+- v1 again → 409 at once from the version-folder guard; no new build started.
+- The first v1 tries (before `7807fd4`) found the Cloud Build wait bug below.
+
+**Problems we hit & fixes.**
+- **Cloud Build "404 Requested entity was not found" although the build succeeded.** The build is
+  regional (`projects/<PROJECT_ID>/locations/<REGION>`); `create_build` worked and `gcloud builds
+  describe <BUILD_ID> --region=<REGION>` showed SUCCESS (62 s), but `operation.result()` raised
+  404 because the long-running-operation poller looks the regional operation up at the wrong
+  address. Fix (`7807fd4`): read the build itself with `get_build` every 10 s (D8), tested with a
+  fake client (CB1–CB3).
+- **The 404 caused a clean-up race.** The portal took the 404 as a failed build and at once
+  deleted the files it had uploaded, including `build-context.tar.gz`, while Cloud Build was still
+  starting. Of 5 builds, 3 succeeded (images pushed, untagged later) and 2 failed with
+  `FETCH_SOURCE_FAILED` after 19 s. Rohit deleted the untagged images afterwards; `mlops-repo`
+  keeps `lgbm-iris:v1`, which both versions use, for Part 5. Remaining limit: if waiting fails for
+  another reason, the same race can happen; the error message carries the build log link.
+- `logging.logWriter` was first granted to Rohit's own account by mistake, then to
+  `mlops-build-sa` (checked with `gcloud projects get-iam-policy`). A user-chosen build service
+  account needs a logging option; `CLOUD_LOGGING_ONLY` sends the build log to Cloud Logging.
+- LightGBM's wheel needs `libgomp1`, which the slim Python image leaves out → installed in the
+  Dockerfile. Base image from `mirror.gcr.io` to avoid Docker Hub pull limits.
+- On the laptop's Python 3.11.17, `ast.parse` on a file with a null byte raises `SyntaxError`
+  with no line number (not `ValueError`) → "predictor.py could not be read as Python" (CF4).
+- Method 1 and Method 2 store different files in the same version folder, so
+  `if_generation_match=0` alone couldn't stop one method from reusing the other's version →
+  `version_folder_used` for both (`59872e7`).
+- `custom_models.py` reached 244 lines → the Cloud Build call moved into `custom_image.py`
+  (`b1f66fb`), 217 lines.
+- The UI's joblib note tested `!file_check.scan_complete`, which would have shown for every
+  Method 2 artifact (`{"file_type": "other"}` has no `scan_complete`) → `=== false`.
+- The spec asked for a new progress text and for Method 1 to look exactly as before; Rohit chose:
+  the text replaces the old line, Method 1 and own-image keep 4a's wording, only a build shows the
+  5-minute hint.
+- The local Docker check needed the Docker daemon started first (`sudo systemctl start docker`).
+
+**Cost.** Registration itself is free (Model Registry has no charge). A Cloud Build build takes
+about a minute → ~$0.006 at $0.006 per build-minute, inside the 2,500 free build-minutes per month
+per billing account (shared with the other interns). Images in Artifact Registry: 0.5 GB/month
+free per billing account, then ~$0.10/GB-month. An own image costs nothing to register. No
+endpoint deployed.
+
+**Link to other parts.** Uses 0a (bucket, `mlops-repo`, ADC, `setup.sh`), 4a (metadata rules,
+labels, `version_description`, `register_in_vertex`, `write_metadata`, the pickle scan for `.pkl`
+artifacts, the step list and status screen) and 3b / 4a's patterns (clients inside functions, mock
+check first, temporary uvicorn :8001 for the real check). Feeds Part 5: `lgbm-iris` (v1 built, v2
+own image) is the custom container model to deploy, and only a deploy shows that an own image
+really serves.
+
+**Demo script.** Portal → Model Registry → "Method 2: custom predictor". Fill the form for
+`lgbm-iris`, LightGBM 4.6.0, Python 3.11, QA, the next version (`v3`), choose
+`examples/custom_model/predictor.py`, `requirements.txt` and `model.txt`. Either paste the v1 image
+`<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/lgbm-iris:v1` (free, under a minute) or leave it
+empty for a build (~1 min, ~$0.006) → 6 steps, Image Source, the build log link, Serving Routes,
+the Predictor Check "predictor.py, 736 bytes, functions: load, predict, imports: lightgbm, numpy,
+os" and the Requirements row. Then version `v1` → 409. Lines to say: "the portal never runs the
+predictor, it only parses it"; "the build runs as its own service account with three rights,
+because pip install can run package code"; "every image answers /predict and /health on 8080".
+Terminal:
+```bash
+curl -s http://localhost:8000/api/models | .venv/bin/python -m json.tool
+gcloud storage cat gs://<BUCKET>/registered-models/lgbm-iris/v1/metadata.json   # Rohit runs gcloud
+.venv/bin/pytest backend/tests/test_custom_model_files.py backend/tests/test_custom_image.py backend/tests/test_custom_image_build.py backend/tests/test_custom_models_api.py -q   # 27 passed
+```
+
+**Be ready to answer.**
+- *Why Cloud Build and not Custom Prediction Routines or Docker on your laptop?* Those need a Docker daemon where the portal runs, a gcloud docker login and a large push from my machine, and they wouldn't work if the portal ran on Cloud Run. Cloud Build builds next to Artifact Registry for about $0.006 per one-minute build, inside 2,500 free build-minutes a month.
+- *Isn't building a user's requirements dangerous?* `pip install` can run a package's code, so the build runs as its own service account that can only read our bucket, push to our one repository and write logs. The portal itself never imports or runs `predictor.py`: it only parses it with `ast`. Requirements must be exact `==` pins from PyPI, no URLs, paths or `-r` options.
+- *How does Vertex AI talk to your container?* Through the custom container rules: Vertex sets `AIP_HTTP_PORT`, `AIP_HEALTH_ROUTE`, `AIP_PREDICT_ROUTE` and `AIP_STORAGE_URI`. Our `server.py` downloads the artifacts from `AIP_STORAGE_URI`, calls `load` once, answers `GET /health` and passes `{"instances": [...]}` to `predict` on `POST /predict`, port 8080. A user's own image must follow the same contract.
+- *What went wrong in the real check?* `operation.result()` returned 404 for the regional build although it had succeeded; the portal then cleaned up and deleted the build context while Cloud Build was starting, so two builds failed fetching their source. Now I read the build itself every 10 seconds, the same call as `gcloud builds describe`, and a fake-client test covers it.
+- *How do you stop a version being registered twice, even across the two methods?* Before uploading I list the version folder in GCS; if anything is there it's a 409. Each upload also has `if_generation_match=0`, so two requests at the same moment can't both win, and if a later step fails I delete what this request uploaded so the version can be retried.
+
 ---
 
 ## 5. How the parts relate
@@ -1659,31 +1956,36 @@ gcloud ai models list-version iris-classifier --region=asia-south1      # Rohit 
 | 0c Sample pipeline | 0a (bucket, service account) | 1a–1c (real runs to show), 2a (machine type `e2-highmem-2`, real runtimes in tests), 3a (the SDK's first user), 4a (`model.pkl`, 999 bytes, scikit-learn 1.5.2: the real file registered as `iris-classifier` v1 and v2) |
 | 0d setup.sh fixes | 0a | security story; safe pushing |
 | 0e Workflow | – | 2a, 2b (tests, commit rules) |
-| 1a Pipeline list | 0b | 1b (filter/sort), 1c (`job_id` click), 2a/2b (run picker, `run_id`), 4a (`last_part` turns a model's resource name into the Model Name) |
+| 1a Pipeline list | 0b | 1b (filter/sort), 1c (`job_id` click), 2a/2b (run picker, `run_id`), 4a (`last_part` turned a model's resource name into the Model Name, until `59872e7` gave `model_to_dict` its own split) |
 | 1b Toolbar | 1a | `format.js` reused by 1c, 2b, 3b; display-only file rule reused by Module 2 and 3b files; filter-in-the-browser pattern and "Showing X of Y" reused by 3b |
 | 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`), 3b (`get_pipeline_details` for custom job IDs and `create_time`, `logging_url`, `short_status`, the run-level / `ml_job` log filters) |
 | 2a Estimated cost | 1c | 2b (estimate kept on billing errors, per-step shares for allocation, difference / % error) |
 | 2b Exact cost | 1a, 1c, 2a | 3b (run picker, now the shared `RunPicker.jsx`; `loadCost` pattern; "Run level" wording), Module 5 later (`formatCost`, per the code comment) |
 | 3a Logging SDK | 0c (sample pipeline, `mlops-pipeline-sa` with `logging.logWriter`), 1a (Run ID meaning: the SDK's `pipeline_run_id` from `dsl.PIPELINE_JOB_ID_PLACEHOLDER` is the same billing ID 1a shows), 1c (per-step log links filter on the `ml_job` custom job, where SDK lines land; 1c's details dialog was checked on a running run during 3a's real run) | 3b log viewer: field names shown in the payload dialog (`pipeline.*`, `component.*`, `execution.*`, `stack_trace`, ...), level from the entry's `severity`, not Vertex's `jsonPayload.levelname`. (3b selects a run's logs by resource labels, not by `jsonPayload.pipeline.pipeline_job_id`, so older runs without SDK lines work too) |
 | 3b Logging Viewer | 1b (browser filters, display-only toolbar), 1c (`get_pipeline_details`, `logging_url`, `short_status`, log filters), 2b (run picker pattern, "Run level" wording), 3a (SDK fields, `severity` vs `levelname`) | Later modules can reuse the shared `RunPicker.jsx`; the SDK + viewer pair is the Module 3 demo; 4a reused its route patterns (clients inside functions, temporary uvicorn :8001 for the real check) |
-| 4a Model Registration (Method 1) | 0a (bucket, ADC), 0c (the sample `model.pkl`), 1a (`pipelines.last_part`), 1a/1b (Refresh, columns array, `formatTime`, `formatLabels`), 3b (route patterns) | Part 4b (Method 2 reuses the metadata rules, GCS layout, `metadata.json` and the step list); Part 5 deploys the registered models (each has a prebuilt serving container) |
+| 4a Model Registration (Method 1) | 0a (bucket, ADC), 0c (the sample `model.pkl`), 1a (`pipelines.last_part`, until `59872e7`), 1a/1b (Refresh, columns array, `formatTime`, `formatLabels`), 3b (route patterns) | Part 4b (Method 2 reuses the metadata rules, GCS layout, `metadata.json` and the step list); Part 5 deploys the registered models (each has a prebuilt serving container) |
+| 4b Model Registration (Method 2) | 0a (bucket, `mlops-repo`, ADC, `setup.sh`), 4a (metadata rules, labels, `version_description`, `register_in_vertex`, `write_metadata`, the pickle scan for `.pkl` artifacts, steps and status screen, `metadata_form`), 3b / 4a (route patterns, temporary uvicorn :8001) | Part 5 deploys `lgbm-iris` (a custom container model; deploy is where an own image is really tested); Method 1 now also uses the version-folder guard |
 
 ---
 
 ## 6. Testing & verification
 
 Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 Oct"), run on
-**31 Oct 2026** for Part 3a (marked "31 Oct"), run on **1 Nov 2026** for Parts 3b and 4a (marked "1 Nov"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
+**31 Oct 2026** for Part 3a (marked "31 Oct"), run on **1 Nov 2026** for Parts 3b and 4a (marked "1 Nov"), run on **2–3 Nov 2026** for Part 4b
+(marked "2 Nov" / "3 Nov"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-102 test functions: 86 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+129 test functions: 113 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
 `test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
 named with the file, so they don't mix with the cost API's A1–A14), **MF** = `test_model_files.py`,
-**MM** = `test_model_metadata.py`, **MA** = `test_models_api.py`. Expected values were worked
+**MM** = `test_model_metadata.py`, **MA** = `test_models_api.py`, **CF** = `test_custom_model_files.py`,
+**CI** = `test_custom_image.py`, **CB** = `test_custom_image_build.py`, **CA** =
+`test_custom_models_api.py`. Expected values were worked
 out by hand and agreed before each test was written (file docstrings: "agreed on 29 Oct";
-3b: "agreed in the 3b chat on 1 Nov"; 4a: "agreed in the 4a chat on 1 Nov").
+3b: "agreed in the 3b chat on 1 Nov"; 4a: "agreed in the 4a chat on 1 Nov"; 4b: "agreed in the 4b chat
+on 2 Nov").
 
 **How the tests are set up**
 - `backend/conftest.py` is empty on purpose. pytest finds it and puts `backend/` on the import
@@ -1725,6 +2027,12 @@ out by hand and agreed before each test was written (file docstrings: "agreed on
   `test_models_api.py` uses a `TestModelsApi` class whose autouse fixture switches on mock mode
   and sets `bucket` `demo-bucket` and `region` `us-central1`, and posts multipart forms with
   `TestClient` (needs `python-multipart`).
+- Method 2 tests (4b): nothing is imported, run, built or uploaded. `test_custom_model_files.py`
+  passes bytes to the checks; `test_custom_image.py` opens the build context with `tarfile`;
+  `test_custom_image_build.py` replaces `cloudbuild_v1.CloudBuildClient` with a `FakeClient` and
+  `time.sleep` with a counter (monkeypatch); `test_custom_models_api.py` uses a
+  `TestCustomModelsApi` class whose autouse fixture switches on mock mode and sets `bucket`,
+  `region`, `project_id` and `artifact_repo`, and posts the real sample files.
 
 **Prices used (TEST_PRICING, USD per hour):** e2-highmem-2 = 2 × 0.0301 + 16 × 0.00404 =
 **0.12484**; n1-standard-4 = 4 × 0.0436 + 15 × 0.00585 = **0.26215**; T4 = **0.4715**; boot disk
@@ -1873,17 +2181,77 @@ Description "Sample LogisticRegression on iris", Scikit-Learn 1.5.2, Python 3.11
 A `TestModelsApi` class whose autouse fixture sets `use_mock_data` True, `bucket` `demo-bucket`,
 `region` `us-central1` (monkeypatch). `FORM` = the MM form with version `v2`; `post_model(bytes,
 filename="my_model.pkl", **changes)` posts it as multipart. Mock models (`mock_data.json` →
-`models`): `iris-classifier` (v1) and `churn-xgb` (v2).
+`models`): `iris-classifier` (v1) and `churn-xgb` (v2), and since `b69cff8` `lgbm-iris` (v1).
 | ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
 |---|---|---|---|---|---|
-| MA1 | `test_list_models` | Model list | `GET /api/models` | 200; names `["iris-classifier", "churn-xgb"]`; first tags `["baseline"]`, labels `{"team": "fraud"}`; second aliases `["v2"]` | The two mock models, newest first |
-| MA2 | `test_register_new_version` | Mock registration | `post_model(SKLEARN)` (v2) | 200, REGISTERED; step names = `STEP_NAMES`; statuses DONE, DONE, 3 × "SKIPPED (mock mode)"; artifact location `gs://demo-bucket/registered-models/iris-classifier/v2/artifacts`; image `us-docker.pkg.dev/vertex-ai/prediction/sklearn-cpu.1-5:latest`; file check `{pickle, 58, ["sklearn"], True}`; original file `my_model.pkl`; Vertex model `projects/demo-project/locations/us-central1/models/iris-classifier`; labels, tags, owner from the form; `registered_at` ends with "Z" | Mock mode checks everything and writes nothing; region us-central1 → `us` registry |
+| MA1 | `test_list_models` | Model list | `GET /api/models` | 200; names `["iris-classifier", "churn-xgb", "lgbm-iris"]` (third name since `b69cff8`); first tags `["baseline"]`, labels `{"team": "fraud"}`; second aliases `["v2"]` | The two mock models, newest first |
+| MA2 | `test_register_new_version` | Mock registration | `post_model(SKLEARN)` (v2) | 200, REGISTERED; step names = `STEP_NAMES`; statuses DONE, DONE, 3 × "SKIPPED (mock mode)"; artifact location `gs://demo-bucket/registered-models/iris-classifier/v2/artifacts`; image `us-docker.pkg.dev/vertex-ai/prediction/sklearn-cpu.1-5:latest`; file check `{pickle, 58, ["sklearn"], True}`; original file `my_model.pkl`; `registration_method` "Method 1 (model file)" (since `59872e7`); Vertex model `projects/demo-project/locations/us-central1/models/iris-classifier`; labels, tags, owner from the form; `registered_at` ends with "Z" | Mock mode checks everything and writes nothing; region us-central1 → `us` registry |
 | MA3 | `test_existing_version_is_409` | Existing version | `version="v1"` | 409, "version v1 of iris-classifier already exists" | The mock `iris-classifier` has alias v1 |
 | MA4 | `test_csv_file_is_400` | Not a pickle | `b"feature,label\n1,2\n"` | 400, detail starts "Validate files: This is not a pickle" | Header check, step named |
 | MA5 | `test_lightgbm_needs_method_2` | Framework without a container | LightGBM 4.5.0 | 400, "Method 2" | `serving_image` |
 | MA6 | `test_bad_label_is_400` | Bad label | `labels="Team=x"` | 400, "Label key 'Team'" | `parse_labels` |
 | MA7 | `test_unsafe_file_is_400` | Unsafe pickle | `fake_pickle("os", "system")` as `evil.pkl` | 400, "unsafe code: os.system" | `check_unsafe` |
 | MA8 | `test_missing_file_is_422` | No file | `POST` with the form only | 422 | FastAPI's own validation: `file` is required |
+
+**test_custom_model_files.py (part 4b, commit `b417330`)**
+`GOOD_PREDICTOR` = a 13-line `predictor.py` that imports `os`, `lightgbm`, `numpy` and defines
+`load(artifacts_dir)` and `predict(model, instances)`. `IMAGE` =
+`asia-south1-docker.pkg.dev/my-project/mlops-repo/lgbm-iris` (no tag). `fake_pickle` as in
+`test_model_files.py`. Nothing is imported, run or unpickled.
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| CF1 | `test_good_predictor` | A valid predictor | `GOOD_PREDICTOR` | `{"size_bytes": len(GOOD_PREDICTOR), "functions": ["load", "predict"], "imports": ["lightgbm", "numpy", "os"]}` | Both functions top-level with enough arguments; imports sorted |
+| CF2 | `test_predictor_syntax_error` | Not valid Python | `b"def load(:\n"` | "predictor.py has a syntax error on line 1" | `ast.parse` raises `SyntaxError` with the line number |
+| CF3 | `test_predictor_needs_load_and_predict` | The contract | only `predict`; `predict(instances)`; `async def predict`; both inside a class | "must define load(artifacts_dir)"; "must define predict(model, instances)" ×2; "must define load" | Missing `load`; one argument is too few; `async def` and class methods don't count (`top_level_function`) |
+| CF4 | `test_predictor_bad_bytes` | Bad bytes | `b""`; `b"\xff\xfe"`; `b"x = 1\x00"`; 1 MB + 1 byte | "predictor.py is empty"; "must be UTF-8 text"; "predictor.py could not be read as Python"; "larger than 1 MB" | A null byte gives a `SyntaxError` with no line number on 3.11.4+; `MAX_PREDICTOR_BYTES` = 1 MB |
+| CF5 | `test_parse_requirements` | Pins → list | comment line, `lightgbm==4.6.0  # model`, blank, `NumPy==1.26.4`, `pandas[performance]==2.2.3`, `Light_GBM==1.0` | `[("lightgbm", "4.6.0"), ("numpy", "1.26.4"), ("pandas", "2.2.3"), ("light-gbm", "1.0")]`; first two as text `["lightgbm==4.6.0", "numpy==1.26.4"]` | Comments and blanks skipped, extras allowed, PEP 503 names (lowercase, `_` → `-`); `light-gbm` ≠ `lightgbm` |
+| CF6 | `test_bad_requirements` | Refused lines | `lightgbm`, `lightgbm>=4.0`; `-r x.txt`, `--index-url https://x`; `git+https://…`, `pkg @ https://…whl`; `numpy==1` twice; comments only | "line 1: write it as package==version" ×2; "options like -r, -e and --index-url are not allowed" ×2; "URLs and file paths are not allowed" ×2; "lists numpy twice"; "lists no packages" | Exact pins only, packages only from PyPI (D3) |
+| CF7 | `test_framework_pin` | Framework pinned at the Framework Version | LightGBM 4.6.0 + `lightgbm 4.6.0`; + only numpy; LightGBM 4.5.0 + 4.6.0; PyTorch 2.4.1 + nothing; Custom 1.0 + nothing | passes; "must pin lightgbm==4.6.0"; "pins lightgbm==4.6.0 but Framework Version is 4.5.0"; "must pin torch==2.4.1"; passes | `FRAMEWORK_PACKAGES` (PyTorch → `torch`); Custom has no package to check |
+| CF8 | `test_image_uri` | Container image URI | `IMAGE:v1`; `IMAGE@sha256:` + 64 × `a`; `gcr.io/p/i:1`, `docker.io/library/python:3.11`; `IMAGE`; `…/My-Project/…:v1` | returned unchanged ×2; "must be an Artifact Registry image" ×2; "needs a tag"; "must be an Artifact Registry image" | `<region>-docker.pkg.dev/<project>/<repo>/<image>` with `:tag` or `@sha256:`; project IDs are lowercase |
+| CF9 | `test_other_artifact` | A non-pickle artifact | `model.txt` + 10 bytes; `../x`; `model.txt` + empty | `{"file_type": "other", "size_bytes": 10}`; "Artifact file name"; "The file is empty" | Name pattern has no `/` or leading `.` (can't leave the folder); 4a's size check |
+| CF10 | `test_pickle_artifact` | A pickle artifact | `m.pkl` + `fake_pickle("os", "system")`; `m.pkl` + a sklearn pickle | "unsafe code: os.system"; `modules` `["sklearn"]` | `.pkl` / `.joblib` artifacts get 4a's scan with framework "Custom" |
+
+**test_custom_image.py (part 4b, commit `9a1cc44`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| CI1 | `test_build_python_version` | Base image version | `3.11.4`, `3.12`; `3.8`, `2.7` | `3.11`, `3.12`; "must be one of 3.9, 3.10, 3.11, 3.12" ×2 | major.minor, only versions with a base image (`BUILD_PYTHON_VERSIONS`) |
+| CI2 | `test_dockerfile_text` | The Dockerfile | `3.11` | first line `FROM mirror.gcr.io/library/python:3.11-slim`; has `RUN pip install --no-cache-dir -r requirements.txt google-cloud-storage==2.18.2`, `USER app`, `ENV AIP_HTTP_PORT=8080`; last line `CMD ["python", "server.py"]` | Mirror base image, pinned storage library for `server.py`, non-root user, Vertex's port |
+| CI3 | `test_build_context` | The `.tar.gz` | predictor text, `numpy==1.26.4\n`, `3.11` | files `Dockerfile`, `predictor.py`, `requirements.txt`, `server.py`; requirements text unchanged; `server.py` = `SERVER_FILE`; Dockerfile starts with the 3.11 `FROM` | Exactly what Cloud Build needs, with the real `serving/server.py` |
+| CI4 | `test_image_uri` | Image name | `asia-south1`, `demo-project`, `mlops-repo`, `lgbm-iris`, `v1` | `asia-south1-docker.pkg.dev/demo-project/mlops-repo/lgbm-iris:v1` | Artifact Registry format; tag = the version |
+| CI5 | `test_custom_paths` | GCS paths | `demo-bucket`, `lgbm-iris`, `v1`, `model.txt` | `artifact_uri` `gs://demo-bucket/registered-models/lgbm-iris/v1/artifacts`, `artifact_blob` `…/v1/artifacts/model.txt`, `source_uri` `gs://…/v1/source`, `predictor_blob`, `requirements_blob`, `context_blob` `…/v1/source/build-context.tar.gz`, `metadata_blob` `…/v1/metadata.json` | D5 layout; source kept out of the serving folder |
+
+**test_custom_image_build.py (part 4b, commit `7807fd4`)**
+`FakeClient` stands in for `CloudBuildClient`: it records the `create_build` request, returns an
+object whose `.metadata.build` has id `b-1` and log URL `https://log`, and hands out fake builds
+(`SimpleNamespace` with the real `cloudbuild_v1.Build.Status` values) from a list. `time.sleep` in
+`custom_image` is replaced by a no-op that counts calls. Every test calls
+`build_image("demo-project", "asia-south1", "demo-bucket", "registered-models/lgbm-iris/v1/source/build-context.tar.gz", "asia-south1-docker.pkg.dev/demo-project/mlops-repo/lgbm-iris:v1", "sa@demo-project.iam.gserviceaccount.com")`.
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| CB1 | `test_build_waits_until_success` | Polling until done | statuses QUEUED, WORKING, SUCCESS | returns `{"id": "b-1", "log_url": "https://log"}`; `get_build` 3 times; `sleep` 2 times; name `projects/demo-project/locations/asia-south1/builds/b-1` | Two "still running" reads, each followed by a sleep, then a final status; the regional build name (D8) |
+| CB2 | `test_failed_build_raises` | A failed build | WORKING, FAILURE with `status_detail` "step 0 failed" | `RuntimeError` "Build FAILURE: step 0 failed (build log: https://log)" | Not SUCCESS → error with the build log link |
+| CB3 | `test_create_build_request` | The request sent | SUCCESS | parent `projects/demo-project/locations/asia-south1`; `service_account` `projects/demo-project/serviceAccounts/sa@demo-project.iam.gserviceaccount.com`; `images` `[the image]`; `source.storage_source.object_` = the context path | Regional build, as the build account, pushes the image, reads the context from GCS |
+
+**test_custom_models_api.py (mock mode; part 4b, commit `b69cff8`)**
+A `TestCustomModelsApi` class whose autouse fixture sets `use_mock_data` True, `bucket`
+`demo-bucket`, `region` `us-central1`, `project_id` `demo-project`, `artifact_repo` `mlops-repo`.
+The real sample files are read from `examples/custom_model/`. `FORM` = `lgbm-iris`, "LightGBM
+iris", "Custom predictor sample", LightGBM 4.6.0, Python 3.11, `team=fraud`, tag `custom`,
+`rohit@example.com`, `v2`, QA; `post_custom(predictor, requirements, artifact, container_image,
+**changes)` posts it as multipart. `OWN_IMAGE` =
+`europe-west4-docker.pkg.dev/other-project/serving/lgbm:1.0`. Mock models now include `lgbm-iris`
+(v1).
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| CA1 | `test_register_with_built_image` | Mock registration, built image | `post_custom()` | 200, REGISTERED; names = `custom_models.STEP_NAMES`; statuses DONE, DONE, 4 × "SKIPPED (mock mode)"; `registration_method` "Method 2 (custom predictor)"; image `us-central1-docker.pkg.dev/demo-project/mlops-repo/lgbm-iris:v2`; "Built by Cloud Build"; `build` None; artifact / source locations `gs://demo-bucket/registered-models/lgbm-iris/v2/artifacts` / `…/source`; routes `/predict`, `/health`, 8080; `model.txt`; file check `{other, 48463}`; predictor check `{736, [load, predict], [lightgbm, numpy, os]}`; requirements `["lightgbm==4.6.0", "numpy==1.26.4"]`; labels, tags, framework from the form; Vertex model `projects/demo-project/locations/us-central1/models/lgbm-iris`; `registered_at` ends with "Z" | The real sample (48,463 and 736 bytes); mock mode checks everything and writes nothing |
+| CA2 | `test_register_with_own_image` | Own image | `container_image=OWN_IMAGE` | 200; step 4 "SKIPPED (own image)"; `serving_image` = `OWN_IMAGE`; "Provided by user" | Any Artifact Registry image with a tag is accepted, no build |
+| CA3 | `test_existing_version_is_409` | Existing version | `version="v1"` | 409, "version v1 of lgbm-iris already exists" | The mock `lgbm-iris` has alias v1 |
+| CA4 | `test_predictor_without_predict_is_400` | Contract | predictor `b"def load(d):\n    return d\n"` | 400, starts "Validate files: predictor.py must define predict(model, instances)" | `check_predictor`, step named |
+| CA5 | `test_unpinned_requirement_is_400` | Unpinned line | `b"lightgbm>=4.0\nnumpy==1.26.4\n"` | 400, "requirements.txt line 1: write it as package==version" | `parse_requirement_line` |
+| CA6 | `test_framework_version_mismatch_is_400` | Pin vs form | `framework_version="4.5.0"` | 400, "pins lightgbm==4.6.0 but Framework Version is 4.5.0" | `check_framework_pin` |
+| CA7 | `test_non_artifact_registry_image_is_400` | Wrong registry | `container_image="gcr.io/p/i:1"` | 400, "must be an Artifact Registry image" | `check_image_uri` |
+| CA8 | `test_old_python_needs_own_image` | Python 3.8 | `python_version="3.8"`; same + `OWN_IMAGE` | 400 "To build an image, Python Version must be one of"; 200 | Only a build needs a known base image |
+| CA9 | `test_missing_requirements_file_is_422` | No requirements file | request without `requirements_file` | 422 | FastAPI's own validation: the file is required |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -2202,6 +2570,74 @@ sent as `model.pkl` → 400 `{"detail": "Validate files: This is not a pickle or
 (compressed joblib files are not supported: save with joblib.dump(model, path) without
 compress)"}`, before any cloud call.
 
+**Fresh outputs for Part 4b (3 Nov 2026, about 01:27 IST, commit `7807fd4`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17, pytest 9.1.1, fastapi 0.162.0,
+google-cloud-build 3.42.0, google-cloud-storage 3.17.1, google-cloud-aiplatform 2.6.0) with the real `config.yaml` present (the backend tests switch to mock mode
+or use a fake Cloud Build client; no Google calls in pytest).
+
+`.venv/bin/pytest backend sdk -q`
+```
+........................................................................ [ 55%]
+.........................................................                [100%]
+...
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+129 passed, 14 warnings in 9.15s
+```
+Same 14 warnings as before (Google's Python 3.11 `FutureWarning`s and Starlette's httpx notice),
+none from our code.
+
+`.venv/bin/pytest backend/tests/test_custom_model_files.py backend/tests/test_custom_image.py backend/tests/test_custom_image_build.py backend/tests/test_custom_models_api.py -v -p no:warnings` (the 27 new tests by name)
+```
+backend/tests/test_custom_model_files.py::test_good_predictor PASSED     [  3%]
+backend/tests/test_custom_model_files.py::test_predictor_syntax_error PASSED [  7%]
+backend/tests/test_custom_model_files.py::test_predictor_needs_load_and_predict PASSED [ 11%]
+backend/tests/test_custom_model_files.py::test_predictor_bad_bytes PASSED [ 14%]
+backend/tests/test_custom_model_files.py::test_parse_requirements PASSED [ 18%]
+backend/tests/test_custom_model_files.py::test_bad_requirements PASSED   [ 22%]
+backend/tests/test_custom_model_files.py::test_framework_pin PASSED      [ 25%]
+backend/tests/test_custom_model_files.py::test_image_uri PASSED          [ 29%]
+backend/tests/test_custom_model_files.py::test_other_artifact PASSED     [ 33%]
+backend/tests/test_custom_model_files.py::test_pickle_artifact PASSED    [ 37%]
+backend/tests/test_custom_image.py::test_build_python_version PASSED     [ 40%]
+backend/tests/test_custom_image.py::test_dockerfile_text PASSED          [ 44%]
+backend/tests/test_custom_image.py::test_build_context PASSED            [ 48%]
+backend/tests/test_custom_image.py::test_image_uri PASSED                [ 51%]
+backend/tests/test_custom_image.py::test_custom_paths PASSED             [ 55%]
+backend/tests/test_custom_image_build.py::test_build_waits_until_success PASSED [ 59%]
+backend/tests/test_custom_image_build.py::test_failed_build_raises PASSED [ 62%]
+backend/tests/test_custom_image_build.py::test_create_build_request PASSED [ 66%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_register_with_built_image PASSED [ 70%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_register_with_own_image PASSED [ 74%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_existing_version_is_409 PASSED [ 77%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_predictor_without_predict_is_400 PASSED [ 81%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_unpinned_requirement_is_400 PASSED [ 85%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_framework_version_mismatch_is_400 PASSED [ 88%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_non_artifact_registry_image_is_400 PASSED [ 92%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_old_python_needs_own_image PASSED [ 96%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_missing_requirements_file_is_422 PASSED [100%]
+============================== 27 passed in 5.89s ==============================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+Exit code 0 (oxlint prints nothing when there is nothing to report). The UI piece (`8389536`)
+was also built with `vite build` into a temporary folder on 2 Nov: exit 0, with the same Recharts
+chunk-size warning.
+
+**curl** against the backend already running on port 8000 in **real mode** (`use_mock_data:
+false`, company ADC; read-only, `Model.list` is free):
+| Command | HTTP | Key fields in the JSON |
+|---|---|---|
+| `curl -s http://localhost:8000/api/models` | 200 (0.35 s) | **two rows**, newest first. `lgbm-iris`: `version_id` "2", `version_aliases` `["v2", "default"]`, `framework` lightgbm, `environment` qa, `labels` `{"team": "dataops"}`, `tags` `["custom"]`, `artifact_uri` `gs://<BUCKET>/registered-models/lgbm-iris/v2/artifacts`, `serving_image` `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/lgbm-iris:v1` (v2 uses the v1 image), `version_description` "Owner: <OWNER_EMAIL> \| Framework: LightGBM 4.6.0 \| Python 3.11 \| Environment: QA", `create_time` 2026-11-02T16:26:20Z, `version_create_time` 2026-11-02T19:27:36Z. `iris-classifier`: unchanged from 4a (v2 default, `sklearn-cpu.1-5:latest`) |
+
+Earlier read-only check of piece 4 (temporary uvicorn on :8001 with the real `config.yaml`,
+2 Nov): a `POST /api/models/custom` with `requirements.txt` sent as `predictor_file` → 400
+`{"detail": "Validate files: predictor.py has a syntax error on line 1: invalid syntax"}`, before
+any cloud call; `GET /api/models` on :8001 returned the same models as :8000.
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -2220,6 +2656,7 @@ compress)"}`, before any cloud call.
 | 3a | S1–S16 (53 in total with `backend`; all pass, 31 Oct) | lint clean, no frontend change (31 Oct) | not run on 31 Oct (uvicorn not running; no backend change) | Details dialog on the running 31 Oct run: PENDING steps listed with "-", `log_level` DEBUG in the parameters (31 Oct) | Compile + spec check of `sample_pipeline.json` (31 Oct); one real `--fail --debug` run, 5 SDK lines read back with `gcloud logging read` (31 Oct); see 6.4 items 12–13 |
 | 3b | L1–L12, A1–A7 (logs) (72 in total; all pass, 1 Nov) | lint clean and build OK after every frontend piece; fresh lint + build 1 Nov | Real route on a temporary uvicorn :8001 after `21faff2` (169 entries) and before / after `ff2c2da` (9.07 / 6.92 s → 5.42 / 4.33 s); real-mode curl on :8000 (1 Nov, 6.2) | Built-in browser 1366×900: rows, chips, filters, run switch, payload dialog, Cost Analysis after the `RunPicker` move, no console errors (1 Nov); filter numbers checked in node with the real `filterEntries` on the real entries | `gcloud logging read` of the run's filter → 169 entries, same as the portal; "Open in Cloud Logging" → Logs Explorer with the same query and the same 169 results and counts (1 Nov); see 6.4 items 14–15 |
 | 4a | MF1–MF10, MM1–MM12, MA1–MA8 (102 in total; all pass, 1 Nov) | lint clean after every piece; build OK (1 Nov) | Temporary uvicorn :8001 in real mode after `4442488`: empty list, 400 for a renamed text file before any cloud call; real-mode curl on :8000 after the registrations: one row, v2 default (1 Nov, 6.2) | Built-in browser 1366×900 in mock mode: 2 mock models, v2 with 2 DONE + 3 SKIPPED and every metadata row, v1 409, four 400 messages, no console errors (1 Nov) | Real v1 and v2 registrations of the 999-byte sample and the 409 for v1 again, checked with `gcloud ai models describe` / `list-version` and `gcloud storage ls` / `cat` (1 Nov); see 6.4 items 16–19 |
+| 4b | CF1–CF10, CI1–CI5, CB1–CB3, CA1–CA9; MA1–MA2 updated (129 in total; all pass, 3 Nov) | lint clean after every piece; `vite build` OK after the UI piece (2 Nov) | Temporary uvicorn :8001 in real mode after `b69cff8`: 400 "predictor.py has a syntax error" before any cloud call, same list as :8000; real-mode curl on :8000 after the registrations: `lgbm-iris` v2 default on the v1 image (3 Nov, 6.2) | Mock-mode browser check of the method switch and Method 2 screens was left to the chat after `8389536` (outputs not saved here) | Local Docker run of the sample image; unpinned requirements → 400; v1 built by Cloud Build (64 s), v2 with own image, v1 again → 409, each checked with `gcloud`; the pre-fix 404 / clean-up race (2–3 Nov); see 6.4 items 20–27 |
 
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
@@ -2230,7 +2667,7 @@ or cost money, were **not** re-run; they say "Ran successfully on …" with the 
 Read-only checks (list / describe / show, dry runs) were re-run by Rohit on 30 Oct 2026 at
 about 13:55 IST (repo at `daec022`); their outputs are under **R1–R17**, with real IDs, accounts
 and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026, items 14–15
-(Part 3b) and items 16–19 (Part 4a) on 1 Nov 2026.
+(Part 3b) and items 16–19 (Part 4a) on 1 Nov 2026, items 20–27 (Part 4b) on 2–3 Nov 2026.
 
 1. **gcloud profiles.**
    History: `gcloud config configurations create company`, `gcloud config configurations rename default --new-name=trial`, `gcloud config set account <COMPANY_ACCOUNT>`, `gcloud config set project <COMPANY_PROJECT_ID>`, `gcloud config set ai/region asia-south1` (27 Oct); `gcloud config configurations activate trial|company`, `gcloud config list`, `gcloud config get project` (27–29 Oct).
@@ -2571,6 +3008,75 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     Ran successfully on 1 Nov 2026: portal "Vertex version 2", table "v2, default (#2)";
     `list-version` → `iris-classifier@1` and `@2`; `@1`'s aliases → `v1` (the default moved to
     v2); GCS has `v1/` and `v2/`, each with `artifacts/model.pkl` + `metadata.json`.
+20. **The build service account and its three rights (Part 4b, piece 0).**
+    Commands (2 Nov, laptop terminal, company profile): `gcloud iam service-accounts create
+    mlops-build-sa`; `storage.objectViewer` on `gs://<BUCKET>` and `artifactregistry.writer` on
+    `mlops-repo` with `add-iam-policy-binding` (the same bindings as `setup.sh` section 6, run by
+    Rohit); `logging.logWriter` on the project, granted by the owner. Check:
+    - `gcloud projects get-iam-policy <PROJECT_ID> --flatten="bindings[].members" --filter="bindings.members:mlops-build-sa"`
+    Meant to prove: the build runs with only the three rights of D2.
+    Ran successfully on 2 Nov 2026: the two binding commands printed the new bindings; the
+    project-level check lists `roles/logging.logWriter` for `mlops-build-sa`. The log role was
+    first added to Rohit's own account by mistake, then fixed by the owner. Free.
+21. **Local Docker build and run of the sample image (Part 4b, piece 0).**
+    Action: build context made with `custom_image.build_context` from the sample
+    `predictor.py` / `requirements.txt`, then `docker build` and `docker run` with
+    `LOCAL_ARTIFACTS_DIR` pointing at the folder holding `model.txt`; `GET /health` and a
+    `POST /predict` with three iris rows. The Docker daemon had to be started first
+    (`sudo systemctl start docker`).
+    Meant to prove: the Dockerfile, `server.py` and the sample predictor work before paying for a
+    cloud build.
+    Ran successfully on 2 Nov 2026: build 57 s; `{"status": "ok"}`; `{"predictions": [0, 1, 2]}`;
+    image 567 MB unpacked. Free (local only).
+22. **Unpinned requirements are refused (Part 4b, real check 1).**
+    Action: in the portal (real mode), Method 2 with `backend/requirements.txt` as the
+    requirements file.
+    Meant to prove: validation runs before any cloud call (D3).
+    Ran successfully on 2 Nov 2026: 400 "Validate files: requirements.txt line 5: write it as
+    package==version, e.g. numpy==1.26.4". Nothing uploaded or built. Free.
+23. **First v1 tries: the Cloud Build 404 (Part 4b, real check 2 before `7807fd4`).**
+    Action: in the portal, `lgbm-iris` v1 with no container image. Then `gcloud builds list
+    --region=<REGION>` and `gcloud builds describe <BUILD_ID> --region=<REGION>`.
+    Meant to prove: the build path works end to end.
+    What happened on 2 Nov 2026: the portal showed "Build container image failed: 404 Requested
+    entity was not found" although `gcloud builds describe` showed status SUCCESS (62 s). Over the
+    tries, 5 builds: 3 SUCCESS (images pushed) and 2 FAILURE with `FETCH_SOURCE_FAILED` after 19 s,
+    because the portal took the 404 as a failure and its clean-up deleted `build-context.tar.gz`
+    while Cloud Build was still starting. Fixed in `7807fd4` (D8). Cost: a few build-minutes,
+    inside the free tier.
+24. **v1 with a Cloud Build image (Part 4b, real check 2 after `7807fd4`).**
+    Action: in the portal, `lgbm-iris` v1: LightGBM 4.6.0, Python 3.11, QA, label
+    `team=dataops`, tag `custom`, the three sample files, no container image → "Register model".
+    Then `gcloud ai models describe lgbm-iris --region=<REGION>` and `gcloud storage ls -r
+    gs://<BUCKET>/registered-models/lgbm-iris/`.
+    Meant to prove: all six steps really ran and Vertex AI has a custom container model.
+    Ran successfully on 2 Nov 2026: portal 6 × DONE, build SUCCESS in 64 s (`<BUILD_ID>`), Vertex
+    version 1. `describe`: `containerSpec` `imageUri`
+    `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/lgbm-iris:v1`, `healthRoute` `/health`,
+    `predictRoute` `/predict`, `containerPort` 8080; labels `custom: ''`, `environment: qa`,
+    `framework: lightgbm`, `managed-by: mlops-portal`, `team: dataops`; `versionAliases` `v1` +
+    `default`; `versionId` '1'. `ls`: `v1/artifacts/model.txt`, `v1/source/build-context.tar.gz`,
+    `v1/source/predictor.py`, `v1/source/requirements.txt`, `v1/metadata.json`. About $0.006
+    (one ~1-minute build, inside the free tier).
+25. **v2 with Rohit's own image (Part 4b, real check 3).**
+    Action: the same form with Version `v2` and the container image
+    `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/lgbm-iris:v1`. Then `gcloud ai models
+    list-version lgbm-iris --region=<REGION>` and `gcloud storage ls -r
+    gs://<BUCKET>/registered-models/lgbm-iris/v2/`.
+    Meant to prove: an own image skips the build and becomes a new Vertex version.
+    Ran successfully on 3 Nov 2026: step 4 "SKIPPED (own image)", Image Source "Provided by
+    user", Vertex version 2; `list-version` → `lgbm-iris@1` and `@2`; `v2/` has
+    `artifacts/model.txt`, `source/predictor.py`, `source/requirements.txt` and `metadata.json`,
+    and no `build-context.tar.gz`. Free.
+26. **v1 again (Part 4b, real check 4).**
+    Action: submit the v1 form again, then `gcloud builds list --region=<REGION>`.
+    Meant to prove: a registered version can't be reused, and nothing is built for it.
+    Ran successfully on 3 Nov 2026: 409 "Upload to Cloud Storage: version v1 of lgbm-iris already
+    exists (registered versions can't be overwritten)" at once; the newest build in the list is
+    unchanged. Free.
+27. **Clean-up of the untagged images (Part 4b).**
+    Action: Rohit deleted the untagged images that the pre-fix builds of item 23 had pushed.
+    Result: `mlops-repo` keeps `lgbm-iris:v1`, which both registered versions use, for Part 5.
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -2581,8 +3087,12 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. |
 | `logs.read_log_entries` (the real Cloud Logging call) | No automated test: it needs real Cloud Logging. Covered by the real curl checks (169 entries on the 31 Oct run, 119 on an older run; 6.2) and the `gcloud` count (6.4 item 14); every function around it is unit-tested (L1–L12) and the route runs in mock mode (A1–A7 (logs)), including its 502 path. |
 | Log Viewer browser logic (`filterEntries`, `severityRank`, `uniqueTaskNames`) | Frontend, like the row below; the expected counts were checked once in node with the real functions on the real run's 169 entries, and again by hand in the browser. A small JS test runner would be the next step if the frontend gets tests. |
-| `models.py` real Google calls: `upload_model_file`, `find_parent_model`, `register_in_vertex`, `write_metadata`, `real_registration` (409 / clean-up / 502 paths), `model_to_dict` and the real `list_models` | Like 2b's BigQuery query, they need real Cloud Storage and Vertex AI; checked live (6.4 items 17–19: v1, the 409, v2, each confirmed with `gcloud`; 6.2 curl of the real list). Every rule around them is unit-tested (MF, MM) and the routes run in mock mode (MA1–MA8). Fakes for `storage` / `aiplatform` would be the next tests, mainly for the clean-up path. |
+| `models.py` real Google calls: `upload_model_file`, `find_parent_model`, `register_in_vertex`, `write_metadata`, `real_registration` (409 / clean-up / 502 paths), `version_folder_used`, `model_to_dict` (now a pure function in `model_metadata.py`, still without a unit test) and the real `list_models` | Like 2b's BigQuery query, they need real Cloud Storage and Vertex AI; checked live (6.4 items 17–19: v1, the 409, v2, each confirmed with `gcloud`; 6.2 curl of the real list). Every rule around them is unit-tested (MF, MM) and the routes run in mock mode (MA1–MA8). Fakes for `storage` / `aiplatform` would be the next tests, mainly for the clean-up path. |
 | Model Registry frontend (`ModelRegistry.jsx`, `ModelForm.jsx`, `RegistrationStatus.jsx`, `ModelTable.jsx`, `readJson` / `postForm`) | No frontend tests, like the row below; clicked through in mock mode (every message) and used for the real registrations. |
+| `custom_models.py` real Google calls: `upload_step`, `upload_sources`, `delete_blobs`, `real_custom_registration` (409 / clean-up / 502 paths) | Same reason as the `models.py` row: they need real Cloud Storage, Cloud Build and Vertex AI. Checked live (6.4 items 22–26). The Cloud Build call itself has fake-client tests (CB1–CB3), every check is unit-tested (CF, CI) and the route runs in mock mode (CA1–CA9). A fake `storage` client for the clean-up path is the next test. |
+| `serving/server.py` (the prediction server inside the image) | Runs only inside the container; checked by the local Docker run (6.4 item 21: `/health` ok, predictions [0, 1, 2]). `read_instances` is a pure function and the cheap next unit test. |
+| A user's own container image | Checked by URI format only; Vertex pulls it at deploy time, so Part 5's deploy is the real test. |
+| Method 2 frontend (`CustomModelFiles.jsx`, the method switch, the new status rows) | No frontend tests, like the other sections; used for the real registrations (6.4 items 22–26). |
 | `config.py` (missing `config.yaml` message) | Small and seen by hand; low risk. |
 | All frontend files (`App.jsx`, sections, `api.js`, `format.js`, `csv.js`) | The PRD asks for unit tests for core backend functionality; the frontend is checked by lint, build and clicking through every screen. |
 | `setup.sh` | Infrastructure script that creates cloud resources; verified by running it for real (6.4). |
@@ -2613,12 +3123,13 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (102 tests: 86 backend + 16 SDK, all mock / pure, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
-7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing); `false` → Vertex AI, BigQuery, Cloud Logging and Cloud Storage via ADC.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (129 tests: 113 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing); `false` → Vertex AI, BigQuery, Cloud Logging, Cloud Storage and Cloud Build via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug]`. `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
 9. Read a run's logs: in the portal, **Log Viewer** → pick the run (or `curl -s http://localhost:8000/api/logs/<JOB_ID>`); "Open in Cloud Logging" opens Logs Explorer with the same filter. Only the SDK lines, with gcloud (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. Saving gcloud output: `| cat > file` (snap gcloud can't write with `> file`).
 10. Install the SDK elsewhere: `pip install ./sdk` (package `mlops-logger`, then `import mlops_logger`).
 11. Register a model (free): portal → **Model Registry** → fill the form, choose a `.pkl` / `.joblib` (Scikit-Learn or XGBoost; save joblib without `compress`), "Register model". Same Model Name + a new Version = a new Vertex version. List: `curl -s http://localhost:8000/api/models`. Check (Rohit runs): `gcloud ai models list-version <model-name> --region=asia-south1`, `gcloud storage ls -l -r gs://<BUCKET>/registered-models/`.
+12. Register with a custom predictor (Method 2): portal → **Model Registry** → "Method 2: custom predictor" → `predictor.py` (top-level `load(artifacts_dir)` and `predict(model, instances)`), `requirements.txt` (every package `==`, the framework at its Framework Version), the model artifact; leave the image empty for a Cloud Build build (~1 min, ~$0.006; Python 3.9–3.12) or give an Artifact Registry image with a tag (free). Sample: `examples/custom_model/`. Needs `build_service_account` in `config.yaml` and `setup.sh` section 6. Builds (Rohit runs): `gcloud builds list --region=<REGION>`.
 
 ### PRD coverage checklist
 **Module 1: Pipeline Dashboard**
@@ -2691,31 +3202,34 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 **Module 4: Model Registration (Method 1: Part 4a; Method 2: Part 4b)**
 | PRD bullet | State | File |
 |---|---|---|
-| Simple interface to register models in Vertex AI Model Registry | Done for Method 1 | `ModelRegistry.jsx`, `ModelForm.jsx`, `models.py` |
+| Simple interface to register models in Vertex AI Model Registry | Done (one section, Method 1 / Method 2 switch) | `ModelRegistry.jsx`, `ModelForm.jsx`, `CustomModelFiles.jsx`, `models.py`, `custom_models.py` |
 | Method 1: upload Pickle (.pkl) / Joblib (.joblib) | Done (Scikit-Learn and XGBoost, which have prebuilt containers; compressed joblib rejected with a message) | `model_files.py`, `models.py` `register_model` |
-| Method 2: custom prediction script, requirements file, optional container | Pending (Part 4b) | – |
+| Method 2: custom prediction script, requirements file, optional container | Done (script parsed with `ast`, exact `==` pins, framework pin, artifact; optional Artifact Registry image) | `custom_model_files.py`, `custom_models.py` `register_custom_model` |
+| Method 2: package the artifacts | Done (build context → Cloud Build image with `serving/server.py`, or the user's image; files in GCS `artifacts/` + `source/`) | `custom_image.py`, `upload_sources` |
+| Method 2: register as a Vertex AI Custom Model | Done (custom container: image, `/predict`, `/health`, port 8080; same versions and labels as Method 1) | `models.register_in_vertex` |
 | Metadata: Model Name, Display Name, Description | Done (Vertex model ID, display name, description) | `check_form`, `register_in_vertex` |
 | Metadata: Framework, Framework Version, Python Version | Done (`framework` label; versions in `version_description`; serving image from the framework version) | `build_labels`, `version_description`, `serving_image` |
 | Metadata: Artifact Location | Done (set by the portal: `gs://<BUCKET>/registered-models/<model>/<version>/artifacts`) | `model_paths` |
 | Metadata: Labels, Tags | Done (tags = labels with an empty value) | `parse_labels`, `parse_tags`, `build_labels`, `split_labels` |
 | Metadata: Owner, Version, Environment (Dev / QA / Prod) | Done (owner in `version_description`; version alias; `environment` label) | `check_form`, `register_in_vertex` |
 | All metadata stored | Done (`metadata.json` with all 12 fields + Vertex IDs + file check + time) | `build_metadata`, `write_metadata` |
-| Frameworks: Scikit-Learn, XGBoost, LightGBM, CatBoost, PyTorch, TensorFlow, Custom | Partial: all 7 in the form; Method 1 registers Scikit-Learn and XGBoost, the other five get a 400 pointing to Method 2 | `FRAMEWORKS`, `FRAMEWORK_LABELS`, `SERVING_IMAGES` |
-| Workflow 1. Upload artifacts | Done | `ModelForm.jsx` file picker, `postForm` |
-| Workflow 2. Validate files | Done (extension, size, header, unsafe imports, framework classes; never unpickled) | `model_files.py`, `check_form` |
-| Workflow 3. Upload artifacts to Cloud Storage | Done (no overwrite: `if_generation_match=0`) | `upload_model_file` |
-| Workflow 4. Register model in Vertex AI Model Registry | Done (new versions via `parent_model`, newest default) | `register_in_vertex` |
-| Workflow 5. Display registration status | Done (five steps with chips; errors name their step) | `RegistrationStatus.jsx`, `steps` |
-| Workflow 6. Store model metadata | Done (`metadata.json` next to the artifacts) | `write_metadata` |
+| Frameworks: Scikit-Learn, XGBoost, LightGBM, CatBoost, PyTorch, TensorFlow, Custom | Done: all 7 in the form; Method 1 registers Scikit-Learn and XGBoost, every framework can use Method 2 (its package must be pinned; Custom has no pin check); a LightGBM model was registered for real | `FRAMEWORKS`, `FRAMEWORK_LABELS`, `SERVING_IMAGES`, `FRAMEWORK_PACKAGES` |
+| Workflow 1. Upload artifacts | Done (Method 2: three files + optional image) | `ModelForm.jsx` file picker, `CustomModelFiles.jsx`, `postForm` |
+| Workflow 2. Validate files | Done (Method 1: extension, size, header, unsafe imports, framework classes, never unpickled; Method 2: `ast`, pins, framework pin, artifact, image URI, never run) | `model_files.py`, `custom_model_files.py`, `check_form` |
+| Workflow 3. Upload artifacts to Cloud Storage | Done (version-folder guard + `if_generation_match=0`; clean-up on failure) | `upload_model_file`, `upload_sources`, `version_folder_used` |
+| Workflow 4. Register model in Vertex AI Model Registry | Done (new versions via `parent_model`, newest default; Method 2 adds "Build container image" before it) | `register_in_vertex`, `build_image` |
+| Workflow 5. Display registration status | Done (five steps for Method 1, six for Method 2; errors name their step; build log link) | `RegistrationStatus.jsx`, `steps` |
+| Workflow 6. Store model metadata | Done (`metadata.json` next to the artifacts; Method 2 adds image, build, routes, predictor check, requirements) | `write_metadata`, `custom_record` |
 
 **Modules 5–6:** every bullet Pending (placeholder sections only).
 
-**Deliverables:** 1 Source code: Partial (Modules 1–3, Module 4 Method 1). 2 Logging SDK: Done
+**Deliverables:** 1 Source code: Partial (Modules 1–4). 2 Logging SDK: Done
 (`sdk/`, pip-installable, 16 tests; used by the sample pipeline). 3 Infra /
 config docs: Partial (`setup.sh`, `config.example.yaml`, these notes). 4 Deployment
 instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
-(`config.example.yaml`). 7 Unit tests: Partial (102 tests: 37 for Module 2, 16 for the SDK,
-19 for the Log Viewer backend, 30 for Model Registration; none yet for Module 1 mapping).
+(`config.example.yaml`). 7 Unit tests: Partial (129 tests: 37 for Module 2, 16 for the SDK,
+19 for the Log Viewer backend, 57 for Model Registration (30 Method 1, 27 Method 2); none yet for
+Module 1 mapping).
 
 ### Numbers and design decisions to know by heart
 - **Pricing (asia-south1, USD/h, checked 29 Oct 2026):** e2-highmem-2 and e2-standard-4: $0.0301 per vCPU, $0.00404 per GB; n1-standard-4: $0.0436 per vCPU, $0.00585 per GB; NVIDIA T4 $0.4715; pd-ssd $0.000321 per GB; default disk 100 GB pd-ssd; run fee $0.03 per run.
@@ -2735,10 +3249,12 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 - **SDK-only filters (gcloud / Logs Explorer):** one run `jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"`; one task `jsonPayload.component.task_name="<task>"`; level `severity>=WARNING`. The Log Viewer itself selects a run by resource labels instead (below).
 - **Log Viewer filter:** `(resource.type="aiplatform.googleapis.com/PipelineJob" AND resource.labels.pipeline_job_id="<JOB_ID>") OR (resource.type="ml_job" AND (resource.labels.job_id="<step 1>" OR …))`; the API call adds `timestamp>="<create_time>" AND (…)` (else the client reads only the last 24 hours). OR binds tighter than AND, so every group is bracketed.
 - **Log Viewer numbers (real failed run 31 Oct):** **169** entries, only **5** SDK lines; the uncaught traceback = **15** separate ERROR lines (the SDK: 1 entry with `stack_trace`); older run before the SDK: **28** "errors" of 119, none real; cap **500** newest per run, shown oldest first; page size **50 → 500** cut a load from ~7–9 s to ~4–5 s (the rest is Cloud Logging's ~2 s query); 163 distinct `insertId`s of 169 → row key `insert_id` + `timestamp`.
-- **Model Registration (4a):** **102** tests (30 for Module 4); real sample model **999 bytes** (0c's `model.pkl`, scikit-learn 1.5.2) → File Check "pickle, 999 bytes, modules: numpy, sklearn"; serving image **`sklearn-cpu.1-5`** (`<us|europe|asia>-docker.pkg.dev/vertex-ai/prediction/<sklearn-cpu|xgboost-cpu>.<major>-<minor>:latest`; sklearn 0.20–1.6, xgboost 0.82–2.1, listed 1 Nov 2026); max file **100 MB**; pickle header `0x80` + protocol 2–5; `metadata.json` 952 bytes.
+- **Model Registration (4a):** 30 tests for Method 1 (MF, MM, MA); real sample model **999 bytes** (0c's `model.pkl`, scikit-learn 1.5.2) → File Check "pickle, 999 bytes, modules: numpy, sklearn"; serving image **`sklearn-cpu.1-5`** (`<us|europe|asia>-docker.pkg.dev/vertex-ai/prediction/<sklearn-cpu|xgboost-cpu>.<major>-<minor>:latest`; sklearn 0.20–1.6, xgboost 0.82–2.1, listed 1 Nov 2026); max file **100 MB**; pickle header `0x80` + protocol 2–5; `metadata.json` 952 bytes.
 - **Where metadata lives:** Model Name = Vertex model ID; Version = version alias (Vertex adds `default` to the newest); Framework / Environment = labels (+ `managed-by=mlops-portal`); Tags = labels with an empty value; Owner, Framework Version, Python Version = `version_description`; everything (12 PRD fields + Vertex IDs) = `metadata.json`. Labels: key 1–63 starting with a lowercase letter, value 0–63, a–z 0–9 `_` `-`, max 64.
 - **GCS layout:** `gs://<BUCKET>/registered-models/<model>/<version>/artifacts/model.pkl|model.joblib` + `…/<version>/metadata.json`; upload with `if_generation_match=0` → 409 for an existing version.
 - **Model status codes:** 400 "Validate files: …" (form or file), 409 version exists, 502 "<step> failed: …", 422 no file (FastAPI).
+- **Model Registration Method 2 (4b):** **129** tests in total (27 new: CF10, CI5, CB3, CA9). Sample `lgbm-iris`: `predictor.py` **736 bytes**, `model.txt` **48,463 bytes**, `lightgbm==4.6.0` + `numpy==1.26.4`; local image **567 MB**, local build 57 s, predictions **[0, 1, 2]**. Cloud Build: **64 s** for the real v1 build; **$0.006 per build-minute** (`e2-standard-2`), **2,500 free build-minutes/month** per billing account; Artifact Registry **0.5 GB/month free**, then ~$0.10/GB-month. Timeouts: build 1,200 s (20 min), the portal waits up to 25 min, polling every **10 s**. Limits: predictor 1 MB, requirements 100 KB, artifact 100 MB, Python 3.9–3.12 for a build.
+- **Method 2 contract:** `predictor.py` with top-level `load(artifacts_dir)` and `predict(model, instances)` (returns a list); every image answers **`POST /predict`** and **`GET /health`** on port **8080**; request `{"instances": [...]}`, answer `{"predictions": [...]}`; model files from `AIP_STORAGE_URI`. GCS: `registered-models/<model>/<version>/artifacts/<file>`, `source/predictor.py`, `source/requirements.txt`, `source/build-context.tar.gz` (only when built), `metadata.json`. Image: `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/<model>:<version>`. Steps: Upload artifacts, Validate files, Upload to Cloud Storage, **Build container image**, Register, Store metadata.
 - **Severity:** always the entry's `severity` (DEFAULT if missing), never `jsonPayload.levelname`; the filter is a minimum (DEFAULT < DEBUG < INFO < NOTICE < WARNING < ERROR < CRITICAL < ALERT < EMERGENCY).
 
 ### Security points
@@ -2750,6 +3266,9 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 - Claude Code never runs gcloud / bq / gsutil or anything that costs money (`CLAUDE.md`).
 - Uploaded models are **never unpickled** on the server: `model_files.py` reads the opcodes with `pickletools`, rejects imports of `os`, `subprocess`, `sys`, `socket`, `builtins.eval` / `exec` / `getattr` / `open` and similar, and checks the framework's classes are inside. Vertex AI loads the file in its own isolated serving container; only IAM-authenticated users can upload.
 - A registered version's file can't be overwritten (`if_generation_match=0`, checked by Google); invalid labels are rejected, never rewritten.
+- Method 2: the portal **never imports or runs** `predictor.py` (only `ast.parse`); requirements must be exact `==` pins from PyPI (no `-r`, `-e`, `--index-url`, URLs or paths); artifact names can't contain `/` or start with `.`.
+- Cloud Build runs as its own service account **`mlops-build-sa`** with three rights only (`storage.objectViewer` on our bucket, `artifactregistry.writer` on `mlops-repo`, `logging.logWriter`), because `pip install` can run package code; not the default build account, not the Compute default account (Editor). The built image runs as a non-root user.
+- Own images must be Artifact Registry images pinned by tag or digest; the version-folder guard stops one method from reusing a version the other registered.
 
 ### Known limitations (with an honest answer)
 | Limitation | Honest answer |
@@ -2763,7 +3282,7 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
 | No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests, the SDK 16, the Log Viewer backend 19 and Model Registration 30; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
 | Billing export lags up to a day | Screen shows "No billing rows for this run yet" instead of an error. |
-| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–4a. |
+| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–4b. |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
 | Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. |
 | SDK `machine_type` is null inside Vertex steps | The metadata server returns nothing there (steps run on a GKE node); the portal's details view shows the machine type from the step's custom job. |
@@ -2784,7 +3303,14 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 | The mock list doesn't change after a mock registration | Mock mode checks everything but writes nothing; the result screen shows what would be stored. |
 | Compressed joblib files are rejected | They can't be scanned without decompressing; the message says to save with `joblib.dump(model, path)` without `compress`. |
 | Registration runs inside the request (about a minute) | Fine for one user; `sync=True` keeps it simple and the UI shows a progress bar. A job queue would be the production step. |
-| `models.py` 235 lines, `model_metadata.py` 203 | Over the ~200-line rule on purpose (D7): keyword arguments one per line, and constants with their source comments. |
+| `models.py` 230 lines, `model_metadata.py` 226, `custom_models.py` 217 | Over the ~200-line rule on purpose (4a D7, 4b D6): keyword arguments one per line, constants with their source comments, and Method 2's steps kept in one readable file. |
+| An own container image is not checked until deploy | Only its URI format is checked; Vertex pulls the image when it is deployed (Part 5), so a wrong image shows up there. Built images are checked by the Dockerfile and the local Docker run. |
+| No prediction on Vertex yet | Registration only; Part 5 deploys `lgbm-iris` to an endpoint. |
+| Method 2 runs inside the request (~2–3 min with a build) | One request does upload, build and register; if the browser drops, the server still finishes. A job queue with polling would be the production step. |
+| Cloud Build / Vertex / GCS calls are checked live, not by automatic tests | Like Method 1; the Cloud Build call has fake-client tests (CB1–CB3), all checks are unit-tested and the route runs in mock mode. |
+| If waiting for a build fails for another reason, the clean-up can delete the build context while the build starts | Found with the 404 before `7807fd4`; the error message carries the build log link, and the version can be tried again. |
+| Requirements must be exact pins | On purpose: the same versions at every build, and the framework pin must match the form. |
+| PyTorch `.pt` files are not scanned | Only `.pkl` / `.joblib` artifacts get 4a's opcode scan; other artifacts are checked by name and size, and they are only loaded inside the serving container. |
 | The first commit `0a17f36` contains the trial project ID | Removed from all current files in `8321aee`; it is still in Git history. It's an ID, not a credential. |
 
 ### 2-minute walkthrough script
@@ -2794,8 +3320,8 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 4. **Cost Analysis (20 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
 5. **Logging SDK (10 s):** every pipeline step calls `initialize_logger` once and `log_info` / `log_exception`; each call is one JSON line that lands in Cloud Logging with project, run, task, machine and trace fields.
 6. **Log Viewer (20 s):** pick the failed run: 169 lines oldest first; Minimum severity Error, Task train-model; click "Training failed" for the JSON payload and the readable stack trace; "one Cloud Logging call per run, filters in the browser", "severity, not levelname"; the old run has 28 "errors", none real, because without the SDK a crash is 15 separate lines.
-7. **Model Registry (15 s):** register the sample `model.pkl` as a new version: five DONE steps, Vertex version, File Check "pickle, 999 bytes, modules: numpy, sklearn", the stored metadata; the same version again → 409; "the server never unpickles an upload"; "tags are labels with an empty value".
-8. **Production-minded points (10 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled and versions never overwritten, 102 tests with hand-checked values.
+7. **Model Registry (15 s):** register the sample `model.pkl` as a new version: five DONE steps, Vertex version, File Check "pickle, 999 bytes, modules: numpy, sklearn", the stored metadata; the same version again → 409; then switch to Method 2: `lgbm-iris` with its predictor, requirements and the v1 image → six steps with "SKIPPED (own image)"; "the server never unpickles an upload and never runs a predictor"; "the build runs as its own least-privilege service account".
+8. **Production-minded points (10 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, 129 tests with hand-checked values.
 
 ---
 
@@ -2809,3 +3335,4 @@ instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
 | 1 Nov 2026 | Part 3b: new build-log section "Part 3b: Logging Viewer" (decisions D1–D6, real-data findings, browser checks, demo lines). Updated: header (covers 0a–3b, 50 commits), section 1 (portal features, module 3 Done, `google-cloud-logging` now used, new "query per filter change" alternative), connections map (`logs.py` route, FastAPI → Cloud Logging read, mock `logs`, the Log Viewer's Console link), file map (7 new files, 52 files; `config.py`, `main.py`, `pipelines.py`, `mock_data.json`, `api.js`, `format.js`, `CostAnalysis.jsx`, `LogViewer.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1b, 1c, 2b and a new 3b row, test inventory L1–L12 and A1–A7 (logs) with setup notes, fresh 3b outputs in 6.2 (72 passed, 19 new tests by name, lint, build, real-mode curl on :8000), 6.3 row 3b, 6.4 item 14, test gaps (`read_log_entries`, Log Viewer browser logic), cheat sheet (how to run, Module 3 UI checklist all Done, deliverables, numbers, five 3b limitations replacing "No log viewer", walkthrough step 6 with timings rebalanced to 2 minutes). Fixed because the code they described now exists and works differently: the 3a row's "Reused by" in section 5 and the cheat-sheet line "Filters for 3b" both predicted that 3b would select a run by `jsonPayload.pipeline.pipeline_job_id`; 3b uses resource labels (D1), so both now say so. The 3a build-log section itself was not changed. Also replaced the real run's billing ID and task ID, written out in the 3a section, 6.4 item 13 and the cheat sheet on 31 Oct, with `<RUN_ID>` / `<TASK_ID>` (no real IDs in the notes) | `3b: dev notes`, plus `3b: dev notes: exact filter command and the Cloud Logging link check` (6.4 item 14 now has the exact command that built the filter file and the failed `> file` first try; new item 15: the viewer's Cloud Logging link checked in Logs Explorer) |
 | 1 Nov 2026 | 0g noted only: the company GitLab was connected and its starter README merged (`bcaebd3` "Initial commit" from GitLab, merged in `2761454` "0g: connect company GitLab (merge starter README)"). Its build-log section, the `README.md` file-map row and the README deliverable line come later from another chat | `3b: dev notes` |
 | 1 Nov 2026 | Part 4a: new build-log section "Part 4a: Model Registration (Method 1)" (decisions D1–D8, real registrations, browser checks, cost, demo lines, panel questions). Updated: header (covers 0a–4a, 57 commits; `<OWNER_EMAIL>` placeholder), section 1 (portal features, module 4 Partial, `google-cloud-storage` now used, new `python-multipart` row, new "load the pickle to check it" alternative), connections map (`models.py` and its two helper files, FastAPI → Cloud Storage and → Vertex AI Model Registry, mock `models`, `postForm`), file map (9 new files, 61 files; `config.py`, `main.py`, `requirements.txt`, `pipelines.py`, `mock_data.json`, `api.js`, `format.js`, `ModelRegistry.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 0c, 1a, 3b and a new 4a row, test inventory MF1–MF10, MM1–MM12, MA1–MA8 with setup notes, fresh 4a outputs in 6.2 (102 passed, 30 new tests by name, lint, build, real-mode curl of `/api/models` on :8000, the earlier :8001 checks), 6.3 row 4a, 6.4 items 16–19, test gaps (`models.py` Google calls, Model Registry frontend), cheat sheet (how to run, Module 4 checklist, deliverables, numbers, security, seven 4a limitations, walkthrough step 7 with timings rebalanced to 2 minutes). No earlier section's code changed, so no earlier section was rewritten | `4a: dev notes` |
+| 3 Nov 2026 | Part 4b: new build-log section "Part 4b: Model Registration (Method 2)" (decisions D1–D8, real checks, problems incl. the Cloud Build 404 and the clean-up race, cost, demo lines, panel questions). Updated: header (covers 0a–4b, 66 commits; `<BUILD_ID>`, `<REGION>` placeholders), section 1 (portal features, module 4 Done, `google-cloud-build`, new Cloud Build + Artifact Registry row, two new alternatives), connections map (`custom_models.py` and its two helper files, FastAPI → Cloud Storage for Method 2, → Cloud Build, Cloud Build → Storage / Artifact Registry / Logging as `mlops-build-sa`), file map (13 new files, 74 files; `config.example.yaml`, `setup.sh`, `config.py`, `main.py`, `requirements.txt`, `pipelines.py`, `mock_data.json`, `model_metadata.py`, `models.py`, `test_models_api.py`, `api.js`, `ModelRegistry.jsx`, `ModelForm.jsx`, `RegistrationStatus.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1a, 4a and a new 4b row, test inventory CF1–CF10, CI1–CI5, CB1–CB3, CA1–CA9 with setup notes (102 → 129), fresh 4b outputs in 6.2 (129 passed, 27 new tests by name, lint, real-mode curl of `/api/models` on :8000, the earlier :8001 check), 6.3 row 4b, 6.4 items 20–27, test gaps (`custom_models.py` Google calls, `serving/server.py`, own images, Method 2 frontend), cheat sheet (how to run item 12, Module 4 checklist Done, deliverables, numbers, security, eight 4b limitations, walkthrough step 7). Fixed because the code they describe changed in `59872e7` / `b69cff8` / `8389536`: in the Part 4a section, `model_to_dict` now lives in `model_metadata.py` (no more `pipelines.last_part`), the form fields come from `metadata_form` via `Depends`, the version-folder guard runs before the upload, `sendRegistration` builds the request, and `models.py` / `model_metadata.py` are 230 / 226 lines (short notes added, the 4a text kept); file-map rows `pipelines.py` and `models.py` and part-relations rows 1a and 4a no longer list `last_part`; MA1 now expects three mock models and MA2 asserts `registration_method`; the cheat-sheet line "Model Registration (4a): 102 tests" now says 30 Method 1 tests; the known-limitations size row now gives the current sizes | `4b: dev notes` |
