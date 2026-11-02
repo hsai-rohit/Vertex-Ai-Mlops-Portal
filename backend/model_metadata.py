@@ -1,5 +1,6 @@
 """Module 4: rules for model metadata - names, versions, labels, tags, serving container, GCS paths.
 
+Also turns a registered Vertex model's dict into the row shown in the model list.
 Pure functions, no Google Cloud calls (the routes and Google calls are in models.py, piece 3).
 """
 
@@ -201,3 +202,25 @@ def build_metadata(form, registration):
     }
     record.update(registration)
     return record
+
+
+def model_to_dict(data):
+    """One registered Vertex AI model (its default version, as a dict) -> a row for the model list."""
+    labels, tags = split_labels(data.get("labels") or {})
+    return {
+        # The text after the last "/" is the model ID (same as pipelines.last_part).
+        "model_name": data["name"].split("/")[-1],
+        "display_name": data.get("displayName"),
+        "description": data.get("description", ""),
+        "version_id": data.get("versionId"),
+        "version_aliases": data.get("versionAliases", []),
+        "version_description": data.get("versionDescription", ""),
+        "framework": labels.get("framework"),
+        "environment": labels.get("environment"),
+        "labels": {key: value for key, value in labels.items() if key not in RESERVED_LABELS},
+        "tags": tags,
+        "artifact_uri": data.get("artifactUri"),
+        "serving_image": data.get("containerSpec", {}).get("imageUri"),
+        "create_time": data.get("createTime"),
+        "version_create_time": data.get("versionCreateTime"),
+    }

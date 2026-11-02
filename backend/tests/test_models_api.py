@@ -59,6 +59,7 @@ class TestModelsApi:
         assert metadata["serving_image"] == "us-docker.pkg.dev/vertex-ai/prediction/sklearn-cpu.1-5:latest"
         assert metadata["file_check"] == {"file_type": "pickle", "size_bytes": 58, "modules": ["sklearn"], "scan_complete": True}
         assert metadata["original_filename"] == "my_model.pkl"
+        assert metadata["registration_method"] == "Method 1 (model file)"
         assert metadata["vertex_model"] == "projects/demo-project/locations/us-central1/models/iris-classifier"
         assert metadata["labels"] == {"team": "fraud"}
         assert metadata["tags"] == ["baseline"]

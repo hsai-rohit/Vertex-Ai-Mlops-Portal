@@ -6,14 +6,13 @@ The file check is in model_files.py, the metadata rules in model_metadata.py.
 import json
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from google.api_core.exceptions import NotFound, PreconditionFailed
 from google.cloud import aiplatform, storage
 
 from config import load_mock_data, settings
 import model_files
 import model_metadata
-import pipelines
 
 router = APIRouter()
 
@@ -70,6 +69,7 @@ def registration_record(form, plan, vertex_model, vertex_version_id):
         "serving_image": plan["serving_image"],
         "original_filename": plan["original_filename"],
         "file_check": plan["file_check"],
+        "registration_method": "Method 1 (model file)",
         "vertex_model": vertex_model,
         "vertex_version_id": vertex_version_id,
         "registered_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -95,10 +95,23 @@ def model_blob(path):
     return client.bucket(settings["bucket"]).blob(path)
 
 
+def version_prefix(model_name, version):
+    return f"registered-models/{model_name}/{version}/"  # trailing "/" so v1 doesn't match v10
+
+
+def version_folder_used(model_name, version):
+    # True if any file is already stored for this version. Method 1 and Method 2 put different
+    # files in the same version folder, so if_generation_match alone can't stop one method
+    # from reusing a version the other registered.
+    client = storage.Client(project=settings["project_id"])
+    blobs = client.list_blobs(settings["bucket"], prefix=version_prefix(model_name, version), max_results=1)
+    return any(True for _ in blobs)
+
+
 def upload_model_file(plan, data):
     blob = model_blob(plan["paths"]["model_blob"])
-    # if_generation_match=0 means "only if no file exists yet", so a registered
-    # version's file can never be overwritten (Google checks it, no race).
+    # Second line of defence after version_folder_used: if_generation_match=0 means "only if
+    # no file exists yet", so two uploads at the same moment can't both win (Google checks it).
     blob.upload_from_string(data, content_type="application/octet-stream", if_generation_match=0)
     return blob
 
@@ -126,6 +139,10 @@ def register_in_vertex(form, plan):
         version_aliases=[form["version"]],
         version_description=plan["version_description"],
         is_default_version=True,
+        # Method 2 sets these for its custom container; None for Method 1 = prebuilt container's own routes.
+        serving_container_predict_route=plan.get("predict_route"),
+        serving_container_health_route=plan.get("health_route"),
+        serving_container_ports=plan.get("ports"),
         model_id=None if parent else name,
         parent_model=parent,
         project=settings["project_id"],
@@ -142,7 +159,11 @@ def write_metadata(plan, record):
 
 def real_registration(form, plan, data):
     try:
+        if version_folder_used(form["model_name"], form["version"]):
+            raise already_exists(form)
         blob = upload_model_file(plan, data)
+    except HTTPException:
+        raise  # our own 409 from above, pass it on unchanged
     except PreconditionFailed:
         raise already_exists(form)
     except Exception as error:
@@ -167,28 +188,6 @@ def real_registration(form, plan, data):
     return {"status": "REGISTERED", "steps": steps(["DONE"] * 5), "metadata": record}
 
 
-def model_to_dict(model):
-    """Turn one Vertex AI Model (its default version) into a plain dict for the frontend."""
-    data = model.to_dict()
-    labels, tags = model_metadata.split_labels(data.get("labels") or {})
-    return {
-        "model_name": pipelines.last_part(data["name"]),
-        "display_name": data.get("displayName"),
-        "description": data.get("description", ""),
-        "version_id": data.get("versionId"),
-        "version_aliases": data.get("versionAliases", []),
-        "version_description": data.get("versionDescription", ""),
-        "framework": labels.get("framework"),
-        "environment": labels.get("environment"),
-        "labels": {key: value for key, value in labels.items() if key not in model_metadata.RESERVED_LABELS},
-        "tags": tags,
-        "artifact_uri": data.get("artifactUri"),
-        "serving_image": data.get("containerSpec", {}).get("imageUri"),
-        "create_time": data.get("createTime"),
-        "version_create_time": data.get("versionCreateTime"),
-    }
-
-
 @router.get("/api/models")
 def list_models():
     """Registered models, newest first."""
@@ -199,32 +198,28 @@ def list_models():
         models = aiplatform.Model.list(
             order_by="create_time desc", project=settings["project_id"], location=settings["region"]
         )
-        return [model_to_dict(model) for model in models]
+        return [model_metadata.model_to_dict(model.to_dict()) for model in models]
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Could not list models from Vertex AI Model Registry: {error}")
 
 
-@router.post("/api/models")
-def register_model(
-    file: UploadFile = File(...),
-    model_name: str = Form(...),
-    display_name: str = Form(...),
-    framework: str = Form(...),
-    framework_version: str = Form(...),
-    python_version: str = Form(...),
-    owner: str = Form(...),
-    version: str = Form(...),
-    environment: str = Form(...),
-    description: str = Form(""),
-    labels: str = Form(""),
-    tags: str = Form(""),
+def metadata_form(
+    model_name: str = Form(...), display_name: str = Form(...), framework: str = Form(...),
+    framework_version: str = Form(...), python_version: str = Form(...), owner: str = Form(...),
+    version: str = Form(...), environment: str = Form(...),
+    description: str = Form(""), labels: str = Form(""), tags: str = Form(""),
 ):
-    """Registers one model file (Method 1). Plain def: FastAPI runs it in a thread."""
-    form = {
+    """The 11 metadata form fields shared by Method 1 and Method 2; FastAPI fills them through Depends."""
+    return {
         "model_name": model_name, "display_name": display_name, "description": description,
         "framework": framework, "framework_version": framework_version, "python_version": python_version,
         "labels": labels, "tags": tags, "owner": owner, "version": version, "environment": environment,
     }
+
+
+@router.post("/api/models")
+def register_model(file: UploadFile = File(...), form: dict = Depends(metadata_form)):
+    """Registers one model file (Method 1). Plain def: FastAPI runs it in a thread."""
     data = file.file.read()
     try:
         plan = prepare_registration(form, file.filename or "", data)

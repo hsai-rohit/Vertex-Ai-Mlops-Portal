@@ -23,6 +23,8 @@ BUCKET="${PROJECT_ID}-mlops"            # project ID makes the name globally uni
 REPO="mlops-repo"                       # Artifact Registry (Docker images)
 SA_NAME="mlops-pipeline-sa"
 SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
+BUILD_SA_NAME="mlops-build-sa"
+BUILD_SA_EMAIL="${BUILD_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
 # Show what will happen and ask first, so we never set up the wrong project.
 echo "Project: $PROJECT_ID   Region: $REGION   Account: $(gcloud config get-value account 2>/dev/null)"
@@ -99,8 +101,42 @@ gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
   --member="serviceAccount:$SA_EMAIL" \
   --role="roles/storage.objectAdmin" > /dev/null
 
+# ---------- 6. Service account that Cloud Build runs as (Method 2 images, Module 4) ----------
+if gcloud iam service-accounts describe "$BUILD_SA_EMAIL" --project="$PROJECT_ID" > /dev/null 2>&1; then
+  echo "Service account $BUILD_SA_NAME already exists, skipping"
+else
+  gcloud iam service-accounts create "$BUILD_SA_NAME" --project="$PROJECT_ID" \
+    --display-name="MLOps portal image builds"
+  echo "Waiting 15 seconds for the new service account to be visible..."
+  sleep 15
+fi
+
+# Its own account, because a build runs pip install on the user's requirements,
+# which can run package code. So this account gets only three rights:
+#   storage.objectViewer     -> read the build context, only in OUR bucket
+#   artifactregistry.writer  -> push the image, only to OUR repo
+#   logging.logWriter        -> write build logs
+echo "Granting roles/storage.objectViewer on gs://$BUCKET only"
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
+  --member="serviceAccount:$BUILD_SA_EMAIL" \
+  --role="roles/storage.objectViewer" > /dev/null
+
+echo "Granting roles/artifactregistry.writer on $REPO only"
+gcloud artifacts repositories add-iam-policy-binding "$REPO" \
+  --location="$REGION" --project="$PROJECT_ID" \
+  --member="serviceAccount:$BUILD_SA_EMAIL" \
+  --role="roles/artifactregistry.writer" > /dev/null
+
+echo "Granting roles/logging.logWriter to $BUILD_SA_NAME"
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:$BUILD_SA_EMAIL" \
+  --role="roles/logging.logWriter" \
+  --condition=None > /dev/null 2>&1 \
+  || echo "  Not allowed to grant roles/logging.logWriter (needs Project IAM Admin). Ask the project owner."
+
 echo ""
 echo "Setup complete."
 echo "  Bucket:          gs://$BUCKET"
 echo "  Docker repo:     $REGION-docker.pkg.dev/$PROJECT_ID/$REPO"
 echo "  Service account: $SA_EMAIL"
+echo "  Build service account: $BUILD_SA_EMAIL"

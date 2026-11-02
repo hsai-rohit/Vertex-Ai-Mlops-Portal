@@ -14,6 +14,7 @@ google-cloud-aiplatform>=1.70   # Vertex AI: pipelines, models, endpoints (Modul
 google-cloud-bigquery>=3.25     # billing export queries (Module 2)
 google-cloud-logging>=3.11      # reading pipeline logs (Module 3)
 google-cloud-storage>=2.18      # uploading model files to the bucket (Module 4)
+google-cloud-build>=3.24        # Cloud Build: builds Method 2 model images (Module 4)
 
 # --- Testing ---
 pytest>=8.0

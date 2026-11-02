@@ -11,6 +11,9 @@ region: "asia-south1"
 bucket: "your-project-id-mlops"
 artifact_repo: "mlops-repo"
 pipeline_service_account: "mlops-pipeline-sa@your-project-id.iam.gserviceaccount.com"
+# Cloud Build runs as this account when the portal builds a Method 2 model image (Module 4).
+# Least privilege: read the bucket, push to artifact_repo, write build logs (setup.sh grants them).
+build_service_account: "mlops-build-sa@your-project-id.iam.gserviceaccount.com"
 
 # --- Billing export in BigQuery (Module 2, exact cost) ---
 # Full table name: project.dataset.table
