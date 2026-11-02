@@ -1254,6 +1254,22 @@
       "serving_image": "us-docker.pkg.dev/vertex-ai/prediction/xgboost-cpu.2-1:latest",
       "create_time": "2026-10-18T09:00:00Z",
       "version_create_time": "2026-10-22T11:30:00Z"
+    },
+    {
+      "model_name": "lgbm-iris",
+      "display_name": "LightGBM iris (custom predictor)",
+      "description": "Sample LightGBM model served by a custom predictor",
+      "version_id": "1",
+      "version_aliases": ["v1"],
+      "version_description": "Owner: demo.owner@example.com | Framework: LightGBM 4.6.0 | Python 3.11 | Environment: QA",
+      "framework": "lightgbm",
+      "environment": "qa",
+      "labels": {"team": "fraud"},
+      "tags": [],
+      "artifact_uri": "gs://demo-bucket/registered-models/lgbm-iris/v1/artifacts",
+      "serving_image": "us-central1-docker.pkg.dev/demo-project/mlops-repo/lgbm-iris:v1",
+      "create_time": "2026-10-10T09:00:00Z",
+      "version_create_time": "2026-10-10T09:00:00Z"
     }
   ]
 }

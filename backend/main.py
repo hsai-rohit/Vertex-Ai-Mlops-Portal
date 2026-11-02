@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from config import settings
 import costs
+import custom_models
 import logs
 import models
 import pipelines
@@ -19,6 +20,7 @@ app.include_router(pipelines.router)
 app.include_router(costs.router)
 app.include_router(logs.router)
 app.include_router(models.router)
+app.include_router(custom_models.router)
 
 # No CORS setup needed: the Vite dev server proxies /api to port 8000.
 

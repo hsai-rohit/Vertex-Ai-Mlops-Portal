@@ -41,7 +41,7 @@ class TestModelsApi:
         response = client.get("/api/models")
         assert response.status_code == 200
         body = response.json()
-        assert [model["model_name"] for model in body] == ["iris-classifier", "churn-xgb"]
+        assert [model["model_name"] for model in body] == ["iris-classifier", "churn-xgb", "lgbm-iris"]
         assert body[0]["tags"] == ["baseline"]
         assert body[0]["labels"] == {"team": "fraud"}
         assert body[1]["version_aliases"] == ["v2"]
