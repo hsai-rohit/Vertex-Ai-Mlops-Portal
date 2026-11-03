@@ -1,4 +1,4 @@
-// Shared by the runs table and the pipeline details dialog, so it lives in its own display-only file.
+// Shared by the runs table, the pipeline details dialog and the deployment table, so it lives in its own display-only file.
 import Chip from '@mui/material/Chip'
 
 // MUI colour for each status; any status not listed here stays grey.
@@ -8,6 +8,7 @@ const STATUS_COLORS = {
   RUNNING: 'info',
   CANCELLED: 'warning',
   CANCELLING: 'warning',
+  DEPLOYED: 'success',
 }
 
 function StatusChip({ status }) {

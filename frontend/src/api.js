@@ -75,3 +75,8 @@ export function registerModel(formData) {
 export function registerCustomModel(formData) {
   return postForm('/api/models/custom', formData)
 }
+
+// Deployed endpoints with one row per deployed model, plus the estimated cost per endpoint (Module 5).
+export function getDeployments() {
+  return getJson('/api/deployments')
+}
