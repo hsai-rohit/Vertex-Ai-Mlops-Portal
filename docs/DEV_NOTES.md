@@ -54,8 +54,8 @@ you can:
 - deploy a registered model version to a new or existing Vertex AI endpoint with the PRD's 11
   settings (machine, replicas, autoscaling, GPU, traffic split, service account, region,
   request-response logging), watch the deployment's progress, and see every endpoint with its
-  deployed models and its estimated hourly / daily / monthly cost (Module 5; the real deploy is
-  still to be run, piece 7).
+  deployed models and its estimated hourly / daily / monthly cost (Module 5; deployed for real on
+  3 Nov, piece 7).
 - manage endpoints: list them, open one to see its deployed models, traffic split, cost and
   active predictions (Cloud Monitoring, last 60 minutes), undeploy a model (the models that stay
   get the traffic) and delete an empty endpoint, each behind a confirmation that needs the exact
