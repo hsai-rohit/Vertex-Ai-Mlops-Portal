@@ -30,6 +30,16 @@ export async function postForm(path, formData) {
   return readJson(response, path)
 }
 
+// Send a JSON body to a backend path and return its JSON.
+export async function postJson(path, body) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return readJson(response, path)
+}
+
 // Backend status plus project ID and region from config.yaml.
 export function getHealth() {
   return getJson('/api/health')
@@ -79,4 +89,19 @@ export function registerCustomModel(formData) {
 // Deployed endpoints with one row per deployed model, plus the estimated cost per endpoint (Module 5).
 export function getDeployments() {
   return getJson('/api/deployments')
+}
+
+// Choices for the deploy form: models and versions, priced machine types, accelerators (Module 5).
+export function getDeploymentOptions() {
+  return getJson('/api/deployments/options')
+}
+
+// Start deploying a model version; returns at once with the operation to poll (Module 5).
+export function startDeployment(body) {
+  return postJson('/api/deployments', body)
+}
+
+// Whether a started deployment has finished, and Google's error if it failed (Module 5).
+export function getDeploymentStatus(endpointId, operationId) {
+  return getJson(`/api/deployments/operations/${encodeURIComponent(endpointId)}/${encodeURIComponent(operationId)}`)
 }
