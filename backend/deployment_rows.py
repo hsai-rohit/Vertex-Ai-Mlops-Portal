@@ -148,3 +148,16 @@ def endpoint_costs(rows):
         entry["machine_types"] = ", ".join(entry["machine_types"]) or "-"
         summaries.append(entry)
     return summaries
+
+
+# --- Active predictions (Cloud Monitoring) ---
+
+def predictions_by_model(series):
+    """Total prediction count per deployed model, summed over all its Monitoring time series."""
+    # A model with no series at all is simply missing: the caller decides, because a
+    # failed Monitoring read is shown as "Not available", not 0.
+    totals = {}
+    for one_series in series:
+        model_id = one_series["deployed_model_id"]
+        totals[model_id] = totals.get(model_id, 0) + sum(one_series["values"])
+    return totals

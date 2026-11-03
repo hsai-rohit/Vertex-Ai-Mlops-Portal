@@ -80,6 +80,42 @@ def traffic_split_after_deploy(current_split, new_percentage):
     return new_split
 
 
+def traffic_split_after_undeploy(current_split, deployed_model_ids, removed_id):
+    """The endpoint's traffic split once removed_id is undeployed (the reverse of traffic_split_after_deploy).
+
+    Vertex refuses to undeploy a model that still has traffic while other models stay
+    (FAILED_PRECONDITION), so the new split for the models that stay is sent with the undeploy.
+    """
+    if removed_id not in deployed_model_ids:
+        raise ValueError(f"Deployed model {removed_id} is not on this endpoint")
+    remaining_ids = [model_id for model_id in deployed_model_ids if model_id != removed_id]
+    # The last model needs no split.
+    if not remaining_ids:
+        return {}
+
+    # Vertex leaves 0% models out of the split, so a missing model counts as 0.
+    weights = {model_id: current_split.get(model_id, 0) for model_id in remaining_ids}
+    # If every model that stays had 0%, they share the traffic equally.
+    if sum(weights.values()) == 0:
+        weights = {model_id: 1 for model_id in remaining_ids}
+    total_weight = sum(weights.values())
+
+    # Whole-number maths on purpose, so float error can't lose a percent.
+    new_split = {}
+    for model_id, weight in weights.items():
+        new_split[model_id] = weight * 100 // total_weight
+
+    # Rounding down can lose a few percent; hand them back 1 at a time, in order.
+    leftover = 100 - sum(new_split.values())
+    while leftover > 0:
+        for model_id in new_split:
+            if leftover == 0:
+                break
+            new_split[model_id] += 1
+            leftover -= 1
+    return new_split
+
+
 # --- Deploy form checks ---
 
 def check_deploy_form(form, pricing, region):

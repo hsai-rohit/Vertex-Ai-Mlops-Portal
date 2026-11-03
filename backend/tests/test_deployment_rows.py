@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from deployment_rows import endpoint_costs, endpoint_to_rows, seconds_since
+from deployment_rows import endpoint_costs, endpoint_to_rows, predictions_by_model, seconds_since
 # The same agreed prices and money comparison as the cost tests.
 from test_deployment_rules import TEST_PREDICTION_PRICING, close
 
@@ -163,3 +163,15 @@ def test_r5_unknown_machine_type_has_no_price():
 
 def test_seconds_since_no_time():
     assert seconds_since(None, NOW) is None
+
+
+# --- Active predictions ---
+
+def test_p1_counts_summed_per_model():
+    # 3001 has two series (3+5 and 2); 3002 has a series with no points, so 0.
+    series = [
+        {"deployed_model_id": "3001", "values": [3, 5]},
+        {"deployed_model_id": "3001", "values": [2]},
+        {"deployed_model_id": "3002", "values": []},
+    ]
+    assert predictions_by_model(series) == {"3001": 10, "3002": 0}

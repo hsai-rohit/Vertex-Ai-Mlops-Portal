@@ -2,7 +2,7 @@
 
 import pytest
 
-from deployment_rules import deployment_cost, traffic_split_after_deploy
+from deployment_rules import deployment_cost, traffic_split_after_deploy, traffic_split_after_undeploy
 
 # A copy of the prediction_pricing block in config.example.yaml, so the tests check
 # the maths against the agreed numbers even if someone edits config.yaml.
@@ -107,3 +107,57 @@ def test_t6_new_model_gets_no_traffic():
 
 def test_t7_leftover_percent_goes_to_first_model():
     assert traffic_split_after_deploy({"1001": 50, "1002": 50}, 33) == {"1001": 34, "1002": 33, "0": 33}
+
+
+# --- Traffic split after undeploy (letters stand for deployed model IDs) ---
+
+def test_u1_last_model_needs_no_split():
+    assert traffic_split_after_undeploy({"a": 100}, ["a"], "a") == {}
+
+
+def test_u2_other_model_takes_everything():
+    result = traffic_split_after_undeploy({"a": 50, "b": 50}, ["a", "b"], "a")
+    assert result == {"b": 100}
+    assert sum(result.values()) == 100
+
+
+def test_u3_remaining_models_keep_their_ratio():
+    result = traffic_split_after_undeploy({"a": 40, "b": 10, "c": 50}, ["a", "b", "c"], "c")
+    assert result == {"a": 80, "b": 20}
+    assert sum(result.values()) == 100
+
+
+def test_u4_leftover_percent_goes_to_first_model():
+    # 53*100//75 = 70, 22*100//75 = 29; 70 + 29 = 99, so a gets the missing 1.
+    result = traffic_split_after_undeploy({"a": 53, "b": 22, "c": 25}, ["a", "b", "c"], "c")
+    assert result == {"a": 71, "b": 29}
+    assert sum(result.values()) == 100
+
+
+def test_u5_equal_models_stay_equal():
+    result = traffic_split_after_undeploy({"a": 34, "b": 33, "c": 33}, ["a", "b", "c"], "a")
+    assert result == {"b": 50, "c": 50}
+    assert sum(result.values()) == 100
+
+
+def test_u6_remaining_all_zero_share_equally():
+    result = traffic_split_after_undeploy({"a": 100}, ["a", "b", "c"], "a")
+    assert result == {"b": 50, "c": 50}
+    assert sum(result.values()) == 100
+
+
+def test_u7_equal_shares_leftover_to_first():
+    result = traffic_split_after_undeploy({"a": 100}, ["a", "b", "c", "d"], "a")
+    assert result == {"b": 34, "c": 33, "d": 33}
+    assert sum(result.values()) == 100
+
+
+def test_u8_removing_zero_percent_model_keeps_split():
+    result = traffic_split_after_undeploy({"a": 100}, ["a", "b"], "b")
+    assert result == {"a": 100}
+    assert sum(result.values()) == 100
+
+
+def test_u9_unknown_model_is_refused():
+    with pytest.raises(ValueError):
+        traffic_split_after_undeploy({"a": 100}, ["a"], "z")
