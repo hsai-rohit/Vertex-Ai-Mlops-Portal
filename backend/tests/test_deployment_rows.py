@@ -1,10 +1,10 @@
-"""Tests for the dashboard rows in deployment_rules.py. Expected values worked out by hand and agreed on 3 Nov."""
+"""Tests for deployment_rows.py. Expected values worked out by hand and agreed on 3 Nov."""
 
 from datetime import datetime, timezone
 
 import pytest
 
-from deployment_rules import endpoint_costs, endpoint_to_rows, seconds_since
+from deployment_rows import endpoint_costs, endpoint_to_rows, seconds_since
 # The same agreed prices and money comparison as the cost tests.
 from test_deployment_rules import TEST_PREDICTION_PRICING, close
 
