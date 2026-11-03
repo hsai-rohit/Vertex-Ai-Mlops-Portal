@@ -2,7 +2,7 @@
 // compares with the estimate. No fetching or state; CostBreakdown passes everything in.
 import Alert from '@mui/material/Alert'
 import Typography from '@mui/material/Typography'
-import { formatTime } from '../format.js'
+import { formatCost, formatTime } from '../format.js'
 import { CardRow, SummaryCard } from './SummaryCard.jsx'
 
 // 30.4107 -> "+30.41%". The sign shows which way the estimate is off.
@@ -17,14 +17,14 @@ function formatPercent(value) {
 }
 
 // "≈ $0.0368 · ₹3.5302 covered by credits" (the credits part only if there are any).
-function actualCaption(actual, formatCost) {
+function actualCaption(actual) {
   const usd = `≈ ${formatCost(actual.total_cost_usd, 'USD')}`
   if (actual.credits === 0) return usd
   // Credits are negative in the export; show the amount they paid as a positive number.
   return `${usd} · ${formatCost(-actual.credits, actual.currency)} covered by credits`
 }
 
-function ActualCards({ cost, formatCost }) {
+function ActualCards({ cost }) {
   const actual = cost.actual
   const money = (value) => formatCost(value, actual.currency)
   return (
@@ -33,7 +33,7 @@ function ActualCards({ cost, formatCost }) {
         <SummaryCard
           title="Actual Cost"
           value={money(actual.total_cost)}
-          caption={actualCaption(actual, formatCost)}
+          caption={actualCaption(actual)}
         />
         <SummaryCard
           title="Compute Cost"
@@ -68,7 +68,7 @@ function ActualCards({ cost, formatCost }) {
 }
 
 // Alert or cards, whichever fits: billing error, no rows yet, or the actual cost.
-function ActualCostContent({ cost, formatCost }) {
+function ActualCostContent({ cost }) {
   // The estimate above stays visible, so a billing problem only shows a warning here.
   if (cost.actual_error) return <Alert severity="warning">{cost.actual_error}</Alert>
   if (!cost.actual) {
@@ -78,10 +78,10 @@ function ActualCostContent({ cost, formatCost }) {
       </Alert>
     )
   }
-  return <ActualCards cost={cost} formatCost={formatCost} />
+  return <ActualCards cost={cost} />
 }
 
-function ActualCostCards({ cost, formatCost }) {
+function ActualCostCards({ cost }) {
   // CostAnalysis already shows the "not configured" info Alert, so nothing here.
   if (!cost.billing_export_configured) return null
   return (
@@ -89,7 +89,7 @@ function ActualCostCards({ cost, formatCost }) {
       <Typography variant="h6" sx={{ mt: 3 }}>
         Exact cost from billing export (Approach 1)
       </Typography>
-      <ActualCostContent cost={cost} formatCost={formatCost} />
+      <ActualCostContent cost={cost} />
     </>
   )
 }

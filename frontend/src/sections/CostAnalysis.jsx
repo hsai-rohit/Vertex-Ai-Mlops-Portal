@@ -7,21 +7,6 @@ import CostBreakdown from './CostBreakdown.jsx'
 import CostTrends from './CostTrends.jsx'
 import RunPicker from './RunPicker.jsx'
 
-// 0.0703248 -> "$0.0703", 3.53016 INR -> "₹3.5302". Four decimals because one run costs only a few cents.
-// signed = true adds "+" to positive values (for Difference). The browser's own formatter
-// puts the minus sign and currency symbol in the right place ("-$0.0058", not "$-0.0058").
-// Moves to format.js when a second section (Module 5 deployment cost) needs it.
-function formatCost(value, currency, signed = false) {
-  if (value === null || value === undefined) return 'Not available'
-  return new Intl.NumberFormat(undefined, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-    signDisplay: signed ? 'exceptZero' : 'auto',
-  }).format(value)
-}
-
 // Spinner, error, empty message or the cost - whichever fits the current state.
 function CostContent({ runs, loading, error, cost }) {
   if (loading) return <CircularProgress />
@@ -35,7 +20,7 @@ function CostContent({ runs, loading, error, cost }) {
           Billing export not configured, so estimated cost is shown (PRD Approach 2).
         </Alert>
       )}
-      <CostBreakdown cost={cost} formatCost={formatCost} />
+      <CostBreakdown cost={cost} />
     </>
   )
 }
@@ -100,7 +85,7 @@ function CostAnalysis() {
         error={error}
         cost={cost}
       />
-      <CostTrends trends={trends} error={trendsError} formatCost={formatCost} />
+      <CostTrends trends={trends} error={trendsError} />
     </>
   )
 }

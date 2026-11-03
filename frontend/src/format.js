@@ -22,3 +22,18 @@ export function formatLabels(labels) {
   if (pairs.length === 0) return '-'
   return pairs.join(', ')
 }
+
+// 0.0703248 -> "$0.0703", 3.53016 INR -> "₹3.5302". Four decimals because one run costs only a few cents.
+// signed = true adds "+" to positive values (for Difference). The browser's own formatter
+// puts the minus sign and currency symbol in the right place ("-$0.0058", not "$-0.0058").
+// Shared by Cost Analysis and Model Deployment.
+export function formatCost(value, currency, signed = false) {
+  if (value === null || value === undefined) return 'Not available'
+  return new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 4,
+    signDisplay: signed ? 'exceptZero' : 'auto',
+  }).format(value)
+}

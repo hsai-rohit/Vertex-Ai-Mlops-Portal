@@ -14,9 +14,10 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { downloadCsv } from '../csv.js'
+import { formatCost } from '../format.js'
 
 // One bar chart (daily or monthly). Bars are in the export currency; the tooltip adds USD.
-function TrendChart({ title, data, xKey, currency, formatCost, caption }) {
+function TrendChart({ title, data, xKey, currency, caption }) {
   return (
     <Paper sx={{ p: 2, flex: '1 1 420px' }}>
       <Typography variant="subtitle1">{title}</Typography>
@@ -44,7 +45,7 @@ function TrendChart({ title, data, xKey, currency, formatCost, caption }) {
   )
 }
 
-function PipelineTable({ perPipeline, currency, formatCost }) {
+function PipelineTable({ perPipeline, currency }) {
   return (
     <TableContainer component={Paper}>
       <Table size="small" sx={{ whiteSpace: 'nowrap' }}>
@@ -79,7 +80,7 @@ function exportDailyTrend(trends) {
   ])
 }
 
-function TrendsContent({ trends, formatCost }) {
+function TrendsContent({ trends }) {
   const currency = trends.currency
   return (
     <>
@@ -92,7 +93,6 @@ function TrendsContent({ trends, formatCost }) {
           data={trends.daily}
           xKey="date"
           currency={currency}
-          formatCost={formatCost}
           // Days without cost are left out by the backend, so gaps are not drawn.
           caption="Only days with billing rows are shown."
         />
@@ -101,33 +101,32 @@ function TrendsContent({ trends, formatCost }) {
           data={trends.monthly}
           xKey="month"
           currency={currency}
-          formatCost={formatCost}
         />
       </Stack>
       <Typography variant="subtitle1">Cost per pipeline</Typography>
-      <PipelineTable perPipeline={trends.per_pipeline} currency={currency} formatCost={formatCost} />
+      <PipelineTable perPipeline={trends.per_pipeline} currency={currency} />
     </>
   )
 }
 
 // Error, spinner, not configured, empty, or the trends - whichever fits.
-function TrendsState({ trends, error, formatCost }) {
+function TrendsState({ trends, error }) {
   if (error) return <Alert severity="error">{error}</Alert>
   if (!trends) return <CircularProgress size={24} />
   if (!trends.billing_export_configured) {
     return <Alert severity="info">Cost trends need a BigQuery billing export (not configured).</Alert>
   }
   if (trends.daily.length === 0) return <Typography>No billing rows in the last 90 days</Typography>
-  return <TrendsContent trends={trends} formatCost={formatCost} />
+  return <TrendsContent trends={trends} />
 }
 
-function CostTrends({ trends, error, formatCost }) {
+function CostTrends({ trends, error }) {
   return (
     <>
       <Typography variant="h6" sx={{ mt: 3 }}>
         Cost trends: all pipeline runs (UTC)
       </Typography>
-      <TrendsState trends={trends} error={error} formatCost={formatCost} />
+      <TrendsState trends={trends} error={error} />
     </>
   )
 }

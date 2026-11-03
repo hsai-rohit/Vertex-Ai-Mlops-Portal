@@ -11,7 +11,7 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { downloadCsv } from '../csv.js'
-import { formatDuration } from '../format.js'
+import { formatCost, formatDuration } from '../format.js'
 import ActualCostCards from './ActualCostCards.jsx'
 import { CardRow, SummaryCard } from './SummaryCard.jsx'
 
@@ -99,11 +99,11 @@ function TaskCostTable({ rows, money, usd }) {
 }
 
 // Formats a table cell, or "-" when the cell has no value.
-function cellFormatter(formatCost, currency) {
+function cellFormatter(currency) {
   return (value) => (value === null || value === undefined ? '-' : formatCost(value, currency))
 }
 
-function CostBreakdown({ cost, formatCost }) {
+function CostBreakdown({ cost }) {
   const money = (value) => formatCost(value, cost.currency)
   const confidenceChip = (
     <Chip label={cost.confidence} color={CONFIDENCE_COLORS[cost.confidence] || 'default'} />
@@ -126,7 +126,7 @@ function CostBreakdown({ cost, formatCost }) {
           caption={CONFIDENCE_CAPTIONS[cost.confidence]}
         />
       </CardRow>
-      <ActualCostCards cost={cost} formatCost={formatCost} />
+      <ActualCostCards cost={cost} />
       <Stack direction="row" spacing={2} sx={{ mt: 3, mb: 1, alignItems: 'center' }}>
         <Typography variant="h6">Cost per step</Typography>
         <Button variant="outlined" size="small" onClick={() => exportStepCosts(cost)}>
@@ -135,8 +135,8 @@ function CostBreakdown({ cost, formatCost }) {
       </Stack>
       <TaskCostTable
         rows={tableRows(cost)}
-        money={cellFormatter(formatCost, cost.currency)}
-        usd={cellFormatter(formatCost, 'USD')}
+        money={cellFormatter(cost.currency)}
+        usd={cellFormatter('USD')}
       />
       {cost.actual && (
         <Typography variant="caption" color="text.secondary">
