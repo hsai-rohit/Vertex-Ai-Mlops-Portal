@@ -33,7 +33,7 @@ Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
   credentials into committed files; no service account key files.
 - Two gcloud profiles: `company` (main) and `trial` (backup). Switch with
   `gcloud config configurations activate <name>`. ADC is switched separately.
-- Company ADC: `gcloud auth application-default login` is blocked by the Workspace admin (access_not_configured); refresh ADC with `gcloud auth login sai.rohit@sigmoidanalytics.com --update-adc --force` (I run it), then restart uvicorn.
+- Company ADC: `gcloud auth application-default login` is blocked by the Workspace admin (access_not_configured); refresh ADC with `gcloud auth login <company email> --update-adc --force` (I run it), then restart uvicorn.
 - Pipelines and endpoints run as the service account mlops-pipeline-sa.
 - gcloud/bq commands and pipeline runs are run by me in my own terminal,
   not through Claude Code.
