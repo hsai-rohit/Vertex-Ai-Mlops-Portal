@@ -6,19 +6,20 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Part 4b).
+with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b and 5).
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
 `<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`, `<JOB_ID>`, `<RUN_ID>`, `<TASK_ID>`,
 `<OWNER_EMAIL>` (the owner typed into the Model Registry form), `<BUILD_ID>` (a Cloud Build
-build ID), `<REGION>` (the portal's region in `config.yaml`). The real values
-live only in `config.yaml`, which is git-ignored.
+build ID), `<REGION>` (the portal's region in `config.yaml`), `<COMPANY_ACCOUNT>` (the company
+gcloud account), `<ENDPOINT_ID>` (a Vertex AI endpoint's numeric ID), `<LGBM_DEPLOYED_MODEL_ID>` / `<IRIS_DEPLOYED_MODEL_ID>` (the deployed model IDs of `lgbm-iris` and `iris-classifier` on it). The real values live only in `config.yaml`, which is git-ignored.
 
-Covers parts **0a–4b**: 66 commits, from `0a17f36` to `7807fd4` (0a–2b in 30 commits up to
+Covers parts **0a–5**: 75 commits, from `0a17f36` to `0224cbc` (0a–2b in 30 commits up to
 `423196c`, then four `0f:` notes commits, four `3a:` code commits, two `3a:` notes commits,
 eight `3b:` code commits, two `3b:` notes commits, five `4a:` code commits, two `4a:` notes
-commits, seven `4b:` code commits, and the GitLab
-starter commit `bcaebd3` with its `0g:` merge `2761454`, whose own section comes later).
+commits, seven `4b:` code commits, one `4b:` notes commit, eight `5:` code commits, and the GitLab
+starter commit `bcaebd3` with its `0g:` merge `2761454`, whose own section comes later). The Part 5
+section includes the real deploy (piece 7, 3 Nov 2026).
 
 ---
 
@@ -48,6 +49,11 @@ you can:
   artifact, optionally your own container image): the portal checks the files without running
   them, builds the serving image with Cloud Build (or uses yours) and registers a Vertex AI custom
   container model (Module 4, Method 2).
+- deploy a registered model version to a new or existing Vertex AI endpoint with the PRD's 11
+  settings (machine, replicas, autoscaling, GPU, traffic split, service account, region,
+  request-response logging), watch the deployment's progress, and see every endpoint with its
+  deployed models and its estimated hourly / daily / monthly cost (Module 5; the real deploy is
+  still to be run, piece 7).
 
 Pipeline steps can log through the **logging SDK** (`sdk/mlops_logger.py`, Module 3): one
 structured JSON line per call, which Vertex AI sends to Cloud Logging, where the Log Viewer
@@ -63,7 +69,7 @@ A **mock mode** (`use_mock_data: true` in `config.yaml`) shows sample data from
 | 2. Pipeline Cost Analysis | Done, with partial points listed in the PRD checklist (section 7) | `backend/costs.py`, `backend/billing.py`, `sections/CostAnalysis.jsx` + 4 display files |
 | 3. Production Logging SDK + viewer | Done: SDK (Part 3a) and Log Viewer (Part 3b) | `sdk/mlops_logger.py`, used by `pipelines/sample_pipeline.py`; viewer: `backend/logs.py`, `sections/LogViewer.jsx` + 4 display files |
 | 4. Model Registration | Done: Method 1 (upload `.pkl` / `.joblib`), metadata, framework list and workflow (Part 4a); Method 2 (custom predictor, requirements, optional image; Part 4b) | `backend/models.py`, `model_files.py`, `model_metadata.py`, `custom_models.py`, `custom_model_files.py`, `custom_image.py`, `serving/server.py`, `sections/ModelRegistry.jsx` + 4 display files |
-| 5. Model Deployment | Pending (placeholder) | `sections/ModelDeployment.jsx` |
+| 5. Model Deployment | Done (Part 5): deploy form, dashboard and cost per endpoint; deployed for real on 3 Nov (piece 7: two models at 50 / 50, predictions and logging rows checked, then removed) | `backend/deployment_rules.py`, `deployment_rows.py`, `deployments.py`, `vertex_deploy.py`, `sections/ModelDeployment.jsx` + 4 display files |
 | 6. Endpoint Management | Pending (placeholder) | `sections/EndpointManagement.jsx` |
 
 ### Tech stack: what each piece is for
@@ -78,7 +84,8 @@ about why it beat other options, that is marked.
 | Recharts | Daily / monthly bar charts in `CostTrends.jsx` (added in `423196c`) | Listed in `CLAUDE.md` Stack from 0a. Why Recharts: charts are plain React components, so the daily / monthly bar charts are a few lines. Chart.js needs a wrapper and D3 is too low-level for simple bar charts (from Rohit). |
 | FastAPI | Backend web framework; each route is a plain Python function | PRD: "Backend: Python (FastAPI preferred)". |
 | uvicorn | Runs the FastAPI app on port 8000 | `backend/requirements.txt` comment. |
-| Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export), `google-cloud-logging` (Log Viewer reads, since 3b), `google-cloud-storage` (model files and `metadata.json`, since 4a), `google-cloud-build` (builds Method 2 images, since 4b); `aiplatform` also registers models (`Model.upload`, `Model.list`) | "One library per service we call" (`backend/requirements.txt`). |
+| Google Cloud client libraries | `google-cloud-aiplatform` (Vertex AI), `google-cloud-bigquery` (billing export), `google-cloud-logging` (Log Viewer reads, since 3b), `google-cloud-storage` (model files and `metadata.json`, since 4a), `google-cloud-build` (builds Method 2 images, since 4b); `aiplatform` also registers models (`Model.upload`, `Model.list`) and, since Part 5, lists model versions and endpoints and creates endpoints; its low-level `aiplatform_v1.EndpointServiceClient` starts a deployment (`deploy_model`) and reads its operation (`get_operation`) | "One library per service we call" (`backend/requirements.txt`). |
+| Pydantic (comes with FastAPI) | `DeployRequest`, the JSON body of `POST /api/deployments` (Part 5) | FastAPI checks the field types, so "a text replica count gets a 422" (`deployments.py`); no extra package |
 | python-multipart | Lets FastAPI read file uploads and form fields (`File`, `Form`) in `POST /api/models` (4a) | `backend/requirements.txt` comment; FastAPI refuses `File` / `Form` routes without it. |
 | Cloud Build + Artifact Registry (4b) | Cloud Build builds a Method 2 serving image from a build context in GCS and pushes it to the `mlops-repo` Docker repository | Decision D1 in Part 4b: no Docker daemon, docker login or large push from the portal machine; ~$0.006 per one-minute build, 2,500 free build-minutes a month |
 | PyYAML | Reads `config.yaml` (`yaml.safe_load`) | All settings live in `config.yaml` (`CLAUDE.md`). |
@@ -99,6 +106,8 @@ about why it beat other options, that is marked.
 | Loading an uploaded pickle to check it (`pickle.load` / `joblib.load`) (4a) | Reading its opcodes with `pickletools` (standard library), never loading it | Decision D1 in Part 4a: "The server never unpickles uploads; Vertex AI loads the model in its own serving container" (`model_files.py`); loading a pickle runs code from the file. |
 | Building Method 2 images with Custom Prediction Routines or a local `docker build` (4b) | Cloud Build, as its own service account `mlops-build-sa` | Decisions D1–D2 in Part 4b: those need a Docker daemon, docker login and a large push from the portal machine and don't work on Cloud Run; a build runs `pip install` on user requirements, so it gets least privilege |
 | Importing or running `predictor.py` to check it (4b) | Parsing it with `ast` | Decision D3 in Part 4b: "predictor.py is only parsed with ast, never imported or run: it runs later inside the serving container on Vertex AI, not on this server" (`custom_model_files.py`) |
+| The SDK's `Model.deploy` / `Endpoint.deploy` (Part 5) | `EndpointServiceClient.deploy_model`, which returns at once, and the browser polls the operation every 15 s | Decision D8 in Part 5: "The SDK's deploy() waits the whole 10-20 minutes; this client returns at once and the browser polls" (`vertex_deploy.py`) |
+| The training prices in `pricing:` for endpoints (Part 5) | A separate `prediction_pricing` block (online prediction list prices) | Decision D1 in Part 5: endpoints are billed at prediction prices, per replica in 30-second steps while deployed, which differ from training prices |
 | A Cloud Logging query per filter change (3b) | One Cloud Logging call per run (newest 500), filters in the browser | Decision D2 in Part 3b, same idea as 1b: "the backend sends the run's entries once, so filters cost no extra Cloud Logging calls" (`LogViewer.jsx`); a load takes ~4–5 s, so instant filters matter. |
 
 ---
@@ -130,6 +139,12 @@ about why it beat other options, that is marked.
                          │  │   ├─ custom_model_files.py (ast, pins)    │
                          │  │   ├─ custom_image.py (recipe, Cloud Build)│
                          │  │   └─ models.py (shared registration code) │
+                         │  ├─ deployments.py ─ /api/deployments        │
+                         │  │                   /api/deployments/options│
+                         │  │   /api/deployments/operations/{e}/{o}     │
+                         │  │   ├─ deployment_rules.py (cost, split)    │
+                         │  │   ├─ deployment_rows.py (endpoint → rows) │
+                         │  │   └─ vertex_deploy.py (all Vertex calls)  │
                          │  └─ config.py ◄── config.yaml (git-ignored)  │
                          │                ◄── mock_data.json (mock mode)│
                          └──────┬───────────────┬───────────────┬───────┘
@@ -159,6 +174,17 @@ about why it beat other options, that is marked.
                       aiplatform ──► Vertex AI Model Registry (custom container: image,
                                      /predict, /health, port 8080; Vertex pulls the image at deploy)
 
+                    deployments.py → vertex_deploy.py (Part 5), ADC:
+                      aiplatform ──► Vertex AI Model Registry (Model.list + ModelRegistry.list_versions
+                                     for the form; Model("<model>@<version>") checks the version)
+                      aiplatform ──► Vertex AI endpoints (Endpoint.list → to_dict() for the dashboard;
+                                     Endpoint.list(filter=display_name) to find one; Endpoint.create
+                                     with request-response logging → bq://<PROJECT_ID>.endpoint_logs)
+                      aiplatform_v1 EndpointServiceClient (<REGION>-aiplatform.googleapis.com)
+                                 ──► deploy_model (returns at once), get_operation (browser polls every 15 s)
+                      Vertex AI service agent ──► BigQuery endpoint_logs.request_response_logging
+                                     (written by Vertex, not the portal; table created and 1 row seen on 3 Nov)
+
    Browser ── "View logs" / "Open run logs" / "Open in Cloud Logging" link (new tab)
              ──► Cloud Logging Console (the URL is built by pipelines.py logging_url())
 
@@ -176,13 +202,15 @@ about why it beat other options, that is marked.
 
 | From → To | How | Auth used | config.yaml key | File where it lives | Mock mode |
 |---|---|---|---|---|---|
-| Browser → Vite dev server | `fetch('/api/...')` in `getJson()`; the model upload with `postForm()` (`POST`, `FormData` body, multipart) | none (local) | none | `frontend/src/api.js` | same |
+| Browser → Vite dev server | `fetch('/api/...')` in `getJson()`; the model upload with `postForm()` (`POST`, `FormData` body, multipart); the deploy form with `postJson()` (`POST`, JSON body, Part 5) | none (local) | none | `frontend/src/api.js` | same |
 | Vite → FastAPI | Dev proxy `'/api': 'http://localhost:8000'` | none (local) | none | `frontend/vite.config.js` | same |
 | config.yaml → every backend file | `load_config()` runs once at import; others do `from config import settings` | none | all keys | `backend/config.py` | `use_mock_data: true` switches the routes below to mock data |
-| mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows`, `logs`, `models` | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py` | this *is* mock mode |
+| mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows`, `logs`, `models`, `deployments`, `model_versions` | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `deployments.py` | this *is* mock mode |
 | FastAPI → Vertex AI (list runs) | `aiplatform.PipelineJob.list(order_by="create_time desc")` | ADC of whoever runs uvicorn | `project_id`, `region` (`aiplatform.init`) | `backend/pipelines.py` `list_pipelines()` | returns `mock_data.json` → `pipelines` |
 | FastAPI → Vertex AI (one run) | `aiplatform.PipelineJob.get(job_id)` then `aiplatform.CustomJob.get(...)` per step for the machine type | ADC | `project_id`, `region` | `pipelines.py` `get_pipeline_details()`, `machine_type_of()` | returns `pipeline_details[job_id]`, or 404 |
-| FastAPI → pricing table | `settings["pricing"]` passed into `estimate_run_cost()` | none | `pricing` | `backend/costs.py` | same pricing, mock tasks |
+| FastAPI → pricing table | `settings["pricing"]` passed into `estimate_run_cost()`; since Part 5 `settings["prediction_pricing"]` passed into `check_deploy_form`, `endpoint_to_rows` and `deployment_cost` | none | `pricing`, `prediction_pricing` | `backend/costs.py`; `backend/deployments.py` → `deployment_rules.py` / `deployment_rows.py` | same pricing, mock tasks / mock endpoints |
+| FastAPI → Vertex AI endpoints (Part 5) | `Model.list` + `ModelRegistry(model).list_versions()` (form options); `Model(model_name="<model>@<version>")` (`NotFound` → 400); `Endpoint.list(order_by=…)` → `to_dict()` (dashboard); `Endpoint.list(filter='display_name="…"')`; `Endpoint.create(…, enable_request_response_logging, sampling 1.0, bq://<PROJECT_ID>.<endpoint_logs_dataset>, sync=True)`; `aiplatform_v1.EndpointServiceClient(api_endpoint=<REGION>-aiplatform.googleapis.com).deploy_model(endpoint, deployed_model, traffic_split)` without waiting, `get_operation(request={"name": …})`; every call gets the project and region | ADC of whoever runs uvicorn (Vertex AI User); the deployed model runs as `mlops-pipeline-sa` (or Vertex's default when the field is empty) | `project_id`, `region`, `pipeline_service_account` (form default), `endpoint_logs_dataset`, `prediction_pricing` | `backend/vertex_deploy.py`, called from `backend/deployments.py` | options from `model_versions`, dashboard from `deployments` (Vertex-shaped endpoints through the same `endpoint_to_rows`); POST checks everything and returns `mock-new-endpoint` / `mock-operation`; the poll answers done at once; no Google call |
+| Vertex AI endpoint → BigQuery (Part 5) | Request-response logging set on the endpoint at creation; Vertex creates the table `request_response_logging` in the dataset and writes sampled requests and responses | the Vertex AI service agent (`roles/aiplatform.serviceAgent` on the project) | `endpoint_logs_dataset` | set in `vertex_deploy.create_endpoint` | not used. Real rows (3 Nov, Part 5 piece 7): Vertex created the table (partitioned by hour on `logging_time`) and wrote 1 row for the first prediction, about 5–18 min later |
 | FastAPI → BigQuery billing export | `bigquery.Client(project=...)`, parameterised query, `_PARTITIONTIME` window, `maximum_bytes_billed=100_000_000` | ADC | `project_id`, `billing_table` | `backend/billing.py` `query_billing_rows()`, called from `costs.py` `load_billing_rows()` / `load_all_billing_rows()` | rows from `billing_rows` (no date window); no BigQuery call |
 | FastAPI → Cloud Logging (read a run's logs, 3b) | `cloud_logging.Client(project=...)` created inside the function, then `client.list_entries(filter_=..., order_by=DESCENDING, max_results=500, page_size=500)`; each entry → `to_api_repr()` (same JSON as `gcloud logging read --format=json`) | ADC of whoever runs uvicorn; needs log read rights (Logs Viewer) | `project_id` | `backend/logs.py` `read_log_entries()`, called from `load_raw_entries()` / `get_run_logs()` | entries from `mock_data.json` → `logs[job_id]` (stored newest first like the API); no Cloud Logging call |
 | FastAPI → Cloud Storage (model file + metadata, 4a) | `storage.Client(project=...)` created inside the function; `blob.upload_from_string(data, if_generation_match=0)` for `…/artifacts/model.pkl` (or `.joblib`), then `metadata.json`; `blob.delete()` only to undo the upload when Vertex fails | ADC of whoever runs uvicorn; needs write rights on the bucket | `project_id`, `bucket` | `backend/models.py` `upload_model_file()`, `write_metadata()`, `model_blob()` | no Cloud Storage call: mock registration checks everything and writes nothing; the Artifact Location still shows `config.yaml`'s bucket |
@@ -200,25 +228,25 @@ about why it beat other options, that is marked.
 
 ## 3. File map
 
-One row per file in `git ls-files` (except `frontend/package-lock.json`): 74 files. (`README.md`,
-the GitLab starter README merged in `2761454`, makes 75; its row comes with the 0g section.)
+One row per file in `git ls-files` (except `frontend/package-lock.json`): 86 files. (`README.md`,
+the GitLab starter README merged in `2761454`, makes 87; its row comes with the 0g section.)
 "Created in" is the commit that added the file; later commits that changed it are in
 brackets.
 
 | File | What it does | Why it was created (why a separate file) | Created in | Imports / calls | Is used by |
 |---|---|---|---|---|---|
 | `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`) | none | Git |
-| `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`) | none | Claude Code sessions, Rohit |
-| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`, `4b: dev notes`) | none | Rohit, for study and the demo |
+| `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`; `ad31cad` added the company-ADC line, `1e83d07` "costs" in the shared-helpers rule) | none | Claude Code sessions, Rohit |
+| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`, `4b: dev notes`, `5: dev notes`) | none | Rohit, for study and the demo |
 | `H_Sai_Rohit.md` | The problem statement (PRD) | Kept in the repo so it can be followed "strictly" (`CLAUDE.md`) | `0a17f36` | none | `CLAUDE.md` points to it |
-| `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block. `59872e7` added `build_service_account` ("Cloud Build runs as this account when the portal builds a Method 2 model image") |
+| `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`, `59872e7`, `3375973`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block. `59872e7` added `build_service_account` ("Cloud Build runs as this account when the portal builds a Method 2 model image"); `3375973` added `prediction_pricing` (online prediction prices, asia-south1, checked 3 Nov 2026; copied by `test_deployment_rules.py`) and `endpoint_logs_dataset` |
 | `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`, `59872e7` added section 6: `mlops-build-sa` with `storage.objectViewer` on the bucket, `artifactregistry.writer` on `mlops-repo`, `logging.logWriter` on the project) | `gcloud` | Rohit, by hand |
-| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py` |
-| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`, `b69cff8`) | `config`, `pipelines`, `costs`, `logs`, `models`, `custom_models`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py` |
+| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `deployments.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py` |
+| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`) | `config`, `pipelines`, `costs`, `logs`, `models`, `custom_models`, `deployments`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py` |
 | `backend/requirements.txt` | Backend Python packages | One install list for the backend venv; 4a added `python-multipart` ("lets FastAPI read file uploads and form fields (Module 4)"), 4b `google-cloud-build` ("Cloud Build: builds Method 2 model images (Module 4)") | `8245e94` (`6782bf3`, `4442488`, `59872e7`) | none | `uv pip install -r` |
 | `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`) (`models.py` used `last_part` until `59872e7`) |
-| `backend/mock_data.json` | Sample runs, run details, billing rows, (since 3b) Cloud Logging entries and (since 4a) registered models for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." 4a added `models` (`iris-classifier` v1, `churn-xgb` v2, shaped like `GET /api/models`) and `_models_note`; 4b added a third model `lgbm-iris` v1 (custom image, older create time so newest-first order stays) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`, `4442488`, `b69cff8`) | none | `config.load_mock_data()` |
-| `backend/costs.py` | Module 2: estimate maths (Approach 2), compare, the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py` |
+| `backend/mock_data.json` | Sample runs, run details, billing rows, (since 3b) Cloud Logging entries and (since 4a) registered models for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." 4a added `models` (`iris-classifier` v1, `churn-xgb` v2, shaped like `GET /api/models`) and `_models_note`; 4b added a third model `lgbm-iris` v1 (custom image, older create time so newest-first order stays); Part 5 added `_deployments_note` ("Vertex-shaped endpoints as endpoint.to_dict() gives them; they go through endpoint_to_rows like real ones. All IDs are fake."), `deployments` (the IRIS, CHURN and OLD endpoints of `test_deployment_rows.py`) and `model_versions` (`iris-classifier` 1–2, `churn-xgb` 1–2, `lgbm-iris` 1) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`) | none | `config.load_mock_data()` |
+| `backend/costs.py` | Module 2: estimate maths (Approach 2), compare, the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py`, `deployment_rules.py` (`compute_cost_per_hour`, `accelerator_cost_per_hour`, since `3375973`) |
 | `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring). Agreed exception to "one module = one backend file": the PRD splits Module 2 into two independent approaches, so `costs.py` = Approach 2 + routes and `billing.py` = Approach 1; "one file per approach" is easier to explain than an extra glue file (from build plan) | `656718a` (`cad4326`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
 | `backend/logs.py` | Module 3 Log Viewer: run filter, API filter, task names by custom job, readable messages for Vertex events, entry → row, the Cloud Logging read, `GET /api/logs/{job_id}` | "One PRD module = one backend file" (`CLAUDE.md`); docstring "Module 3: Logging Viewer - recent Cloud Logging entries of one pipeline run." Pure functions first (`d0b35d9`), route later | `d0b35d9` (`21faff2`, `ff2c2da`) | `json`, `config`, `pipelines`, `google.cloud.logging`, `fastapi` | `main.py`, `test_logs.py`, `test_logs_api.py` |
 | `backend/model_files.py` | Module 4: checks an uploaded `.pkl` / `.joblib` without loading it: extension, size, pickle header, every class it would import (`pickletools`), unsafe imports, framework classes | Docstring: "The server never unpickles uploads; Vertex AI loads the model in its own serving container." Standard library only, so the security check is tested on its own (D1, D7) | `afb450f` | `pickletools` | `models.py`, `test_model_files.py` |
@@ -227,6 +255,10 @@ brackets.
 | `backend/custom_model_files.py` | Module 4 Method 2 checks: `predictor.py` parsed with `ast` (top-level `load` / `predict`), `requirements.txt` exact pins, framework pin, artifact name and size (pickles: 4a's scan), Artifact Registry image URI | Docstring: "predictor.py is only parsed with ast, never imported or run"; checks kept apart like `model_files.py` (Part 4b D3, D6) | `b417330` | `ast`, `re`, `model_files` | `custom_models.py`, `test_custom_model_files.py` |
 | `backend/custom_image.py` | Module 4 Method 2 image: Python version, Dockerfile, build context (`.tar.gz`), image name, GCS paths, and the Cloud Build call (`build_image`, `wait_for_build`) | Docstring: "everything about the model image … and the Cloud Build call that builds and pushes it"; no `settings` import, values come as arguments (Part 4b D1, D6, D8) | `9a1cc44` (`b1f66fb` moved `build_image` in, `7807fd4` polling) | `io`, `tarfile`, `time`, `google.cloud.devtools.cloudbuild_v1`, reads `serving/server.py` | `custom_models.py`, `test_custom_image.py`, `test_custom_image_build.py` |
 | `backend/custom_models.py` | Module 4 Method 2 route `POST /api/models/custom`: checks, GCS uploads, Cloud Build (or own image), Vertex registration, `metadata.json`, mock mode, six steps | Docstring: "custom predictor route, Cloud Storage uploads, Cloud Build and Vertex AI. Checks are in custom_model_files.py, the image recipe in custom_image.py, shared registration code in models.py." | `b69cff8` (`b1f66fb`) | `config`, `custom_image`, `custom_model_files`, `model_metadata`, `models`, `fastapi` | `main.py`, `test_custom_models_api.py` |
+| `backend/deployment_rules.py` | Module 5 pure rules: `deployment_cost` (hourly / daily / monthly / accelerator / so far), `traffic_split_after_deploy` (Vertex SDK's rule, key `"0"`), `check_deploy_form` with `check_replicas` / `check_accelerator` | Docstring: "pure rules (cost maths, traffic split, deploy form checks). No Google calls." Pricing and region passed in "like costs.py"; "The dashboard rows and the cost per endpoint live in deployment_rows.py" (Part 5 D9) | `3375973` (`dffd5fd`, `8035744` moved the rows out) | `re`, `costs` (`compute_cost_per_hour`, `accelerator_cost_per_hour`) | `deployment_rows.py`, `deployments.py`, `test_deployment_rules.py`, `test_deployment_checks.py` |
+| `backend/deployment_rows.py` | `seconds_since`, `endpoint_to_rows` (one Vertex endpoint → one row per deployed model or one "NO MODEL DEPLOYED" row), `endpoint_costs` (cost per endpoint) | Docstring: "one Vertex endpoint (endpoint.to_dict()) -> dashboard rows, and the cost per endpoint. Pure, no Google calls." Split out of `deployment_rules.py` at 293 lines (~200-line rule) | `8035744` (code written in `dffd5fd`) | `datetime`, `deployment_rules` (`deployment_cost`) | `deployments.py`, `test_deployment_rows.py` |
+| `backend/deployments.py` | Module 5 routes: `GET /api/deployments/options`, `GET /api/deployments`, `POST /api/deployments` (`DeployRequest`), `GET /api/deployments/operations/{endpoint_id}/{operation_id}`; mock mode; each step's 400 / 502 message | Docstring: "routes, mock mode and the error message of each step. The rules are in deployment_rules.py, the dashboard rows in deployment_rows.py, and the Vertex AI calls in vertex_deploy.py" | `ad31cad` | `re`, `datetime`, `fastapi`, `pydantic`, `config`, `deployment_rows`, `deployment_rules`, `vertex_deploy` | `main.py`, `test_deployments_api.py` |
+| `backend/vertex_deploy.py` | Every Vertex AI call of Module 5: `model_versions`, `endpoint_dicts`, `model_version_exists`, `endpoints_called`, `create_endpoint`, `build_deployed_model`, `start_deploy` (`deploy_model` without waiting), `operation_status`, `endpoint_client` | Docstring: "Project, region and the form are passed in; errors are raised as they come, and deployments.py turns them into the step's 400 / 502 message (like custom_image.py)"; split out so `deployments.py` stays near 200 lines (`ad31cad` commit body) | `ad31cad` | `google.cloud.aiplatform`, `google.cloud.aiplatform_v1`, `google.api_core.exceptions.NotFound` | `deployments.py` |
 | `backend/conftest.py` | Empty file | "its presence makes pytest put backend/ on the import path, so tests can 'import costs'" | `5faf9b1` | none | pytest |
 | `backend/tests/test_costs.py` | 11 unit tests for the estimate maths and `compare_costs` | Hand-checked expected values, agreed 29 Oct | `5faf9b1` (`1cf1701`) | `costs` | pytest |
 | `backend/tests/test_costs_api.py` | 14 mock-mode API tests for `/api/costs/{job_id}`, `/api/cost-trends`, `/api/pipelines/{job_id}` | API tests with `TestClient`, no Google calls (workflow rule in `CLAUDE.md` / 0e) | `6782bf3` (`abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `main.app`, `costs`, `config.settings` | pytest |
@@ -240,6 +272,10 @@ brackets.
 | `backend/tests/test_model_metadata.py` | 12 unit tests MM1–MM12 for `model_metadata.py` | "Expected values agreed in the 4a chat on 1 Nov; no Google Cloud calls" | `fdaf314` | `model_metadata` | pytest |
 | `backend/tests/test_models_api.py` | 8 mock-mode API tests MA1–MA8 for `/api/models` (multipart upload) | API tests in their own file from the start (same split as `test_logs_api.py`) | `4442488` (`59872e7` `registration_method` assert, `b69cff8` third mock model) | `main.app`, `models`, `config.settings` | pytest |
 | `backend/tests/test_custom_models_api.py` | 9 mock-mode API tests CA1–CA9 for `/api/models/custom`, using the real sample files | Same pattern as `test_models_api.py` | `b69cff8` | `main.app`, `custom_models`, `config.settings`, `examples/custom_model/*` | pytest |
+| `backend/tests/test_deployment_rules.py` | 13 unit tests P1–P6 (deployment cost) and T1–T7 (traffic split); `TEST_PREDICTION_PRICING`, `close` | "Expected values worked out by hand and agreed on 3 Nov"; a copy of the `prediction_pricing` block "so the tests check the maths against the agreed numbers even if someone edits config.yaml" | `3375973` | `deployment_rules`, `pytest` | pytest; `test_deployment_checks.py` and `test_deployment_rows.py` import its `TEST_PREDICTION_PRICING` (and `close`) |
+| `backend/tests/test_deployment_checks.py` | 14 unit tests V1–V14 for `check_deploy_form` | "Expected messages agreed on 3 Nov"; split by topic so no test file passes ~200 lines | `dffd5fd` | `deployment_rules`, `test_deployment_rules` (prices) | pytest |
+| `backend/tests/test_deployment_rows.py` | 6 unit tests R1–R5 + `seconds_since` on the IRIS, CHURN and OLD endpoint dicts | Expected values "worked out by hand and agreed on 3 Nov"; its own file from `dffd5fd` on, split by topic so no test file passes ~200 lines; import changed to `deployment_rows` in `8035744` | `dffd5fd` (`8035744`) | `deployment_rows`, `test_deployment_rules` (prices, `close`) | pytest |
+| `backend/tests/test_deployments_api.py` | 10 mock-mode API tests A1–A10 (deploy) for the four `/api/deployments` routes | Same pattern as `test_costs_api.py` (autouse `mock_mode` fixture); "Expected values were worked out by hand from mock_data.json and agreed on 3 Nov" | `ad31cad` | `main.app`, `config.settings` | pytest |
 | `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
 | `frontend/index.html` | The one HTML page; loads `/src/main.jsx` | Vite's entry page (single-page app) | `be5656f` | `main.jsx` | browser, Vite |
@@ -247,19 +283,19 @@ brackets.
 | `frontend/vite.config.js` | React plugin + `/api` proxy to port 8000 | Proxy avoids CORS | `be5656f` | `@vitejs/plugin-react` | Vite |
 | `frontend/src/main.jsx` | Mounts `<App />` with `CssBaseline` in `StrictMode` | React entry point | `be5656f` | `App.jsx`, MUI | `index.html` |
 | `frontend/src/App.jsx` | Top bar (project + region from `/api/health`), side menu, swaps sections | The single page; menu and main area built from one `SECTIONS` list | `be5656f` (`9d6a886`) | `api.js` (`getHealth`), all 6 section files, MUI | `main.jsx` |
-| `frontend/src/api.js` | Every backend call: `readJson` (shared error handling), `getJson`, `postForm`, `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends`, `getRunLogs`, `getModels`, `registerModel`, `registerCustomModel` (4b) | "All calls to the backend live in this file"; 4a moved the error handling into `readJson` so the multipart `postForm` shares it (`getJson` behaves the same) | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`, `b201000`, `f8b989a`, `8389536`) | `fetch`, `FormData` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx`, `LogViewer.jsx`, `ModelRegistry.jsx` |
-| `frontend/src/format.js` | `formatTime`, `formatDuration`, `formatLabels` | Shared display helpers "for reuse across sections" (`eafa0df`, `CLAUDE.md` rule) | `eafa0df` | none | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `LogTable.jsx`, `LogPayloadDialog.jsx`, `RegistrationStatus.jsx`, `ModelTable.jsx` |
+| `frontend/src/api.js` | Every backend call: `readJson` (shared error handling), `getJson`, `postForm`, `postJson` (5), `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends`, `getRunLogs`, `getModels`, `registerModel`, `registerCustomModel` (4b), `getDeployments`, `getDeploymentOptions`, `startDeployment`, `getDeploymentStatus` (5) | "All calls to the backend live in this file"; 4a moved the error handling into `readJson` so the multipart `postForm` shares it (`getJson` behaves the same); `postJson` sends a JSON body through the same `readJson` | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`, `b201000`, `f8b989a`, `8389536`, `2fa55d9`, `2ddc371`) | `fetch`, `FormData`, `JSON.stringify` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx`, `LogViewer.jsx`, `ModelRegistry.jsx`, `ModelDeployment.jsx` |
+| `frontend/src/format.js` | `formatTime`, `formatDuration`, `formatLabels`, `formatCost` (since `1e83d07`) | Shared display helpers "for reuse across sections" (`eafa0df`, `CLAUDE.md` rule); `formatCost` moved here from `CostAnalysis.jsx` when Model Deployment became its second user ("Shared by Cost Analysis and Model Deployment") | `eafa0df` (`1e83d07`) | `Intl.NumberFormat` | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `CostTrends.jsx`, `LogTable.jsx`, `LogPayloadDialog.jsx`, `RegistrationStatus.jsx`, `ModelTable.jsx`, `DeploymentForm.jsx`, `DeployProgress.jsx`, `DeploymentTable.jsx`, `DeploymentCostTable.jsx` |
 | `frontend/src/csv.js` | `toCsv`, `downloadCsv` (browser download) | "shared by the per-step cost table and the daily cost trend" | `423196c` | `Blob`, `URL` | `CostBreakdown.jsx`, `CostTrends.jsx` |
 | `frontend/src/sections/PipelineDashboard.jsx` | Module 1 section: loads runs, filter / sort state, table, opens details | Module 1's one section file | `be5656f` placeholder (`9d6a886`, `eafa0df`, `d5fb78a`, `1b7f75e`, `9a655e3`, `93c2f1b`, `cf4a4b0`, `0e5ea06`, `0f8c259`) | `api.js`, `format.js`, `PipelineToolbar`, `PipelineDetails`, `StatusChip` | `App.jsx` |
 | `frontend/src/sections/PipelineToolbar.jsx` | Search box, status filter, date filters, sort toggle, Refresh button | Display-only part moved out when the section grew (`9a655e3`, `CLAUDE.md` ~200-line rule) | `9a655e3` (`93c2f1b`, `cf4a4b0`) | MUI | `PipelineDashboard.jsx` |
-| `frontend/src/sections/StatusChip.jsx` | Coloured chip for a status | "Shared by the runs table and the pipeline details dialog" | `0e5ea06` | MUI `Chip` | `PipelineDashboard.jsx`, `PipelineDetails.jsx` |
+| `frontend/src/sections/StatusChip.jsx` | Coloured chip for a status (`DEPLOYED` green since `2fa55d9`; any other status grey) | "Shared by the runs table, the pipeline details dialog and the deployment table" | `0e5ea06` (`2fa55d9`) | MUI `Chip` | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `DeploymentTable.jsx` |
 | `frontend/src/sections/PipelineDetails.jsx` | Details dialog for one run: logs button, parameters table, tasks table | "Loads its own run's details, so the dashboard only has to remember which run is open" (`CLAUDE.md` exception added in `3c2b7fa`) | `0f8c259` (`3c2b7fa`) | `api.js` (`getPipelineDetails`), `format.js`, `StatusChip` | `PipelineDashboard.jsx` |
-| `frontend/src/sections/CostAnalysis.jsx` | Module 2 section: loads runs, cost and trends, `formatCost`; uses the shared `RunPicker` | Module 2's one section file | `be5656f` placeholder (`abeb3d8`, `1cf1701`, `423196c`, `b201000` moved its local `RunPicker` out) | `api.js`, `CostBreakdown`, `CostTrends`, `RunPicker` | `App.jsx` |
+| `frontend/src/sections/CostAnalysis.jsx` | Module 2 section: loads runs, cost and trends; uses the shared `RunPicker` | Module 2's one section file | `be5656f` placeholder (`abeb3d8`, `1cf1701`, `423196c`, `b201000` moved its local `RunPicker` out, `1e83d07` moved `formatCost` to `format.js` and dropped the `formatCost` props) | `api.js`, `CostBreakdown`, `CostTrends`, `RunPicker` | `App.jsx` |
 | `frontend/src/sections/RunPicker.jsx` | The "Pipeline run" dropdown (`<job_id> (<status>)` items), disabled while the selected run's data loads | "Shared by Cost Analysis and the Log Viewer, so it lives in its own display-only file" (`CLAUDE.md` shared-component rule); moved unchanged out of `CostAnalysis.jsx` | `b201000` | MUI | `CostAnalysis.jsx`, `LogViewer.jsx` |
-| `frontend/src/sections/CostBreakdown.jsx` | Estimated cost cards, per-step table (estimated + allocated actual), CSV export | Display-only part of Module 2 ("No fetching or state") | `abeb3d8` (`1cf1701`, `423196c`) | `csv.js`, `format.js`, `ActualCostCards`, `SummaryCard` | `CostAnalysis.jsx` |
-| `frontend/src/sections/ActualCostCards.jsx` | Exact-cost cards (Approach 1), difference, % error | Display-only; split out in `1cf1701` under the child-component rule: when a section passes ~200 lines, a display-only part moves into its own file in `sections/` (from build plan). With it split out, `CostBreakdown.jsx` is 151 lines and `ActualCostCards.jsx` 97 | `1cf1701` | `format.js`, `SummaryCard` | `CostBreakdown.jsx` |
+| `frontend/src/sections/CostBreakdown.jsx` | Estimated cost cards, per-step table (estimated + allocated actual), CSV export | Display-only part of Module 2 ("No fetching or state") | `abeb3d8` (`1cf1701`, `423196c`, `1e83d07`) | `csv.js`, `format.js` (`formatCost`, `formatDuration`), `ActualCostCards`, `SummaryCard` | `CostAnalysis.jsx` |
+| `frontend/src/sections/ActualCostCards.jsx` | Exact-cost cards (Approach 1), difference, % error | Display-only; split out in `1cf1701` under the child-component rule: when a section passes ~200 lines, a display-only part moves into its own file in `sections/` (from build plan). With it split out, `CostBreakdown.jsx` is 151 lines and `ActualCostCards.jsx` 97 | `1cf1701` (`1e83d07`) | `format.js` (`formatCost`, `formatTime`), `SummaryCard` | `CostBreakdown.jsx` |
 | `frontend/src/sections/SummaryCard.jsx` | `SummaryCard` and `CardRow` | "Shared by CostBreakdown and ActualCostCards" | `1cf1701` | MUI | `CostBreakdown.jsx`, `ActualCostCards.jsx` |
-| `frontend/src/sections/CostTrends.jsx` | Daily / monthly bar charts, cost per pipeline table, daily CSV export | Display-only; "CostAnalysis loads the trends once and passes them in" | `423196c` | `recharts`, `csv.js`, MUI | `CostAnalysis.jsx` |
+| `frontend/src/sections/CostTrends.jsx` | Daily / monthly bar charts, cost per pipeline table, daily CSV export | Display-only; "CostAnalysis loads the trends once and passes them in" | `423196c` (`1e83d07`) | `recharts`, `csv.js`, `format.js` (`formatCost`), MUI | `CostAnalysis.jsx` |
 | `frontend/src/sections/LogViewer.jsx` | Module 3 section: loads runs and one run's logs, filter state, `filterEntries`, `severityRank`, `uniqueTaskNames`, which entry's dialog is open | One section per PRD module, created up front in 0b as a placeholder; data, fetching and logic stay here | `be5656f` placeholder (`573082b`, `b25bdfb`, `21061c7`) | `api.js` (`getPipelines`, `getRunLogs`), `RunPicker`, `LogToolbar`, `LogTable`, `LogPayloadDialog` | `App.jsx` |
 | `frontend/src/sections/LogToolbar.jsx` | Task, Minimum severity and Search messages inputs | "Display only: the filter controls above the log table. The filtering itself is in LogViewer.jsx" (same split as `PipelineToolbar.jsx`) | `b25bdfb` | MUI | `LogViewer.jsx` |
 | `frontend/src/sections/LogTable.jsx` | Log table (Time, Severity chip, Task, Message), sticky header, 600 px scroll, clickable rows | "Display only: shows the log entries it is given. Loading and logic stay in LogViewer.jsx" | `573082b` (`21061c7`) | `format.js`, MUI | `LogViewer.jsx` |
@@ -269,7 +305,11 @@ brackets.
 | `frontend/src/sections/CustomModelFiles.jsx` | Method 2 inputs: three file pickers (`FILE_INPUTS`: `predictor.py`, `requirements.txt`, model artifact), "Container image (optional)", the rules caption | "Display only: the Method 2 file pickers and container image field. State stays in ModelRegistry.jsx" | `8389536` | MUI | `ModelForm.jsx` |
 | `frontend/src/sections/RegistrationStatus.jsx` | Progress bar + progress text, error, or success: step chips (5 or 6), joblib scan note, stored metadata table (rows a method doesn't have are left out; Method 2 rows: image source, build log link, serving routes, source location, predictor check, requirements) | "Display only: progress, error or result of a registration" (PRD workflow step 5) | `f8b989a` (`8389536`) | `format.js`, MUI | `ModelRegistry.jsx` |
 | `frontend/src/sections/ModelTable.jsx` | Registered models table (11 columns, sideways scroll) | "Display only: shows the registered models it is given. Loading stays in ModelRegistry.jsx" | `f8b989a` | `format.js`, MUI | `ModelRegistry.jsx` |
-| `frontend/src/sections/ModelDeployment.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
+| `frontend/src/sections/ModelDeployment.jsx` | Module 5 section: loads the dashboard and the form's options, form state and rules (`defaultForm`, `changedForm`), starts a deploy, polls its operation every 15 s, reloads the dashboard on start and finish; `DeploymentsContent` (spinner / error / empty / tables) | One section per PRD module; owns all state and calls, the four files below are display only (209 lines accepted, Part 5 D9) | `be5656f` placeholder (`2fa55d9`, `2ddc371`, `0224cbc`) | `api.js` (`getDeployments`, `getDeploymentOptions`, `startDeployment`, `getDeploymentStatus`), `DeploymentForm`, `DeployProgress`, `DeploymentTable`, `DeploymentCostTable`, MUI | `App.jsx` |
+| `frontend/src/sections/DeploymentForm.jsx` | The deploy form: Model, Version, Endpoint Name, Region, Machine Type (with price per hour), Min / Max Replica Count, Autoscaling switch, Target CPU %, Accelerator Type / Count, Traffic Split %, Service Account, the logging checkbox, Deploy button | "Display only: the deploy form. State, form rules and the deploy call stay in ModelDeployment.jsx" | `2ddc371` (`0224cbc`) | `format.js` (`formatCost`), MUI | `ModelDeployment.jsx` |
+| `frontend/src/sections/DeployProgress.jsx` | The info alert while a deploy is pending (elapsed time, traffic split, logging, progress bar), the success alert, the error alert | "Display only: the progress, success or error of a deployment. Polling stays in ModelDeployment.jsx"; moved out to keep the section near 200 lines | `2ddc371` | `format.js` (`formatDuration`), MUI | `ModelDeployment.jsx` |
+| `frontend/src/sections/DeploymentTable.jsx` | The dashboard: the 9 PRD columns, one row per deployed model (or empty endpoint), sideways scroll | "Display only: shows the deployment rows it is given. Loading stays in ModelDeployment.jsx" (same pattern as `ModelTable.jsx`) | `2fa55d9` | `format.js` (`formatTime`), `StatusChip`, MUI | `ModelDeployment.jsx` |
+| `frontend/src/sections/DeploymentCostTable.jsx` | Cost per endpoint (machine types, replicas, hourly / daily / monthly, accelerator per hour, running for, cost so far) and the pricing caption | "Display only: shows the cost per endpoint it is given. Loading stays in ModelDeployment.jsx" | `2fa55d9` | `format.js` (`formatCost`, `formatDuration`), MUI | `ModelDeployment.jsx` |
 | `frontend/src/sections/EndpointManagement.jsx` | Placeholder | same | `be5656f` | MUI | `App.jsx` |
 | `serving/server.py` | Prediction server copied into every built image: downloads `AIP_STORAGE_URI`, calls `predictor.load` once, answers `AIP_HEALTH_ROUTE` / `AIP_PREDICT_ROUTE` on `AIP_HTTP_PORT` (defaults `/health`, `/predict`, 8080) | Docstring: "The portal copies this file into the image next to the user's predictor.py; the portal itself never imports it." Standard library + `google-cloud-storage` (Part 4b D4) | `9a1cc44` | `http.server`, `json`, `os`, `google.cloud.storage`, the user's `predictor` | `custom_image.build_context` (copied into the image) |
 | `examples/custom_model/predictor.py` | Sample predictor: `load` reads `model.txt` with `lightgbm.Booster`, `predict` returns class indexes | Sample for Method 2 and the tests (736 bytes) | `9a1cc44` | `lightgbm`, `numpy`, `os` (inside the image only) | `test_custom_models_api.py`, real registrations |
@@ -300,12 +340,17 @@ main.py
 │   ├── model_files.py ──► pickletools   (standard library only; never unpickles)
 │   ├── model_metadata.py ──► re         (pure rules, no config import)
 │   └── google.cloud.storage, google.cloud.aiplatform   (clients created inside functions)
-└── custom_models.py (4b)
-    ├── config.py          (settings, load_mock_data("models"))
-    ├── custom_model_files.py ──► ast, re, model_files.py   (never imports or runs predictor.py)
-    ├── custom_image.py ──► tarfile, cloudbuild_v1   (no config import; reads serving/server.py)
-    ├── model_metadata.py
-    └── models.py          (metadata_form, version_folder_used, model_blob, register_in_vertex, write_metadata)
+├── custom_models.py (4b)
+│   ├── config.py          (settings, load_mock_data("models"))
+│   ├── custom_model_files.py ──► ast, re, model_files.py   (never imports or runs predictor.py)
+│   ├── custom_image.py ──► tarfile, cloudbuild_v1   (no config import; reads serving/server.py)
+│   ├── model_metadata.py
+│   └── models.py          (metadata_form, version_folder_used, model_blob, register_in_vertex, write_metadata)
+└── deployments.py (5)
+    ├── config.py          (settings, load_mock_data("deployments"), load_mock_data("model_versions"))
+    ├── deployment_rules.py ──► re, costs.py (compute_cost_per_hour, accelerator_cost_per_hour)   (pure, no config import)
+    ├── deployment_rows.py ──► datetime, deployment_rules.py (deployment_cost)   (pure, no config import)
+    └── vertex_deploy.py ──► google.cloud.aiplatform, aiplatform_v1   (no config import; values as arguments)
 
 tests/test_costs.py     ──► costs.py
 tests/test_billing.py   ──► billing.py
@@ -319,6 +364,10 @@ tests/test_custom_model_files.py ──► custom_model_files.py
 tests/test_custom_image.py       ──► custom_image.py
 tests/test_custom_image_build.py ──► custom_image.py (fake CloudBuildClient, no-op sleep)
 tests/test_custom_models_api.py  ──► main.app, custom_models.py, config.settings, examples/custom_model/*
+tests/test_deployment_rules.py   ──► deployment_rules.py   (TEST_PREDICTION_PRICING, close)
+tests/test_deployment_checks.py  ──► deployment_rules.py, test_deployment_rules.py (prices)
+tests/test_deployment_rows.py    ──► deployment_rows.py, test_deployment_rules.py (prices, close)
+tests/test_deployments_api.py    ──► main.app, config.settings
 
 serving/server.py ──► predictor.py (the user's), google.cloud.storage   (runs inside the image only)
 ```
@@ -340,9 +389,9 @@ index.html → main.jsx → App.jsx ──► api.js (getHealth; readJson shared
   │     └── PipelineDetails.jsx ──► api.js (getPipelineDetails), format.js, StatusChip.jsx
   ├── CostAnalysis.jsx ──► api.js (getPipelines, getRunCost, getCostTrends)
   │     ├── RunPicker.jsx
-  │     ├── CostBreakdown.jsx ──► csv.js, format.js, SummaryCard.jsx
+  │     ├── CostBreakdown.jsx ──► csv.js, format.js (formatCost since 1e83d07), SummaryCard.jsx
   │     │     └── ActualCostCards.jsx ──► format.js, SummaryCard.jsx
-  │     └── CostTrends.jsx ──► recharts, csv.js
+  │     └── CostTrends.jsx ──► recharts, csv.js, format.js
   ├── LogViewer.jsx ──► api.js (getPipelines, getRunLogs)
   │     ├── RunPicker.jsx     (shared with CostAnalysis)
   │     ├── LogToolbar.jsx
@@ -353,7 +402,11 @@ index.html → main.jsx → App.jsx ──► api.js (getHealth; readJson shared
   │     │     └── CustomModelFiles.jsx   (Method 2 inputs, 4b)
   │     ├── RegistrationStatus.jsx ──► format.js
   │     └── ModelTable.jsx ──► format.js
-  ├── ModelDeployment.jsx    (placeholder)
+  ├── ModelDeployment.jsx ──► api.js (getDeployments, getDeploymentOptions, startDeployment, getDeploymentStatus; postJson)
+  │     ├── DeploymentForm.jsx ──► format.js (formatCost)
+  │     ├── DeployProgress.jsx ──► format.js (formatDuration)
+  │     ├── DeploymentTable.jsx ──► format.js (formatTime), StatusChip.jsx
+  │     └── DeploymentCostTable.jsx ──► format.js (formatCost, formatDuration)
   └── EndpointManagement.jsx (placeholder)
 ```
 
@@ -972,7 +1025,7 @@ Reuses the 1c task data (machine type + runtime per step).
 | `estimate_run_cost` | same | Adds steps + run fee; returns totals, confidence, per-step list |
 | `compare_costs` | same | Difference = estimate − actual; % error = difference / actual × 100 |
 | `get_run_cost` | same | `/api/costs/{job_id}` |
-| `formatCost` | `CostAnalysis.jsx` | 4 decimals, currency symbol, optional sign |
+| `formatCost` | `CostAnalysis.jsx` (in `frontend/src/format.js` since `1e83d07`, Part 5) | 4 decimals, currency symbol, optional sign |
 | `RunPicker`, `CostContent` | same | Run dropdown; spinner / error / empty / cost |
 | `CostBreakdown`, `TaskCostTable` | `CostBreakdown.jsx` | Cards and per-step table |
 
@@ -1112,7 +1165,8 @@ estimate (2a) → `actual_cost_of_run(details, estimate)` → `billing_configure
 
 **Link to other parts.** Depends on 1a/1c (`run_id`, `create_time`, steps) and 2a (estimate,
 per-step totals, `compare_costs`). `formatCost` "moves to format.js when a second section
-(Module 5 deployment cost) needs it".
+(Module 5 deployment cost) needs it" — it did in `1e83d07` (Part 5); the cost display files now
+import it instead of receiving it as a prop.
 
 **Demo script.** Cost Analysis → SUCCEEDED run: Estimated cards, Exact cost cards (₹ and ≈ $,
 credits), Difference +$0.0112, % error +30.41%, per-step table with Run level row, Export
@@ -1945,6 +1999,350 @@ gcloud storage cat gs://<BUCKET>/registered-models/lgbm-iris/v1/metadata.json   
 - *What went wrong in the real check?* `operation.result()` returned 404 for the regional build although it had succeeded; the portal then cleaned up and deleted the build context while Cloud Build was starting, so two builds failed fetching their source. Now I read the build itself every 10 seconds, the same call as `gcloud builds describe`, and a fake-client test covers it.
 - *How do you stop a version being registered twice, even across the two methods?* Before uploading I list the version folder in GCS; if anything is there it's a 409. Each upload also has `if_generation_match=0`, so two requests at the same moment can't both win, and if a later step fails I delete what this request uploaded so the version can be retried.
 
+### Part 5: Model Deployment
+**Status of this section.** Complete: pieces 1–6 (code, 172 tests pass) and piece 7, Rohit's real
+deploy on 3 Nov (two models, predictions, logging rows, clean-up; about $0.10).
+
+**Goal.** PRD Module 5 – Model Deployment: "Deploy registered Vertex AI models directly from the
+application." Deployment Configuration: "Allow users to configure: Endpoint Name, Machine Type,
+Min Replica Count, Max Replica Count, Autoscaling, Accelerator Type, Accelerator Count, Traffic
+Split, Service Account, Region, Log endpoint request response." Deployment Dashboard: "Display:
+Endpoint Name, Endpoint ID, Model Name, Model Version, Deployment Status, Machine Type, Replica
+Count, Region, Creation Time." Deployment Cost Tracking: "For every deployed endpoint display:
+Estimated Hourly Cost, Estimated Daily Cost, Estimated Monthly Cost, Accelerator Cost, Current
+Machine Type, Replica Count. Provide cost calculations based on endpoint configuration and
+runtime." Undeploying and deleting endpoints is Module 6 (not built yet).
+
+**Approach we took.**
+0. Piece 0 (Rohit, his terminal, 3 Nov, free): checked the serving quota in asia-south1, that the
+   Vertex AI service agent has `roles/aiplatform.serviceAgent` on the project, that there are 0
+   endpoints, and that the BigQuery dataset `endpoint_logs` exists ([6.4](#64-checks-i-ran-myself-cloud)
+   items 28–31). Prediction prices read on Google's Vertex AI pricing page (D1).
+1. `3375973`: the `prediction_pricing` block and `endpoint_logs_dataset` in `config.example.yaml`
+   (and `config.yaml`, never committed); `backend/deployment_rules.py` with `deployment_cost` and
+   `traffic_split_after_deploy`; 13 tests P1–P6, T1–T7.
+2. `dffd5fd`: deploy form checks (`check_deploy_form`) and Vertex endpoint → dashboard rows
+   (`endpoint_to_rows`, `endpoint_costs`); 14 tests V1–V14 (`test_deployment_checks.py`) and 6
+   tests R1–R5 + `seconds_since` (`test_deployment_rows.py`). `8035744` then moved the rows and
+   per-endpoint cost into `backend/deployment_rows.py` (the rules file had reached 293 lines).
+3. `ad31cad`: the routes in `backend/deployments.py`, every Vertex AI call in
+   `backend/vertex_deploy.py`, mock endpoints and model versions in `mock_data.json`, 10 mock-mode
+   API tests A1–A10 (deploy); two read-only real checks on a temporary uvicorn (:8001). The same
+   commit added the company-ADC line to `CLAUDE.md` (Problems).
+4. `1e83d07`: `formatCost` moved from `CostAnalysis.jsx` to `format.js` (the second section that
+   needs it), no visible change in Cost Analysis.
+5. `2fa55d9`: the Model Deployment section shows the dashboard (`DeploymentTable.jsx`, 9 PRD
+   columns) and the cost per endpoint (`DeploymentCostTable.jsx`).
+6. `2ddc371`: the deploy form (`DeploymentForm.jsx`), start-then-poll progress
+   (`DeployProgress.jsx`), dashboard reload on start and finish; `0224cbc`: "None" shows in
+   Accelerator Type, and switching Autoscaling on sets Max to Min + 1.
+7. Piece 7 (Rohit, portal + `gcloud`, 3 Nov, real mode): `lgbm-iris` v1 to a new `iris-endpoint`
+   (green after about 20 min), a prediction (`[0, 1, 2]`), 1 request-response logging row in
+   BigQuery, `iris-classifier` v2 into the same endpoint at 50% (green after about 13 min, both
+   models answering), then undeploy and delete ("Listed 0 items."). About $0.10. Results in "What
+   the real deploy showed" below and [6.4](#64-checks-i-ran-myself-cloud) items 32–37.
+8. These notes (`5: dev notes`, after piece 7).
+
+**Why this way, not another.**
+| Choice | Used | Not used | Why |
+|---|---|---|---|
+| Prices (D1) | A separate `prediction_pricing` block: Vertex AI online prediction for custom-trained models, asia-south1, on-demand list prices, USD per hour, read on Google's pricing page (Prediction and explanation, Mumbai) on 3 Nov and checked against Google's per-node prices. E2: $0.0301288 per vCPU, $0.0040376 per GB → e2-standard-2 = 2 × 0.0301288 + 8 × 0.0040376 = **$0.0925584**; N1: $0.042 / $0.006 → n1-standard-2 = **$0.129**; T4 **$0.448**. `hours_per_month: 730` | The training prices in `pricing:` (Module 2: T4 $0.4715, E2 $0.0301 / $0.00404, N1 $0.0436 / $0.00585) | Deployed endpoints are billed at **prediction** prices, which differ from training prices. Billed per replica (node) in 30-second steps for as long as a model is deployed, even with no traffic; no separate disk charge; 730 h is Google's convention for monthly estimates. The table has the same shape as the training one, so `deployment_cost` reuses `costs.compute_cost_per_hour` and `costs.accelerator_cost_per_hour`; `costs.py` is unchanged. "The deploy form only offers machine types listed here, so every deployment has a known price" (`config.example.yaml`) |
+| Cost formula (D2) | hourly = (machine + accelerators) × replicas; daily = hourly × 24; monthly = hourly × 730; accelerator cost per hour shown on its own; replicas = Vertex's available replicas, else the minimum; cost so far = hourly × time since the model was deployed; an unknown price → every money field `None` ("Not available"), never 0; an empty endpoint costs 0. Per endpoint = the sum of its deployed models | Billing export (Module 2 Approach 1); counting an unknown price as 0 | PRD "Provide cost calculations based on endpoint configuration and runtime". "Vertex may not report available replicas; the minimum is what is always running" (`deployment_rows.py`). "An unknown price is shown as 'not available', never as 0" (`deployment_rules.py`). A sum stays `None` once any part is `None`: "an unknown price can't be added up". The per-endpoint sum is the PRD's "for every deployed endpoint". Cost so far assumes the current replica count (the caption says so) |
+| Traffic split (D3) | `traffic_split_after_deploy(current_split, new_percentage)`: key `"0"` = the model being deployed (Vertex's convention in `deploy_model`); an endpoint with no models needs 100; the old models share `100 − new` (each rounded down, then leftover 1% at a time to the old models in order); with 0% left they are left out (Vertex gives unlisted models 0%) | Asking the user for every model's percentage | "Same rule as the Vertex SDK's Endpoint._allocate_traffic" (`deployment_rules.py`). The split is worked out **before** anything is created, "so a bad split creates nothing" (`deployments.py`). Models left at 0% stay deployed and are still billed (form helper text) |
+| Autoscaling (D4) | Off → Max = Min (fixed replicas); on → Max > Min and a target CPU utilization % (default 60, Vertex's default), sent as an `AutoscalingMetricSpec` on `aiplatform.googleapis.com/prediction/online/cpu/utilization`; switching it on sets Max to Min + 1 (`0224cbc`) | A separate autoscaling form | "Without autoscaling Vertex runs a fixed number of replicas, so max is always min"; "With autoscaling on, Max must be greater than Min, so switching it on starts one above Min" (`ModelDeployment.jsx`). The CPU target is only checked when autoscaling is on |
+| Form checks and region (D5) | `check_deploy_form` raises the **first** problem as a 400 with the field's name: model and version chosen, endpoint name `^[a-z][a-z0-9_-]{0,62}$`, region = the config region, machine type in `prediction_pricing`, Min ≥ 1, the D4 rules, accelerator in the table, GPUs only on N1, count 1 / 2 / 4, no count without a GPU, traffic 0–100, service account email. The Region select offers only the config region | Letting Vertex reject a bad deploy after an endpoint was created | "Vertex AI deploys a model only to an endpoint in the model's own region" and our models are registered in one region (message and comment in `deployment_rules.py`). "E2 machines can't take GPUs; of our priced machines only N1 can". Pydantic (`DeployRequest`) checks the types first, so text in a number field is a 422 |
+| Service account (D6) | Default `mlops-pipeline-sa` (`pipeline_service_account` in `config.yaml`); empty = Vertex AI's default serving account (the field is then left out of `DeployedModel`) | Always Vertex's default | The PRD lists Service Account; endpoints run as our least-privilege account (`CLAUDE.md`: "Pipelines and endpoints run as the service account mlops-pipeline-sa"). Google documents read access to the `AIP_STORAGE_URI` copy of the model files only for the default account; whether a custom account can read it was checked in the real deploy. **Answered (piece 7, 3 Nov): yes.** `lgbm-iris` deployed as `mlops-pipeline-sa` loaded its model files and answered `[0, 1, 2]` (`describe` shows `serviceAccount: mlops-pipeline-sa@…`); no change needed |
+| Request-response logging (D7) | An endpoint setting chosen at creation: `enable_request_response_logging`, sampling 1.0, destination `bq://<PROJECT_ID>.endpoint_logs` (`endpoint_logs_dataset`); Vertex creates the table `request_response_logging` and the Vertex AI service agent (`roles/aiplatform.serviceAgent` on the project) writes it. Deploying into an existing endpoint keeps the endpoint's own setting, and the response says which | A per-model setting; the portal writing rows itself | Logging belongs to the endpoint, not the deployed model. The dataset is created by the project owner (needs `bigquery.datasets.create`, `config.example.yaml`). **Answered (piece 7, 3 Nov):** Vertex created `request_response_logging` (partitioned by hour on `logging_time`) and wrote 1 row for the first prediction, about 5–18 min later; the service agent's project role is enough (no dataset binding needed), and a custom container is logged too. Vertex stores the destination as `bq://<PROJECT_ID>.endpoint_logs.request_response_logging` (it adds the table name to our dataset-only URI) |
+| Start-then-poll (D8) | `POST /api/deployments` checks, finds or creates the endpoint, works out the split, then calls `EndpointServiceClient.deploy_model` **without waiting** and returns the operation ID; the browser polls `GET /api/deployments/operations/{endpoint_id}/{operation_id}` every 15 s | The SDK's `Model.deploy` / `Endpoint.deploy`; one long request as in Module 4 | "The SDK's deploy() waits the whole 10-20 minutes; this client returns at once and the browser polls" (`vertex_deploy.py`). Known limit: a page reload loses the progress box; Refresh shows the result later (the box says so) |
+| Files (D9) | Four backend files, one job each: `deployment_rules.py` (pure rules), `deployment_rows.py` (endpoint → rows + per-endpoint cost), `deployments.py` (routes, mock mode, each step's error message), `vertex_deploy.py` (every Google call, values passed in); frontend `ModelDeployment.jsx` (all state and logic, 209 lines accepted) + display-only `DeploymentForm`, `DeployProgress`, `DeploymentTable`, `DeploymentCostTable`; `formatCost` moved to `format.js` | One `deployments.py` | Same idea as Module 4 (`custom_models.py` + `custom_image.py`): each file can be tested and explained on its own, and each stays near 200 lines. `vertex_deploy.py` "Project, region and the form are passed in; errors are raised as they come, and deployments.py turns them into the step's 400 / 502 message (like custom_image.py)" |
+| Machine and quota (D10) | Default and cheapest machine **e2-standard-2**: $0.0926/h, $2.22/day, $67.57/month (730 h). Quota (piece 0, 3 Nov): `custom_model_serving_cpus` asia-south1 4,500, T4 GPUs 14 | Larger default machines | A forgotten e2-standard-2 node would use the whole $12–15 budget in about 5.5 days, so the cheapest machine is the default and every endpoint is undeployed after each session |
+
+Decisions D1–D10 were agreed in the planning chat on 3 Nov.
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `3375973` | 5: prediction price table (asia-south1) and deployment cost / traffic split functions with hand-checked tests | `config.example.yaml`, `backend/deployment_rules.py`, `backend/tests/test_deployment_rules.py` | `prediction_pricing`, `endpoint_logs_dataset`; `deployment_cost`, `traffic_split_after_deploy`; P1–P6, T1–T7 | The cost and split maths fixed and tested before any route |
+| `dffd5fd` | 5: deploy form checks (region, machine, replicas/autoscaling, accelerators, traffic, service account) and Vertex endpoint -> dashboard rows and per-endpoint cost | `backend/deployment_rules.py`, `backend/tests/test_deployment_checks.py`, `backend/tests/test_deployment_rows.py` | `check_deploy_form`, `check_replicas`, `check_accelerator`; `seconds_since`, `endpoint_to_rows`, `deployed_model_row`, `empty_endpoint_row`, `endpoint_costs`; V1–V14, R1–R5, `seconds_since` test | Every rule and the Vertex dict → row mapping tested on hand-made endpoint dicts |
+| `8035744` | 5: move dashboard rows and per-endpoint cost into deployment_rows.py (keeps both files under 200 lines) | `backend/deployment_rows.py`, `backend/deployment_rules.py`, `backend/tests/test_deployment_rows.py` | Moved unchanged (with `MONEY_FIELDS` and the `datetime` import); test import changed | `deployment_rules.py` was 293 lines (~200-line rule); now 148 + 150 |
+| `ad31cad` | 5: deployment routes - options, endpoint list with cost, start deploy (create endpoint, traffic split, deploy_model without waiting), poll operation; mock mode + API tests | `backend/deployments.py`, `backend/vertex_deploy.py`, `backend/main.py`, `backend/mock_data.json`, `backend/tests/test_deployments_api.py`, `CLAUDE.md` | Four routes, `DeployRequest`, the Vertex calls; router; mock `deployments` + `model_versions`; A1–A10; company-ADC line in `CLAUDE.md` | The API works in mock mode and reads the real project (curl on :8001) before any UI |
+| `1e83d07` | 5: move formatCost to format.js (shared by Cost Analysis and Model Deployment) | `frontend/src/format.js`, `CostAnalysis.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `CostTrends.jsx`, `CLAUDE.md` | `formatCost` exported from `format.js`; the `formatCost` props removed; `CLAUDE.md` "(times, durations, labels, costs)" | Agreed on 28 Oct: it moves when a second section needs it; no visible change |
+| `2fa55d9` | 5: deployment dashboard (9 PRD columns) and cost per endpoint (hourly / daily / monthly / accelerator / so far) | `frontend/src/api.js`, `StatusChip.jsx`, `ModelDeployment.jsx`, `DeploymentTable.jsx`, `DeploymentCostTable.jsx` | `getDeployments`; `DEPLOYED` chip green; dashboard + cost tables + pricing caption | Read-only screen first, checked on the real (empty) project |
+| `2ddc371` | 5: deploy form (PRD settings) with start-then-poll progress (operation polled every 15 s), dashboard reload on start and finish | `frontend/src/api.js`, `ModelDeployment.jsx`, `DeploymentForm.jsx`, `DeployProgress.jsx` | `postJson`, `getDeploymentOptions`, `startDeployment`, `getDeploymentStatus`; form state and rules; polling effect; progress / success / error alerts | PRD Deployment Configuration |
+| `0224cbc` | 5: deploy form polish - Accelerator Type shows None, switching Autoscaling on sets Max to Min + 1 | `DeploymentForm.jsx`, `ModelDeployment.jsx` | `SHOW_NONE` slot props; the Max rule in `changedForm` | Two small fixes from the mock browser check, before the real deploy |
+
+**Files created or changed.** New: `backend/deployment_rules.py`, `backend/deployment_rows.py`,
+`backend/deployments.py`, `backend/vertex_deploy.py`, `backend/tests/test_deployment_rules.py`,
+`test_deployment_checks.py`, `test_deployment_rows.py`, `test_deployments_api.py`,
+`frontend/src/sections/DeploymentForm.jsx`, `DeployProgress.jsx`, `DeploymentTable.jsx`,
+`DeploymentCostTable.jsx`. Changed: `config.example.yaml` (two blocks), `CLAUDE.md` (company ADC,
+"costs" in the helpers rule), `backend/main.py` (router), `backend/mock_data.json`
+(`_deployments_note`, `deployments`, `model_versions`), `frontend/src/api.js`, `format.js`,
+`StatusChip.jsx`, `ModelDeployment.jsx` (placeholder replaced), `CostAnalysis.jsx`,
+`CostBreakdown.jsx`, `ActualCostCards.jsx`, `CostTrends.jsx`. Sizes now: `deployment_rules.py`
+148, `deployment_rows.py` 150, `deployments.py` 207, `vertex_deploy.py` 106,
+`test_deployment_rules.py` 109, `test_deployment_checks.py` 104, `test_deployment_rows.py` 165,
+`test_deployments_api.py` 135, `ModelDeployment.jsx` 209, `DeploymentForm.jsx` 187,
+`DeployProgress.jsx` 47, `DeploymentTable.jsx` 69, `DeploymentCostTable.jsx` 69, `api.js` 107,
+`format.js` 39, `StatusChip.jsx` 18, `CostAnalysis.jsx` 93 (was 108), `CostTrends.jsx` 134.
+
+**Data flow (deploy one model).** Model Deployment opens → `loadDeployments()` + `loadOptions()`
+→ `getDeploymentOptions()` → `GET /api/deployments/options` → `deployment_options` (mock:
+`model_versions`; real: `vertex_deploy.model_versions` = `Model.list` + `ModelRegistry(model).list_versions()`
+per model, versions sorted by number; machine prices from `deployment_cost(name, "", 0, 1, None,
+pricing)`) → `defaultForm(options)` (first model, its "default" version, `<model>-endpoint`, first
+machine, 1 / 1, traffic 100, `mlops-pipeline-sa`, logging off) → the user edits (`changedForm`:
+a new Model resets Version and Endpoint Name; Max follows Min with autoscaling off; a GPU sets count
+1) → "Deploy" → `startDeployment(form)` → `postJson('/api/deployments', …)` → `start_deployment`
+(Pydantic `DeployRequest`, 422 on wrong types) → `check_deploy_form` (400) → mock:
+`mock_deployment` / real: `real_deployment` → `existing_endpoint` (`model_version_exists` →
+400 if not; `endpoints_called` by display name → 400 if two or more; the existing endpoint's
+`traffic_split` and logging setting; other Google errors → 502) → `split_after_deploy` (400
+"Traffic Split: …") → new endpoint: `vertex_deploy.create_endpoint` (502 "Create endpoint failed:
+…") → `build_deployed_model` + `start_deploy` (`deploy_model`, returns at once; 502 "Start
+deployment failed …", with a note when the endpoint was just created and is empty) →
+`deploy_response` → `pending` state → `loadDeployments()` → every 15 s
+`getDeploymentStatus(endpoint_id, operation_id)` → `deployment_status` (IDs must be digits →
+`operation_status` → `get_operation`) → `{done, error}` → done without error: success alert +
+`loadDeployments()`; with error: "Deployment failed: …"; a failed poll: "Could not read the
+deployment status: … use Refresh later".
+
+**Data flow (dashboard).** `loadDeployments()` → `getDeployments()` → `GET /api/deployments` →
+`list_deployments` (mock: `deployments`; real: `vertex_deploy.endpoint_dicts` =
+`[endpoint.to_dict() for endpoint in Endpoint.list(order_by="create_time desc")]`; error → 502
+"Could not list endpoints from Vertex AI: …") → `endpoint_to_rows(endpoint, prediction_pricing,
+now)` each → `endpoint_costs(rows)` → `DeploymentTable` + `DeploymentCostTable`.
+
+Response of `GET /api/deployments/options` in mock mode (abridged):
+```json
+{"region": "asia-south1", "currency": "USD",
+ "default_service_account": "mlops-pipeline-sa@<PROJECT_ID>.iam.gserviceaccount.com",
+ "machine_types": [{"name": "e2-standard-2", "hourly_cost": 0.0925584},
+                   {"name": "e2-standard-4", "hourly_cost": 0.1851168},
+                   {"name": "n1-standard-2", "hourly_cost": 0.129},
+                   {"name": "n1-standard-4", "hourly_cost": 0.258}],
+ "accelerator_types": ["NVIDIA_TESLA_T4"], "accelerator_counts": [1, 2, 4],
+ "logging_dataset": "endpoint_logs",
+ "models": [{"model_name": "iris-classifier", "display_name": "Iris classifier",
+             "versions": [{"version_id": "1", "version_aliases": ["v1"]},
+                          {"version_id": "2", "version_aliases": ["v2", "default"]}]}, "…"]}
+```
+Request body of `POST /api/deployments` (A4, into the mock CHURN endpoint) and its response:
+```json
+{"model_name": "churn-xgb", "version_id": "1", "endpoint_name": "churn-endpoint",
+ "region": "asia-south1", "machine_type": "e2-standard-2", "min_replica_count": 1,
+ "max_replica_count": 1, "autoscaling": false, "target_cpu_utilization": 60,
+ "accelerator_type": "", "accelerator_count": 0, "traffic_percentage": 50,
+ "service_account": "mlops-pipeline-sa@<PROJECT_ID>.iam.gserviceaccount.com", "log_requests": true}
+```
+```json
+{"status": "DEPLOYING", "model_name": "churn-xgb", "version_id": "1",
+ "endpoint_name": "churn-endpoint", "endpoint_id": "2222", "endpoint_created": false,
+ "operation_id": "mock-operation", "traffic_split": {"3001": 40, "3002": 10, "0": 50},
+ "request_response_logging": false}
+```
+`GET /api/deployments/operations/{endpoint_id}/{operation_id}` → `{"done": true, "error": null}` in
+mock mode; in real mode `done` stays false until Vertex finishes, and `error` is Google's message.
+
+One dashboard row and one per-endpoint cost (mock endpoints, at the tests' `NOW` = 3 Nov 06:30 UTC):
+```json
+{"endpoint_name": "iris-endpoint", "endpoint_id": "1111", "region": "asia-south1",
+ "request_response_logging": true, "deployed_model_id": "2001", "model_name": "iris-classifier",
+ "model_version": "1", "status": "DEPLOYED", "machine_type": "e2-standard-2",
+ "accelerator_type": null, "accelerator_count": 0, "min_replica_count": 1, "max_replica_count": 1,
+ "replica_count": 1, "traffic_percentage": 100,
+ "service_account": "mlops-pipeline-sa@demo-project.iam.gserviceaccount.com",
+ "create_time": "2026-11-03T06:00:00Z", "running_seconds": 1800,
+ "cost": {"hourly_cost": 0.0925584, "daily_cost": 2.2214016, "monthly_cost": 67.567632,
+          "accelerator_cost_per_hour": 0, "cost_so_far": 0.0462792, "price_known": true}}
+```
+```json
+{"endpoint_name": "churn-endpoint", "endpoint_id": "2222",
+ "machine_types": "n1-standard-4, e2-standard-2", "replica_count": 3,
+ "hourly_cost": 1.5045584, "daily_cost": 36.1094016, "monthly_cost": 1098.327632,
+ "accelerator_cost_per_hour": 0.896, "cost_so_far": 1.4582309, "running_seconds": 3599.877,
+ "price_known": true}
+```
+An endpoint with no model is one row with status "NO MODEL DEPLOYED", replicas 0 and every cost 0.
+Real mode on 3 Nov (before piece 7): `{"region": "asia-south1", "currency": "USD", "deployments": [], "endpoint_costs": []}`.
+
+**Key functions.**
+| Name | File | What it does |
+|---|---|---|
+| `deployment_cost` | `backend/deployment_rules.py` | Hourly / daily / monthly / accelerator per hour / so far for one deployed model; all `None` and `price_known` False for an unknown price |
+| `traffic_split_after_deploy` | same | The endpoint's split once the new model (`"0"`) gets its percentage; the SDK's rounding rule; never changes its input |
+| `check_deploy_form`, `check_replicas`, `check_accelerator` | same | The deploy form's checks in order, first problem as `ValueError` |
+| `seconds_since`, `free_cost` | `backend/deployment_rows.py` | RFC 3339 time → seconds to now (0–9 fractional digits); the all-zero cost of an empty endpoint |
+| `endpoint_to_rows`, `deployed_model_row`, `empty_endpoint_row` | same | One `endpoint.to_dict()` → one row per deployed model (or one "NO MODEL DEPLOYED" row) with its cost |
+| `endpoint_costs`, `add_row_to_endpoint`, `add_or_none` | same | Cost per endpoint in first-seen order; a sum stays `None` once a part is `None` |
+| `DeployRequest` | `backend/deployments.py` | The JSON body; Pydantic gives 422 for wrong types |
+| `deployment_options`, `list_deployments`, `start_deployment`, `deployment_status` | same | The four routes |
+| `mock_deployment`, `existing_endpoint`, `real_deployment` | same | Mock checks on `mock_data.json`; real: version check, endpoint lookup, split, create, start, each error with its own message |
+| `version_missing`, `check_endpoint_count`, `split_after_deploy`, `deploy_response` | same | Shared 400s and the response for both modes |
+| `model_versions`, `endpoint_dicts` | `backend/vertex_deploy.py` | The form's models with all versions; every endpoint as `to_dict()` |
+| `model_version_exists`, `endpoints_called`, `create_endpoint` | same | `Model("<name>@<version>")` (`NotFound` → False); endpoints by display name; `Endpoint.create` with the logging options |
+| `build_deployed_model`, `start_deploy`, `operation_status`, `endpoint_client` | same | The `DeployedModel` message (machine, GPUs, replicas, autoscaling, service account); `deploy_model` without waiting; `get_operation`; the regional low-level client |
+| `postJson`, `getDeploymentOptions`, `getDeployments`, `startDeployment`, `getDeploymentStatus` | `frontend/src/api.js` | JSON POST; the four Module 5 calls |
+| `defaultVersion`, `defaultForm`, `changedForm` | `sections/ModelDeployment.jsx` | The "default" version; starting values; the form rules |
+| `loadDeployments`, `loadOptions`, `handleDeploy`, the polling `useEffect` | same | Loading, starting a deploy, polling every 15 s until done |
+| `SelectField`, `InputField`, `selectChoices`, `SHOW_NONE` | `sections/DeploymentForm.jsx` | The form's inputs; the select choices from the options; "None" shown for an empty value |
+| `splitText` | `sections/DeployProgress.jsx` | `{"3001": 40, "3002": 10, "0": 50}` → "3001: 40%, 3002: 10%, this model: 50%" |
+| `DEPLOYMENT_COLUMNS`, `machineText`, `replicaText` | `sections/DeploymentTable.jsx` | The 9 PRD columns; "n1-standard-4 + 1 NVIDIA_TESLA_T4"; "2 (min 1, max 3)" |
+| `COST_COLUMNS`, `runningText` | `sections/DeploymentCostTable.jsx` | The per-endpoint cost columns; whole seconds for `formatDuration` |
+| `formatCost` | `frontend/src/format.js` | 4 decimals, currency symbol, optional sign (moved from `CostAnalysis.jsx` in `1e83d07`) |
+
+**Tests & checks.** 13 unit tests P1–P6, T1–T7 (`test_deployment_rules.py`), 14 V1–V14
+(`test_deployment_checks.py`), 6 R1–R5 + `seconds_since` (`test_deployment_rows.py`) and 10
+mock-mode API tests A1–A10 (deploy) (`test_deployments_api.py`), each listed in
+[6.1](#61-test-inventory); 172 tests in total pass (fresh output in [6.2](#62-real-outputs)). Lint
+clean after every frontend piece, `vite build` OK. No test calls Google. Real read-only checks on
+:8001 and :8000 ([6.2](#62-real-outputs)), piece 0's cloud checks ([6.4](#64-checks-i-ran-myself-cloud)
+items 28–31); see [6.3](#63-checks-per-part), row 5. The real deploy (piece 7, 3 Nov):
+[6.4](#64-checks-i-ran-myself-cloud) items 32–37 and "What the real deploy showed" below.
+
+**Browser checks** (mock mode, 1366 px, no console errors; from the planning chat, 3 Nov, after
+`2ddc371`). Form defaults: `iris-classifier` "2 (v2, default)", `iris-classifier-endpoint`,
+asia-south1, "e2-standard-2 ($0.0926 per hour per replica)", Min 1 / Max 1 (Max greyed out), traffic
+100, `mlops-pipeline-sa`, logging off. A new endpoint: the blue box "Deploying iris-classifier version
+2 to iris-classifier-endpoint (new endpoint)… Traffic split: this model: 100%", green after about
+15 s. Choosing `churn-xgb` reset the version to "2 (v2, default)". Into `churn-endpoint` at 50%:
+"(existing endpoint) … Traffic split: 3001: 40%, 3002: 10%, this model: 50% · Request-response
+logging: Off". A new endpoint at 50% → the red "Traffic Split: This endpoint has no deployed models
+yet …". Autoscaling on → Max editable and "Target CPU utilization % 60"; T4 → count 1. The two
+small issues found (blank Accelerator Type, Max = Min after switching autoscaling on) were fixed in
+`0224cbc`.
+
+**What the real deploy showed** (piece 7, 3 Nov, Rohit: the portal in real mode and his terminal;
+about $0.10; commands and outputs in [6.4](#64-checks-i-ran-myself-cloud) items 32–37).
+- **First deploy.** Form: `lgbm-iris` version 1, `iris-endpoint` (new), e2-standard-2, Min / Max 1,
+  autoscaling off, no accelerator, traffic 100, `mlops-pipeline-sa`, request-response logging
+  ticked. Clicked about 17:02 IST; the endpoint was created at 17:02:30; the blue box showed
+  "Deploying lgbm-iris version 1 to iris-endpoint (new endpoint) … Traffic split: this model: 100%
+  … Request-response logging: On". Green about 20 min after the click: "Deployed lgbm-iris version
+  1 to iris-endpoint. It is billed every hour until it is undeployed." The deployed model's
+  `createTime` was 17:06:02 (about 3.5 min after the click), so "Running for" counts from then.
+- **The endpoint list during a deploy.** `GET /api/deployments` still showed 0 endpoints for about
+  1–2 minutes after the endpoint was created (Vertex's list lags). Then `iris-endpoint` appeared
+  with status **NO MODEL DEPLOYED** and stayed so for the whole deploy: Vertex lists a deployed
+  model only once it is ready. That is why the portal follows the operation (D8), not the list.
+- **Dashboard row and cost** (= P1): `iris-endpoint`, `<ENDPOINT_ID>`, `lgbm-iris`, 1, DEPLOYED,
+  e2-standard-2, "1 (min 1, max 1)", asia-south1; $0.0926 / $2.2214 / $67.5676 per hour / day /
+  month, accelerator $0.0000.
+- **`gcloud ai endpoints describe`:** machine type e2-standard-2, min / max 1, display name
+  `lgbm-iris-v1`, model `projects/<PROJECT_NUMBER>/…/models/lgbm-iris`, `modelVersionId` '1',
+  `serviceAccount` `mlops-pipeline-sa@…`, `status.availableReplicaCount` 1, `trafficSplit`
+  `{<LGBM_DEPLOYED_MODEL_ID>: 100}`, logging enabled with sampling 1.0 and `outputUri`
+  `bq://<PROJECT_ID>.endpoint_logs.request_response_logging` (Vertex added the table name to our
+  dataset-only URI).
+- **Prediction on Vertex:** the three iris rows → `[0, 1, 2]`, `deployedModelId`
+  `<LGBM_DEPLOYED_MODEL_ID>`, `modelDisplayName` "LightGBM iris", `modelVersionId` "1". The first
+  real proof that the 4b Method 2 image (Cloud Build, `serving/server.py`) serves on Vertex.
+- **D6 answered:** the custom service account `mlops-pipeline-sa` can read Vertex's
+  `AIP_STORAGE_URI` copy of the model files; no change needed.
+- **D7 answered:** about 5–18 min after the prediction, `bq ls` showed the table
+  `request_response_logging` (created by Vertex, partitioned by hour on `logging_time`) and a
+  `COUNT(*)` gave 1 row. The Vertex AI service agent's project role
+  (`roles/aiplatform.serviceAgent`) is enough to write into `endpoint_logs`, with no dataset
+  binding; a custom container is logged too.
+- **Second model at 50%** (= P2): `iris-classifier` version 2 into the existing `iris-endpoint`,
+  traffic 50 → "(existing endpoint) … Traffic split: <LGBM_DEPLOYED_MODEL_ID>: 50%, this model: 50%
+  … Request-response logging: On" (the endpoint's own setting); green after about 13 min
+  (`createTime` 17:32:32). Dashboard: two rows (`lgbm-iris` 1, `iris-classifier` 2), both DEPLOYED;
+  endpoint cost $0.1851 / $4.4428 / $135.1353, replica count 2. `describe`: display names
+  `lgbm-iris-v1` and `iris-classifier-v2`, `trafficSplit` 50 / 50. 14 predictions (4 + 10): 11
+  answered by `lgbm-iris` and 3 by `iris-classifier` (a small sample of a 50 / 50 split), every
+  one `[0, 1, 2]`, so the prebuilt sklearn container works too.
+- **Clean-up:** the order matters (Problems below); it ended with `gcloud ai endpoints list` →
+  "Listed 0 items.".
+
+**Problems we hit & fixes.**
+- **Company ADC expired and `gcloud auth application-default login` is blocked.** The first real
+  check on :8001 got 502 "… Reauthentication is needed. Please run `gcloud auth application-default
+  login` …"; that command then showed "Access blocked: Your institution's admin needs to review
+  Google Auth Library" (Error 400: access_not_configured). The working route (used since 28 Oct,
+  [6.4](#64-checks-i-ran-myself-cloud) item 2): `gcloud auth login <COMPANY_ACCOUNT> --update-adc
+  --force` (the allowed Cloud SDK client also writes ADC), then restart uvicorn. Now a line in
+  `CLAUDE.md` (`ad31cad`).
+- `deployment_rules.py` reached 293 lines with the rows → `deployment_rows.py` (`8035744`), 148 +
+  150 lines; the row tests were already in their own file (`test_deployment_rows.py`), so no test
+  file passes ~200.
+- The first `deployments.py` was 288 lines → every Google call moved to `vertex_deploy.py`
+  (commit body of `ad31cad`), 207 + 106.
+- `seconds_since` was planned to trim fractional seconds to 6 digits; Python 3.11's `fromisoformat`
+  already reads 0, 3, 6 or 9 digits and keeps 6 ("to_dict() writes 0, 3, 6 or 9 fractional digits;
+  Python 3.11's fromisoformat reads all of them", `deployment_rows.py`), so no trim; R2 has a
+  9-digit time on purpose.
+- The SDK's `deploy()` waits 10–20 minutes → the low-level `EndpointServiceClient.deploy_model`
+  plus polling (D8).
+- `endpoint.traffic_split` makes its own call to Vertex → read inside the step's `try`, so a failure
+  is a 502 "Could not read the model or endpoint from Vertex AI", not a 500.
+- MUI shows an empty box for the value `''` → `displayEmpty` + a shrunk label on Accelerator Type
+  only (`0224cbc`).
+- Switching Autoscaling on left Max = Min, which the backend rejects → Max = Min + 1 (`0224cbc`).
+- JavaScript lists number-like keys first, so `"0"` would come first → `splitText` adds "this
+  model" last by hand.
+- The frontend bundle is now **899.84 kB** at `0224cbc` (the 848 kB in older notes is the 30 Oct
+  size); the same Recharts chunk-size warning, not an error.
+- **Clean-up order (piece 7; important for Part 6).** `undeploy-model` of a model that still has
+  traffic while another model stays failed with FAILED_PRECONDITION "The endpoint's traffic split
+  includes ID of the DeployedModel to be undeployed … Please update your traffic_split mapping";
+  `endpoints delete` failed while models were deployed ("has deployed or being-deployed
+  DeployedModel(s). Please undeploy all DeployedModel(s) before deleting the Endpoint"). Working
+  order: `undeploy-model --deployed-model-id=<IRIS_DEPLOYED_MODEL_ID>
+  --traffic-split=<LGBM_DEPLOYED_MODEL_ID>=100`, then `undeploy-model
+  --deployed-model-id=<LGBM_DEPLOYED_MODEL_ID>` (the last model needs no split), then `endpoints
+  delete --quiet`. Part 6's undeploy must send the new split for the remaining models (the reverse
+  of `traffic_split_after_deploy`), and its delete must refuse an endpoint that still has models.
+- Vertex's endpoint list lags 1–2 minutes behind a new endpoint, and a model that is still deploying
+  is not listed (piece 7) → the dashboard shows NO MODEL DEPLOYED during a deploy; the progress box
+  follows the operation (D8), so nothing in the code changed.
+- `gcloud … --format="value(...)"` prints the predictions `[0, 1, 2]` as ";1;2" (the 0 shows as
+  blank); cosmetic, `--format=json` shows them right.
+
+**Cost.** Building and testing Part 5 cost nothing (mock mode, unit tests, free list / read calls).
+A deployed e2-standard-2 costs $0.0926/h per replica until it is undeployed. Piece 7 estimate: about
+$0.05 with one model, about $0.12 with the optional second model. Actual: **about $0.10 (about
+₹9)**: one e2-standard-2 node for about 48 min plus one for about 18 min.
+
+**Link to other parts.** Uses 2a (`costs.compute_cost_per_hour`, `accelerator_cost_per_hour` on
+the prediction table), 2b (`formatCost`, now in `format.js`), 1a/1b/1c (`StatusChip`, the columns
+array, Refresh, `formatTime`, `formatDuration`), 4a/4b (the registered models: `iris-classifier`
+with its prebuilt sklearn container, `lgbm-iris` with the Cloud Build image; `mlops-pipeline-sa`)
+and their route patterns (mock check first, Google calls in their own file, temporary uvicorn :8001
+for the real check). Feeds Module 6 (Endpoint Management): undeploy, delete, details and refresh
+will reuse `endpoint_to_rows` and `vertex_deploy.py`. From piece 7: Module 6's undeploy must send
+the new traffic split for the models that stay (the reverse of `traffic_split_after_deploy`), and
+its delete must refuse an endpoint that still has models.
+
+**Demo script.** In **mock mode** (a real deploy costs money and takes 10–20 minutes): Portal →
+Model Deployment. Show the dashboard (4 rows, the T4 row "n1-standard-4 + 1 NVIDIA_TESLA_T4",
+"2 (min 1, max 3)") and the cost table (churn: $1.5046/h, $36.1094/day, $1,098.3276/month,
+accelerator $0.8960/h) with the pricing caption. Deploy `churn-xgb` v1 into `churn-endpoint` at 50%
+→ "3001: 40%, 3002: 10%, this model: 50%", green after 15 s. Then a new endpoint at 50% → the red
+"must get 100%". Lines to say: "endpoints are billed per replica every 30 seconds while deployed,
+even with no traffic, so the cheapest machine is the default"; "the deploy starts and the browser
+polls; the SDK would block for 15 minutes"; "the split is the SDK's own rule, worked out before
+anything is created". If asked whether it works for real: on 3 Nov `iris-endpoint` ran
+`lgbm-iris` 1 and `iris-classifier` 2 at 50 / 50, both DEPLOYED, $0.1851/h with replica count 2,
+every prediction `[0, 1, 2]`, the logging row in BigQuery, about $0.10 in total, then removed
+([6.4](#64-checks-i-ran-myself-cloud) items 32–37). Terminal:
+```bash
+curl -s http://localhost:8000/api/deployments | .venv/bin/python -m json.tool
+.venv/bin/pytest backend/tests/test_deployment_rules.py backend/tests/test_deployment_checks.py backend/tests/test_deployment_rows.py backend/tests/test_deployments_api.py -q   # 43 passed
+gcloud ai endpoints list --region=asia-south1      # Rohit runs gcloud; must be 0 after a session
+```
+
+**Be ready to answer.**
+- *How do you calculate an endpoint's cost?* Per deployed model: (vCPUs × vCPU price + GB × memory price + GPUs × GPU price) × replicas per hour, from Vertex's online prediction list prices in `config.yaml` (not the training prices); × 24 per day, × 730 per month; cost so far = hourly × time since the model was deployed. The endpoint's cost is the sum of its models. An unknown price shows "Not available", never $0.
+- *Why not the SDK's `deploy()`?* It waits for the whole deployment, 10–20 minutes, inside one request. I call the low-level `deploy_model`, which returns a long-running operation at once; the browser asks every 15 seconds whether it is done.
+- *How does the traffic split work when you add a model?* The new model gets its percentage; the old ones share the rest in the same proportions, rounded down, and the leftover percent goes to them one at a time, the same rule as the Vertex SDK. An empty endpoint needs 100. A model left at 0% still runs and is still billed.
+- *What if a deploy fails halfway?* Every step has its own message. The split and all checks run before anything is created; if starting the deploy fails after a new endpoint was created, the message says the endpoint is empty and costs nothing.
+- *Why only four machine types and one region?* Every machine in the form has a known price, so every deployment has a known cost, and a model can only be deployed in its own region, which is where we register them.
+- *How do you avoid surprise bills?* The cheapest machine is the default (a forgotten one would use the whole $12–15 budget in about 5.5 days), the cost table shows the monthly figure, and every endpoint is undeployed and deleted after each session (`gcloud ai endpoints list` → 0).
+- *Did you deploy for real?* Yes, on 3 Nov: `lgbm-iris` (my own container) and `iris-classifier` (Google's sklearn container) on one e2-standard-2 endpoint at 50 / 50; every prediction was `[0, 1, 2]`, the request was logged in BigQuery, and it cost about $0.10 before I removed it.
+- *Why does the dashboard say NO MODEL DEPLOYED while a deploy runs?* Vertex lists a deployed model only once it is ready, so the endpoint looks empty for the 10–20 minutes. That's why the progress box follows the deploy operation itself.
+- *How do you undeploy a model that still gets traffic?* Vertex refuses (FAILED_PRECONDITION) unless the request also gives the new split for the models that stay, and an endpoint can only be deleted once it has no models. Module 6 will send that split, the reverse of the deploy rule.
+
 ---
 
 ## 5. How the parts relate
@@ -1958,13 +2356,14 @@ gcloud storage cat gs://<BUCKET>/registered-models/lgbm-iris/v1/metadata.json   
 | 0e Workflow | – | 2a, 2b (tests, commit rules) |
 | 1a Pipeline list | 0b | 1b (filter/sort), 1c (`job_id` click), 2a/2b (run picker, `run_id`), 4a (`last_part` turned a model's resource name into the Model Name, until `59872e7` gave `model_to_dict` its own split) |
 | 1b Toolbar | 1a | `format.js` reused by 1c, 2b, 3b; display-only file rule reused by Module 2 and 3b files; filter-in-the-browser pattern and "Showing X of Y" reused by 3b |
-| 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`), 3b (`get_pipeline_details` for custom job IDs and `create_time`, `logging_url`, `short_status`, the run-level / `ml_job` log filters) |
-| 2a Estimated cost | 1c | 2b (estimate kept on billing errors, per-step shares for allocation, difference / % error) |
-| 2b Exact cost | 1a, 1c, 2a | 3b (run picker, now the shared `RunPicker.jsx`; `loadCost` pattern; "Run level" wording), Module 5 later (`formatCost`, per the code comment) |
+| 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`), 3b (`get_pipeline_details` for custom job IDs and `create_time`, `logging_url`, `short_status`, the run-level / `ml_job` log filters), Part 5 (`StatusChip.jsx` for the deployment status) |
+| 2a Estimated cost | 1c | 2b (estimate kept on billing errors, per-step shares for allocation, difference / % error), Part 5 (`compute_cost_per_hour` and `accelerator_cost_per_hour` reused on the prediction price table; "pricing passed in" pattern) |
+| 2b Exact cost | 1a, 1c, 2a | 3b (run picker, now the shared `RunPicker.jsx`; `loadCost` pattern; "Run level" wording), Part 5 (`formatCost`, moved to `format.js` in `1e83d07`) |
 | 3a Logging SDK | 0c (sample pipeline, `mlops-pipeline-sa` with `logging.logWriter`), 1a (Run ID meaning: the SDK's `pipeline_run_id` from `dsl.PIPELINE_JOB_ID_PLACEHOLDER` is the same billing ID 1a shows), 1c (per-step log links filter on the `ml_job` custom job, where SDK lines land; 1c's details dialog was checked on a running run during 3a's real run) | 3b log viewer: field names shown in the payload dialog (`pipeline.*`, `component.*`, `execution.*`, `stack_trace`, ...), level from the entry's `severity`, not Vertex's `jsonPayload.levelname`. (3b selects a run's logs by resource labels, not by `jsonPayload.pipeline.pipeline_job_id`, so older runs without SDK lines work too) |
 | 3b Logging Viewer | 1b (browser filters, display-only toolbar), 1c (`get_pipeline_details`, `logging_url`, `short_status`, log filters), 2b (run picker pattern, "Run level" wording), 3a (SDK fields, `severity` vs `levelname`) | Later modules can reuse the shared `RunPicker.jsx`; the SDK + viewer pair is the Module 3 demo; 4a reused its route patterns (clients inside functions, temporary uvicorn :8001 for the real check) |
 | 4a Model Registration (Method 1) | 0a (bucket, ADC), 0c (the sample `model.pkl`), 1a (`pipelines.last_part`, until `59872e7`), 1a/1b (Refresh, columns array, `formatTime`, `formatLabels`), 3b (route patterns) | Part 4b (Method 2 reuses the metadata rules, GCS layout, `metadata.json` and the step list); Part 5 deploys the registered models (each has a prebuilt serving container) |
 | 4b Model Registration (Method 2) | 0a (bucket, `mlops-repo`, ADC, `setup.sh`), 4a (metadata rules, labels, `version_description`, `register_in_vertex`, `write_metadata`, the pickle scan for `.pkl` artifacts, steps and status screen, `metadata_form`), 3b / 4a (route patterns, temporary uvicorn :8001) | Part 5 deploys `lgbm-iris` (a custom container model; deploy is where an own image is really tested); Method 1 now also uses the version-folder guard |
+| 5 Model Deployment | 2a (`compute_cost_per_hour`, `accelerator_cost_per_hour`), 2b (`formatCost`), 1a/1b/1c (`StatusChip`, columns array, Refresh, `formatTime`, `formatDuration`), 4a/4b (the registered models and versions: `iris-classifier` with its prebuilt container, `lgbm-iris` with the Cloud Build image; `mlops-pipeline-sa`; route patterns: mock check first, Google calls in their own file like `custom_image.py`, temporary uvicorn :8001), 0a (`setup.sh` service account, ADC) | Module 6 Endpoint Management (pending): undeploy, delete, details and refresh will reuse `endpoint_to_rows`, `endpoint_costs` and `vertex_deploy.py`; undeploy needs the traffic split for the remaining models (the reverse of `traffic_split_after_deploy`; Vertex refuses otherwise, piece 7) and delete must refuse an endpoint that still has models |
 
 ---
 
@@ -1972,20 +2371,22 @@ gcloud storage cat gs://<BUCKET>/registered-models/lgbm-iris/v1/metadata.json   
 
 Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 Oct"), run on
 **31 Oct 2026** for Part 3a (marked "31 Oct"), run on **1 Nov 2026** for Parts 3b and 4a (marked "1 Nov"), run on **2–3 Nov 2026** for Part 4b
-(marked "2 Nov" / "3 Nov"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
+(marked "2 Nov" / "3 Nov"), run on **3 Nov 2026** for Part 5 (marked "3 Nov"), or taken from Rohit's own notes (marked "(from build plan)" or "(from qa-prep.md)"). Earlier
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-129 test functions: 113 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+172 test functions: 156 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
 `test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
 named with the file, so they don't mix with the cost API's A1–A14), **MF** = `test_model_files.py`,
 **MM** = `test_model_metadata.py`, **MA** = `test_models_api.py`, **CF** = `test_custom_model_files.py`,
 **CI** = `test_custom_image.py`, **CB** = `test_custom_image_build.py`, **CA** =
-`test_custom_models_api.py`. Expected values were worked
+`test_custom_models_api.py`, **P** and **T** = `test_deployment_rules.py` (cost and traffic split),
+**V** = `test_deployment_checks.py`, **R** = `test_deployment_rows.py`, **A1–A10 (deploy)** =
+`test_deployments_api.py` (always named with "(deploy)", like the logs API's A1–A7). Expected values were worked
 out by hand and agreed before each test was written (file docstrings: "agreed on 29 Oct";
 3b: "agreed in the 3b chat on 1 Nov"; 4a: "agreed in the 4a chat on 1 Nov"; 4b: "agreed in the 4b chat
-on 2 Nov").
+on 2 Nov"; Part 5: "agreed on 3 Nov").
 
 **How the tests are set up**
 - `backend/conftest.py` is empty on purpose. pytest finds it and puts `backend/` on the import
@@ -2033,6 +2434,17 @@ on 2 Nov").
   `time.sleep` with a counter (monkeypatch); `test_custom_models_api.py` uses a
   `TestCustomModelsApi` class whose autouse fixture switches on mock mode and sets `bucket`,
   `region`, `project_id` and `artifact_repo`, and posts the real sample files.
+- Deployment tests (Part 5): no Google call. `test_deployment_rules.py` holds
+  `TEST_PREDICTION_PRICING` (a copy of the `prediction_pricing` block) and `close` (6 decimals);
+  `test_deployment_checks.py` and `test_deployment_rows.py` import them, so the agreed prices are
+  written once. `test_deployment_checks.py` calls `check_deploy_form(valid_form(**changes),
+  TEST_PREDICTION_PRICING, "asia-south1")`. `test_deployment_rows.py` builds endpoint dicts in
+  `to_dict()`'s camelCase shape (`deployed(...)` helper, IRIS / CHURN / OLD) and uses a fixed
+  `NOW` = 3 Nov 2026 06:30 UTC, so running times don't depend on the clock.
+  `test_deployments_api.py` has an autouse `mock_mode` fixture (same `monkeypatch.setitem` as
+  `test_costs_api.py`) and a `valid_body(**changes)` helper; its mock endpoints are the same IRIS,
+  CHURN and OLD dicts, stored in `mock_data.json`. A1 doesn't check cost so far or running time,
+  which depend on today's date.
 
 **Prices used (TEST_PRICING, USD per hour):** e2-highmem-2 = 2 × 0.0301 + 16 × 0.00404 =
 **0.12484**; n1-standard-4 = 4 × 0.0436 + 15 × 0.00585 = **0.26215**; T4 = **0.4715**; boot disk
@@ -2253,6 +2665,87 @@ iris", "Custom predictor sample", LightGBM 4.6.0, Python 3.11, `team=fraud`, tag
 | CA8 | `test_old_python_needs_own_image` | Python 3.8 | `python_version="3.8"`; same + `OWN_IMAGE` | 400 "To build an image, Python Version must be one of"; 200 | Only a build needs a known base image |
 | CA9 | `test_missing_requirements_file_is_422` | No requirements file | request without `requirements_file` | 422 | FastAPI's own validation: the file is required |
 
+**Prices used (TEST_PREDICTION_PRICING, USD per hour, Part 5):** e2-standard-2 = 2 × 0.0301288 +
+8 × 0.0040376 = **0.0925584**; e2-standard-4 = 4 × 0.0301288 + 16 × 0.0040376 = **0.1851168**;
+n1-standard-2 = 2 × 0.042 + 7.5 × 0.006 = **0.129**; n1-standard-4 = 4 × 0.042 + 15 × 0.006 =
+**0.258**; T4 = **0.448**; **730** hours per month.
+
+**test_deployment_rules.py (Part 5, commit `3375973`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| P1 | `test_p1_e2_standard_2_one_replica_half_hour` | One replica, half an hour | e2-standard-2, no GPU, 1 replica, 1800 s | hourly 0.0925584, daily 2.2214016, monthly 67.567632, accelerator 0, so far 0.0462792, `price_known` True | 0.0925584 × 24; × 730; × 1800/3600 |
+| P2 | `test_p2_e2_standard_2_two_replicas` | Replicas multiply | e2-standard-2, 2 replicas, 3600 s | hourly 0.1851168, daily 4.4428032, monthly 135.135264 | 2 × 0.0925584; × 24; × 730 |
+| P3 | `test_p3_n1_standard_4_with_one_t4` | A GPU is added | n1-standard-4 + 1 × T4, 1 replica, 3600 s | hourly 0.706, daily 16.944, monthly 515.38, accelerator 0.448, so far 0.706 | 0.258 + 0.448; × 24; × 730; one hour |
+| P4 | `test_p4_n1_standard_4_two_t4_three_replicas` | GPUs and replicas together | n1-standard-4 + 2 × T4, 3 replicas | hourly 3.462, daily 83.088, monthly 2527.26, accelerator 2.688 | (0.258 + 2 × 0.448) × 3 = 1.154 × 3; 0.896 × 3 |
+| P5 | `test_p5_unknown_machine_type_has_no_price` | Machine missing from the table | a2-highgpu-1g, 1 replica, 3600 s | `price_known` False; hourly, daily, monthly, accelerator, so far all None | No price → "Not available", never 0 |
+| P6 | `test_p6_no_running_time_means_no_cost_so_far` | No running time | e2-standard-2, 1 replica, `running_seconds` None | so far None, hourly 0.0925584 | The hourly price is known; there is no time to multiply |
+| T1 | `test_t1_first_model_gets_all_traffic` | First model on an empty endpoint | `{}`, 100 | `{"0": 100}` | `"0"` = the model being deployed |
+| T2 | `test_t2_first_model_must_get_100_percent` | Empty endpoint, less than 100 | `{}`, 50 | ValueError "no deployed models yet" | The other 50% would have nowhere to go |
+| T3 | `test_t3_half_and_half_and_input_unchanged` | Half and half | `{"1001": 100}`, 50 | `{"1001": 50, "0": 50}`; the input dict unchanged | int(100 / 100 × 50) = 50; a new dict is returned |
+| T4 | `test_t4_two_old_models_share_the_rest` | Rounding and leftover | `{"1001": 70, "1002": 30}`, 25 | `{"1001": 53, "1002": 22, "0": 25}` | 75 left: int(52.5) = 52, int(22.5) = 22 → 74; the leftover 1% goes to the first old model |
+| T5 | `test_t5_new_model_takes_everything` | 100% to the new model | `{"1001": 100}`, 100 | `{"0": 100}` | 0% left: the old model is left out (Vertex gives unlisted models 0%) |
+| T6 | `test_t6_new_model_gets_no_traffic` | 0% to the new model | `{"1001": 100}`, 0 | `{"1001": 100, "0": 0}` | 100 left, all to the old model |
+| T7 | `test_t7_leftover_percent_goes_to_first_model` | Leftover in order | `{"1001": 50, "1002": 50}`, 33 | `{"1001": 34, "1002": 33, "0": 33}` | 67 left: int(33.5) = 33 each → 66; leftover 1 to the first |
+
+**test_deployment_checks.py (Part 5, commit `dffd5fd`)**
+`valid_form(**changes)` = model `lgbm-iris`, version "1", endpoint `iris-endpoint`, region
+asia-south1, e2-standard-2, Min 1 / Max 1, autoscaling off, target 60, no accelerator (count 0),
+traffic 100, service account `mlops-pipeline-sa@demo-project.iam.gserviceaccount.com`, logging on;
+checked against region asia-south1 and `TEST_PREDICTION_PRICING` (imported from
+`test_deployment_rules.py`).
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| V1 | `test_v1_valid_forms_pass` | Valid forms | `valid_form()`; service account ""; autoscaling on, Max 3, target 60; n1-standard-4 + T4 × 1 | None ×4 | Empty = Vertex's default account; Max > Min; a GPU on N1 with an allowed count |
+| V2 | `test_v2_model_and_version_needed` | No model | `model_name=""` | "Model and Version" | Checked first |
+| V3 | `test_v3_endpoint_name` | Endpoint name pattern | "Iris Endpoint" | "Endpoint Name" | Uppercase and a space break `^[a-z][a-z0-9_-]{0,62}$` |
+| V4 | `test_v4_region_must_match` | Other region | us-central1 | "Region: models are registered in asia-south1" | A model deploys only in its own region |
+| V5 | `test_v5_machine_type_needs_a_price` | Unpriced machine | a2-highgpu-1g | "a2-highgpu-1g has no price" and "e2-standard-2, e2-standard-4, n1-standard-2, n1-standard-4" | The message lists the table's machine types |
+| V6 | `test_v6_min_replicas_at_least_one` | Min 0 | Min 0, Max 0 | "at least 1" | Vertex keeps at least one replica running |
+| V7 | `test_v7_autoscaling_off_max_equals_min` | Fixed replicas | off, Min 1, Max 2 | "With Autoscaling off" | Off → Max must equal Min |
+| V8 | `test_v8_autoscaling_on_max_above_min` | Autoscaling range | on, Min 2, Max 2 | "With Autoscaling on" | On → Max must be greater |
+| V9 | `test_v9_target_cpu_only_checked_with_autoscaling` | CPU target | on, Max 3, target 0 and 101; off with target 0 | "Target CPU" ×2; None | 1–100 %, only checked when autoscaling is on |
+| V10 | `test_v10_accelerator_needs_a_price` | Unpriced GPU | NVIDIA_TESLA_V100 on n1-standard-4, count 1 | "NVIDIA_TESLA_V100 has no price" | Only T4 is in the table |
+| V11 | `test_v11_accelerator_only_on_n1` | GPU on E2 | T4 on e2-standard-2, count 1 | "only be attached to N1" | E2 machines can't take GPUs |
+| V12 | `test_v12_accelerator_count` | GPU count | T4 on n1-standard-4, count 3; no GPU, count 1 | "1, 2 or 4"; "must be 0" | `ALLOWED_ACCELERATOR_COUNTS`; no count without a GPU |
+| V13 | `test_v13_traffic_split_range` | Traffic range | 101, −1; 0 | "Traffic Split" ×2; None | 0–100 %; 0 is allowed (the model stays deployed) |
+| V14 | `test_v14_service_account_email` | Service account | `bob@gmail.com` | "Service Account" | Must end in `.iam.gserviceaccount.com` |
+
+**test_deployment_rows.py (Part 5, commit `dffd5fd`; import changed in `8035744`)**
+`NOW` = 2026-11-03 06:30 UTC. IRIS (`…/endpoints/1111`, `iris-endpoint`): one model `2001`
+`iris-classifier` v1 on e2-standard-2, Min 1 / Max 1, `availableReplicaCount` 1, created 06:00:00Z,
+traffic 100, logging on. CHURN (`2222`, `churn-endpoint`, traffic 80 / 20, no logging config):
+`3001` `churn-xgb` v2 on n1-standard-4 + 1 × T4, Min 1 / Max 3, 2 available, created
+05:30:00.123Z; `3002` `churn-xgb` v1 on e2-standard-2, Min 1 / Max 1, **no `status` key**, created
+06:00:00.000000000Z (9 fractional digits on purpose). OLD (`3333`, `old-endpoint`, created
+2026-10-30T10:00:00Z): no `deployedModels` key.
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| R1 | `test_r1_iris_one_deployed_model` | One deployed model → one row | IRIS | endpoint ID 1111, region asia-south1, `iris-classifier`, version "1", DEPLOYED, replicas 1, traffic 100, logging True, running 1800 s, hourly 0.0925584, daily 2.2214016, monthly 67.567632, so far 0.0462792 | 06:00 → 06:30 = 1800 s; P1's prices |
+| R2 | `test_r2_churn_two_deployed_models` | Two models, GPU, missing status | CHURN | `3001`: replicas 2, T4 × 1, traffic 80, running 3599.877 s, hourly 1.412, daily 33.888, monthly 1030.76, accelerator 0.896, so far 1.4119517; `3002`: replicas 1, traffic 20, running 1800 s, hourly 0.0925584, so far 0.0462792, logging False | (0.258 + 0.448) × 2 available replicas; 05:30:00.123 → 06:30; 1.412 × 3599.877 / 3600; no status → Min 1; the 9-digit time is read; no logging config → False |
+| R3 | `test_r3_endpoint_with_no_model_is_free` | Empty endpoint | OLD | one row "NO MODEL DEPLOYED", model None, replicas 0, running None, hourly / monthly / so far 0, `price_known` True, create time "2026-10-30T10:00:00Z" | Vertex bills only deployed models; the endpoint's own creation time |
+| R4 | `test_r4_cost_per_endpoint` | Cost per endpoint | `endpoint_costs` of IRIS + CHURN + OLD rows | 3 entries in that order; churn: "n1-standard-4, e2-standard-2", replicas 3, hourly 1.5045584, daily 36.1094016, monthly 1098.327632, accelerator 0.896, so far 1.4582309, running 3599.877 s; iris: hourly 0.0925584, so far 0.0462792, replicas 1; old: "-", replicas 0, hourly 0 | 1.412 + 0.0925584; 1.4119517 + 0.0462792; the longest running time of the endpoint |
+| R5 | `test_r5_unknown_machine_type_has_no_price` | Unknown price in a sum | IRIS on a2-highgpu-1g | row `price_known` False, hourly None; endpoint hourly and monthly None, `price_known` False | A sum stays None once a part is None |
+| (no ID) | `test_seconds_since_no_time` | No time given | `seconds_since(None, NOW)` | None | Nothing to count from |
+
+**test_deployments_api.py (mock mode; Part 5, commit `ad31cad`)**
+`valid_body(**changes)` = `lgbm-iris` "1" into `new-endpoint`, the config region, e2-standard-2,
+Min 1 / Max 1, autoscaling off, target 60, no accelerator, traffic 100, the config's
+`pipeline_service_account`, logging on. Mock endpoints = R's IRIS, CHURN, OLD; mock model versions:
+`iris-classifier` 1–2, `churn-xgb` 1–2, `lgbm-iris` 1. Prices come from `settings["prediction_pricing"]`
+(the block copied from `config.example.yaml`).
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| A1 (deploy) | `test_a1_list_deployments_with_cost` | Dashboard + cost | `GET /api/deployments` | 200, USD; rows iris, churn, churn, old; old "NO MODEL DEPLOYED"; 3 endpoint costs; churn hourly 1.5045584, daily 36.1094016, monthly 1098.327632, accelerator 0.896, replicas 3; iris hourly 0.0925584 | The same endpoints as R4; cost so far not checked (depends on today's date) |
+| A2 (deploy) | `test_a2_deploy_form_options` | Form options | `GET /api/deployments/options` | config region; machines e2-standard-2 / e2-standard-4 / n1-standard-2 / n1-standard-4 at 0.0925584 / 0.1851168 / 0.129 / 0.258; `["NVIDIA_TESLA_T4"]`; `[1, 2, 4]`; 3 models; `iris-classifier` versions ["1", "2"]; default service account = config; logging dataset `endpoint_logs` | One replica, no GPU, in config order |
+| A3 (deploy) | `test_a3_deploy_to_new_endpoint` | New endpoint | `valid_body()` | 200, DEPLOYING, created True, `mock-new-endpoint`, `mock-operation`, `{"0": 100}`, logging True | A new endpoint takes the body's logging setting |
+| A4 (deploy) | `test_a4_deploy_to_existing_endpoint_shares_traffic` | Into CHURN at 50% | `churn-endpoint`, `churn-xgb` "1", traffic 50 | created False, ID 2222, `{"3001": 40, "3002": 10, "0": 50}`, logging False | 50 left: 80 → 40, 20 → 10; the endpoint keeps its own logging setting (off) although the body says on |
+| A5 (deploy) | `test_a5_new_endpoint_needs_100_percent` | New endpoint at 50% | traffic 50 | 400, "no deployed models yet" | T2 through the route |
+| A6 (deploy) | `test_a6_unknown_version` | Version not registered | version "9" | 400, "lgbm-iris version 9 is not in the Model Registry" | Not in `model_versions` |
+| A7 (deploy) | `test_a7_machine_without_price` | Unpriced machine | a2-highgpu-1g | 400, "has no price" | `check_deploy_form` |
+| A8 (deploy) | `test_a8_operation_status` | Poll | `GET /api/deployments/operations/2222/mock-operation` | 200, `{"done": true, "error": null}` | Mock mode is done at once |
+| A9 (deploy) | `test_a9_text_replica_count_is_422` | Wrong type | `min_replica_count="abc"` | 422 | Pydantic (`DeployRequest`) |
+| A10 (deploy) | `test_a10_existing_empty_endpoint` | Existing endpoint with no model | `old-endpoint`, traffic 50; then 100 | 400 "no deployed models yet"; then 200, created False, ID 3333, `{"0": 100}` | An empty endpoint follows the same 100% rule as a new one, but isn't created again |
+
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
 `423196c`; `ea65c94` only added these notes).
@@ -2330,7 +2823,8 @@ dist/assets/index-zRYAx9G3.js  848.08 kB │ gzip: 253.75 kB
 ✓ built in 1.73s
 ```
 The chunk-size line is a warning, not a failure (Recharts makes the bundle bigger; noted for
-Part 7 in the build plan).
+Part 7 in the build plan). 848 kB was the size on 30 Oct; it has grown with every part since and is
+**899.84 kB** at `0224cbc` (Part 5 outputs below).
 
 **curl in mock mode** (backend started from the scratch venv: `uvicorn main:app --port 8000`
 inside `backend/`; the uvicorn log showed every request below with the same status).
@@ -2638,6 +3132,105 @@ Earlier read-only check of piece 4 (temporary uvicorn on :8001 with the real `co
 `{"detail": "Validate files: predictor.py has a syntax error on line 1: invalid syntax"}`, before
 any cloud call; `GET /api/models` on :8001 returned the same models as :8000.
 
+**Fresh outputs for Part 5 (3 Nov 2026, about 14:50 IST, commit `0224cbc`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17) with the real `config.yaml` present (the
+backend tests switch to mock mode or use fixed values; no Google calls in pytest).
+
+`.venv/bin/pytest backend sdk -q` (last lines)
+```
+...
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+172 passed, 14 warnings in 3.85s
+```
+Same 14 warnings as before (Google's Python 3.11 `FutureWarning`s and Starlette's httpx notice),
+none from our code.
+
+`.venv/bin/pytest backend/tests/test_deployment_rules.py backend/tests/test_deployment_checks.py backend/tests/test_deployment_rows.py backend/tests/test_deployments_api.py -v -p no:warnings` (the 43 new tests by name)
+```
+backend/tests/test_deployment_rules.py::test_p1_e2_standard_2_one_replica_half_hour PASSED [  2%]
+backend/tests/test_deployment_rules.py::test_p2_e2_standard_2_two_replicas PASSED [  4%]
+backend/tests/test_deployment_rules.py::test_p3_n1_standard_4_with_one_t4 PASSED [  6%]
+backend/tests/test_deployment_rules.py::test_p4_n1_standard_4_two_t4_three_replicas PASSED [  9%]
+backend/tests/test_deployment_rules.py::test_p5_unknown_machine_type_has_no_price PASSED [ 11%]
+backend/tests/test_deployment_rules.py::test_p6_no_running_time_means_no_cost_so_far PASSED [ 13%]
+backend/tests/test_deployment_rules.py::test_t1_first_model_gets_all_traffic PASSED [ 16%]
+backend/tests/test_deployment_rules.py::test_t2_first_model_must_get_100_percent PASSED [ 18%]
+backend/tests/test_deployment_rules.py::test_t3_half_and_half_and_input_unchanged PASSED [ 20%]
+backend/tests/test_deployment_rules.py::test_t4_two_old_models_share_the_rest PASSED [ 23%]
+backend/tests/test_deployment_rules.py::test_t5_new_model_takes_everything PASSED [ 25%]
+backend/tests/test_deployment_rules.py::test_t6_new_model_gets_no_traffic PASSED [ 27%]
+backend/tests/test_deployment_rules.py::test_t7_leftover_percent_goes_to_first_model PASSED [ 30%]
+backend/tests/test_deployment_checks.py::test_v1_valid_forms_pass PASSED [ 32%]
+backend/tests/test_deployment_checks.py::test_v2_model_and_version_needed PASSED [ 34%]
+backend/tests/test_deployment_checks.py::test_v3_endpoint_name PASSED    [ 37%]
+backend/tests/test_deployment_checks.py::test_v4_region_must_match PASSED [ 39%]
+backend/tests/test_deployment_checks.py::test_v5_machine_type_needs_a_price PASSED [ 41%]
+backend/tests/test_deployment_checks.py::test_v6_min_replicas_at_least_one PASSED [ 44%]
+backend/tests/test_deployment_checks.py::test_v7_autoscaling_off_max_equals_min PASSED [ 46%]
+backend/tests/test_deployment_checks.py::test_v8_autoscaling_on_max_above_min PASSED [ 48%]
+backend/tests/test_deployment_checks.py::test_v9_target_cpu_only_checked_with_autoscaling PASSED [ 51%]
+backend/tests/test_deployment_checks.py::test_v10_accelerator_needs_a_price PASSED [ 53%]
+backend/tests/test_deployment_checks.py::test_v11_accelerator_only_on_n1 PASSED [ 55%]
+backend/tests/test_deployment_checks.py::test_v12_accelerator_count PASSED [ 58%]
+backend/tests/test_deployment_checks.py::test_v13_traffic_split_range PASSED [ 60%]
+backend/tests/test_deployment_checks.py::test_v14_service_account_email PASSED [ 62%]
+backend/tests/test_deployment_rows.py::test_r1_iris_one_deployed_model PASSED [ 65%]
+backend/tests/test_deployment_rows.py::test_r2_churn_two_deployed_models PASSED [ 67%]
+backend/tests/test_deployment_rows.py::test_r3_endpoint_with_no_model_is_free PASSED [ 69%]
+backend/tests/test_deployment_rows.py::test_r4_cost_per_endpoint PASSED  [ 72%]
+backend/tests/test_deployment_rows.py::test_r5_unknown_machine_type_has_no_price PASSED [ 74%]
+backend/tests/test_deployment_rows.py::test_seconds_since_no_time PASSED [ 76%]
+backend/tests/test_deployments_api.py::test_a1_list_deployments_with_cost PASSED [ 79%]
+backend/tests/test_deployments_api.py::test_a2_deploy_form_options PASSED [ 81%]
+backend/tests/test_deployments_api.py::test_a3_deploy_to_new_endpoint PASSED [ 83%]
+backend/tests/test_deployments_api.py::test_a4_deploy_to_existing_endpoint_shares_traffic PASSED [ 86%]
+backend/tests/test_deployments_api.py::test_a5_new_endpoint_needs_100_percent PASSED [ 88%]
+backend/tests/test_deployments_api.py::test_a6_unknown_version PASSED    [ 90%]
+backend/tests/test_deployments_api.py::test_a7_machine_without_price PASSED [ 93%]
+backend/tests/test_deployments_api.py::test_a8_operation_status PASSED   [ 95%]
+backend/tests/test_deployments_api.py::test_a9_text_replica_count_is_422 PASSED [ 97%]
+backend/tests/test_deployments_api.py::test_a10_existing_empty_endpoint PASSED [100%]
+============================== 43 passed in 2.62s ==============================
+```
+
+`npm --prefix frontend run lint` (run at `0224cbc` on 3 Nov, after the last frontend change)
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+Exit code 0 (oxlint prints nothing when there is nothing to report).
+
+`npm --prefix frontend run build` (same commit)
+```
+dist/assets/index-sjGkZuet.js  899.84 kB │ gzip: 267.74 kB
+✓ built in 783ms
+```
+Exit code 0, with the same Recharts chunk-size warning (a warning, not a failure). The bundle has
+grown part by part: 848 kB on 30 Oct, 853 kB (3b), 866 kB (4a), about 876 kB before Part 5, 879.52 kB
+after the dashboard (`2fa55d9`), 899.65 kB after the deploy form (`2ddc371`), **899.84 kB** now.
+
+**curl.** No backend file changed after `ad31cad` (`git diff --stat ad31cad 0224cbc -- backend`
+is empty), so these checks from 3 Nov describe the current backend:
+| Command | Where | HTTP | Key fields in the JSON |
+|---|---|---|---|
+| `curl -s http://localhost:8001/api/deployments` (first try) | temporary uvicorn :8001, real mode, after `ad31cad` | 502 | ``{"detail": "Could not list endpoints from Vertex AI: 503 Getting metadata from plugin failed with error: Reauthentication is needed. Please run `gcloud auth application-default login` to reauthenticate."}`` (the same 502 for `/options`); fixed by refreshing ADC (Part 5 Problems) |
+| `curl -s http://localhost:8001/api/deployments` | same, after the ADC refresh | 200 | `{"region": "asia-south1", "currency": "USD", "deployments": [], "endpoint_costs": []}` (no endpoints yet) |
+| `curl -s http://localhost:8001/api/deployments/options` | same | 200 | region asia-south1, USD, `logging_dataset` endpoint_logs, default service account `mlops-pipeline-sa@…`; machines e2-standard-2 0.0925584, e2-standard-4 0.1851168, n1-standard-2 0.129, n1-standard-4 0.258; `["NVIDIA_TESLA_T4"]`, `[1, 2, 4]`; models `lgbm-iris` "LightGBM iris" versions 1 `["v1"]`, 2 `["v2", "default"]` and `iris-classifier` versions 1 `["v1"]`, 2 `["v2", "default"]` |
+| `curl -s http://localhost:8000/api/deployments` | :8000, real mode, after `2fa55d9` | 200 | `{"region": "asia-south1", "currency": "USD", "deployments": [], "endpoint_costs": []}` |
+| `curl -s http://localhost:8000/api/deployments/options` | :8000, **mock mode**, after `2ddc371` | 200 | 3 models (`iris-classifier`, `churn-xgb`, `lgbm-iris`), 4 machine types |
+| `curl -s -X POST http://localhost:8000/api/deployments -H 'Content-Type: application/json' -d '<the form's default body>'` | :8000, **mock mode** (no cloud call), after `2ddc371` | 200 | `{"status": "DEPLOYING", "model_name": "iris-classifier", "version_id": "2", "endpoint_name": "iris-classifier-endpoint", "endpoint_id": "mock-new-endpoint", "endpoint_created": true, "operation_id": "mock-operation", "traffic_split": {"0": 100}, "request_response_logging": false}`; the poll `GET …/operations/mock-new-endpoint/mock-operation` → `{"done": true, "error": null}` |
+
+No `POST` was ever sent to the real backend by Claude Code (it would create an endpoint and start a
+paid deployment); the real deploy was Rohit's piece 7 on 3 Nov ([6.4](#64-checks-i-ran-myself-cloud) items 32–37).
+
+**Re-run for the piece 7 notes update (3 Nov 2026, about 17:57 IST, commit `0224cbc`; no code
+changed since).** `.venv/bin/pytest backend sdk -q` → `172 passed, 14 warnings in 5.23s` (the same
+14 warnings). `npm --prefix frontend run lint` → oxlint, no warnings or errors (exit 0). On :8000 in
+real mode, after the piece 7 clean-up: `curl -s http://localhost:8000/api/deployments` → 200
+`{"region":"asia-south1","currency":"USD","deployments":[],"endpoint_costs":[]}` (the portal agrees
+with "Listed 0 items."); `curl -s http://localhost:8000/api/deployments/options` → 200, `lgbm-iris`
+and `iris-classifier` versions 1–2, the four machine types.
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -2652,12 +3245,12 @@ any cloud call; `GET /api/models` on :8001 returned the same models as :8000.
 | 1b | none (frontend) | lint clean (from build plan; re-run 30 Oct) | no backend change | Status filter, search `TRAIN` / `xyz`, dates 20–22 Oct, sort, no requests while typing, Refresh error and recovery, on mock and on 5 trial runs (from build plan) | n/a |
 | 1c | none written in 1c; A10 and A4 (added in 2a) touch the details route | lint clean at every step (from build plan) | Details of the company FAILED run: NOT_TRIGGERED step with null machine / link, whole-second `%2F` ranges (from build plan); 3 mock details + 404 (re-run 30 Oct) | Dialog: parameters, tasks, runtimes, Esc / Close / outside click, another run shows its own data, backend stopped → red alert, mock RUNNING run (from build plan) | Cloud Logging links opened in the Console with the run's time window; `Deliberate` search finds the ValueError (from build plan) |
 | 2a | C1–C11, A1–A5, A10 (17 at the time; all pass, re-run 30 Oct) | lint clean, `vite build` OK (from build plan) | Live route on the real company runs = hand values to 8 decimals: $0.07032486 and $0.07080440 (from build plan); 3 mock cost routes (re-run 30 Oct) | Cards and per-step table on the real runs, no console errors (from build plan) | No new runs (free read calls only) |
-| 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the 848 kB chunk warning (from build plan; re-run 30 Oct) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
+| 2b | B1–B12, A6–A9, A11–A14 (37 in total; all pass, re-run 30 Oct) | lint clean; build OK with the chunk warning, 848 kB at the time (from build plan; re-run 30 Oct; ~900 kB now, see 6.2 Part 5) | Temporary uvicorn on :8001 (from build plan); mock costs + trends + 404 (re-run 30 Oct) | Mock exact-cost screens, both CSVs captured in-page, live company screen shows the "not configured" alert (from build plan) | `bq` run of the exact `BILLING_QUERY` on the trial export → 4 rows; portal pointed at the trial export → +64.91% (from build plan); see 6.4 items 8–10 |
 | 3a | S1–S16 (53 in total with `backend`; all pass, 31 Oct) | lint clean, no frontend change (31 Oct) | not run on 31 Oct (uvicorn not running; no backend change) | Details dialog on the running 31 Oct run: PENDING steps listed with "-", `log_level` DEBUG in the parameters (31 Oct) | Compile + spec check of `sample_pipeline.json` (31 Oct); one real `--fail --debug` run, 5 SDK lines read back with `gcloud logging read` (31 Oct); see 6.4 items 12–13 |
 | 3b | L1–L12, A1–A7 (logs) (72 in total; all pass, 1 Nov) | lint clean and build OK after every frontend piece; fresh lint + build 1 Nov | Real route on a temporary uvicorn :8001 after `21faff2` (169 entries) and before / after `ff2c2da` (9.07 / 6.92 s → 5.42 / 4.33 s); real-mode curl on :8000 (1 Nov, 6.2) | Built-in browser 1366×900: rows, chips, filters, run switch, payload dialog, Cost Analysis after the `RunPicker` move, no console errors (1 Nov); filter numbers checked in node with the real `filterEntries` on the real entries | `gcloud logging read` of the run's filter → 169 entries, same as the portal; "Open in Cloud Logging" → Logs Explorer with the same query and the same 169 results and counts (1 Nov); see 6.4 items 14–15 |
 | 4a | MF1–MF10, MM1–MM12, MA1–MA8 (102 in total; all pass, 1 Nov) | lint clean after every piece; build OK (1 Nov) | Temporary uvicorn :8001 in real mode after `4442488`: empty list, 400 for a renamed text file before any cloud call; real-mode curl on :8000 after the registrations: one row, v2 default (1 Nov, 6.2) | Built-in browser 1366×900 in mock mode: 2 mock models, v2 with 2 DONE + 3 SKIPPED and every metadata row, v1 409, four 400 messages, no console errors (1 Nov) | Real v1 and v2 registrations of the 999-byte sample and the 409 for v1 again, checked with `gcloud ai models describe` / `list-version` and `gcloud storage ls` / `cat` (1 Nov); see 6.4 items 16–19 |
 | 4b | CF1–CF10, CI1–CI5, CB1–CB3, CA1–CA9; MA1–MA2 updated (129 in total; all pass, 3 Nov) | lint clean after every piece; `vite build` OK after the UI piece (2 Nov) | Temporary uvicorn :8001 in real mode after `b69cff8`: 400 "predictor.py has a syntax error" before any cloud call, same list as :8000; real-mode curl on :8000 after the registrations: `lgbm-iris` v2 default on the v1 image (3 Nov, 6.2) | Mock-mode browser check of the method switch and Method 2 screens was left to the chat after `8389536` (outputs not saved here) | Local Docker run of the sample image; unpinned requirements → 400; v1 built by Cloud Build (64 s), v2 with own image, v1 again → 409, each checked with `gcloud`; the pre-fix 404 / clean-up race (2–3 Nov); see 6.4 items 20–27 |
-
+| 5 | P1–P6, T1–T7, V1–V14, R1–R5 + `seconds_since`, A1–A10 (deploy) (172 in total; all pass, 3 Nov, `0224cbc`) | lint clean after every frontend piece; `vite build` OK, 899.84 kB with the Recharts warning (3 Nov, `0224cbc`) | Temporary uvicorn :8001 in real mode after `ad31cad`: first 502 (ADC needed reauthentication), then `/api/deployments` → no endpoints and `/options` → `lgbm-iris` and `iris-classifier` versions 1–2 with the four prices; real-mode `/api/deployments` on :8000 after `2fa55d9`; mock-mode options, POST and poll on :8000 after `2ddc371`; real-mode `/api/deployments` → empty again after the piece 7 clean-up (3 Nov, 6.2) | Mock mode, 1366 px, no console errors, after `2ddc371` (from the planning chat): form defaults, new-endpoint deploy turning green, model change resetting the version, `churn-endpoint` at 50% → "3001: 40%, 3002: 10%, this model: 50%", the "must get 100%" error, autoscaling and T4 rules; the two issues found fixed in `0224cbc` | Piece 0 checks (quota, service agent role, 0 endpoints, `endpoint_logs` dataset; 3 Nov; 6.4 items 28–31). Real deploy on 3 Nov (piece 7): `lgbm-iris` v1 to `iris-endpoint` (~20 min), dashboard = P1, `describe`, prediction `[0, 1, 2]`, 1 logging row in BigQuery, `iris-classifier` v2 at 50% (~13 min, dashboard = P2, 50 / 50, both models answering), clean-up → "Listed 0 items."; about $0.10; 6.4 items 32–37 |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -2667,7 +3260,8 @@ or cost money, were **not** re-run; they say "Ran successfully on …" with the 
 Read-only checks (list / describe / show, dry runs) were re-run by Rohit on 30 Oct 2026 at
 about 13:55 IST (repo at `daec022`); their outputs are under **R1–R17**, with real IDs, accounts
 and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 31 Oct 2026, items 14–15
-(Part 3b) and items 16–19 (Part 4a) on 1 Nov 2026, items 20–27 (Part 4b) on 2–3 Nov 2026.
+(Part 3b) and items 16–19 (Part 4a) on 1 Nov 2026, items 20–27 (Part 4b) on 2–3 Nov 2026, items
+28–31 (Part 5, piece 0) on 3 Nov 2026; items 32–37 (Part 5, piece 7) have not run yet.
 
 1. **gcloud profiles.**
    History: `gcloud config configurations create company`, `gcloud config configurations rename default --new-name=trial`, `gcloud config set account <COMPANY_ACCOUNT>`, `gcloud config set project <COMPANY_PROJECT_ID>`, `gcloud config set ai/region asia-south1` (27 Oct); `gcloud config configurations activate trial|company`, `gcloud config list`, `gcloud config get project` (27–29 Oct).
@@ -3077,6 +3671,111 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 27. **Clean-up of the untagged images (Part 4b).**
     Action: Rohit deleted the untagged images that the pre-fix builds of item 23 had pushed.
     Result: `mlops-repo` keeps `lgbm-iris:v1`, which both registered versions use, for Part 5.
+28. **Serving quota in asia-south1 (Part 5, piece 0).**
+    Command (3 Nov, laptop terminal, company profile): `gcloud alpha services quota list
+    --service=aiplatform.googleapis.com --consumer=projects/<PROJECT_ID>
+    --filter="metric~custom_model_serving" --format=json | python3 -c '...'` (a short Python
+    filter of the JSON; its body was not saved).
+    Meant to prove: a deployment can't fail on quota.
+    Ran successfully on 3 Nov 2026: `custom_model_serving_cpus` asia-south1 **4500**;
+    `nvidia_t4_gpus` asia-south1 **14**; per-family lines (c2, n2, n2d 450, c2d 21, l4 28) (D10).
+    Free.
+29. **The Vertex AI service agent's role (Part 5, piece 0).**
+    Command (3 Nov, Rohit): `gcloud projects get-iam-policy <PROJECT_ID> --flatten=bindings
+    --filter="bindings.members:gcp-sa-aiplatform.iam" --format="table(bindings.role,
+    bindings.members)"`.
+    Meant to prove: Vertex itself can write request-response logs to BigQuery (D7).
+    Ran successfully on 3 Nov 2026: `roles/aiplatform.serviceAgent` for
+    `service-<PROJECT_NUMBER>@gcp-sa-aiplatform.iam.gserviceaccount.com`. Free.
+30. **No endpoints before Part 5 (Part 5, piece 0).**
+    Command (3 Nov, Rohit): `gcloud ai endpoints list --region=asia-south1` (as in item 11).
+    Meant to prove: nothing is billing by the hour, and the dashboard's empty state is real.
+    Ran successfully on 3 Nov 2026: "Listed 0 items."; the portal agrees (real `GET
+    /api/deployments` → `"deployments": []`, 6.2). Free.
+31. **The BigQuery dataset for request-response logging (Part 5, piece 0).**
+    Commands (3 Nov, Rohit): `bq ls <PROJECT_ID>:endpoint_logs | cat` and `bq show` on
+    `<PROJECT_ID>:endpoint_logs`.
+    Meant to prove: the dataset in `endpoint_logs_dataset` exists (Vertex creates only the table).
+    Ran successfully on 3 Nov 2026: `bq ls` printed nothing (the dataset exists, no tables yet);
+    `bq show`: created 28 Oct by the project owner, ACL owners / projectWriters / projectReaders.
+    Free (metadata only).
+32. **Real deploy of `lgbm-iris` v1 to `iris-endpoint` (Part 5, piece 7).**
+    Action (3 Nov, portal in real mode, `use_mock_data: false`): Model Deployment → `lgbm-iris`,
+    version 1, `iris-endpoint` (new), e2-standard-2, Min / Max 1, autoscaling off, no accelerator,
+    traffic 100, `mlops-pipeline-sa`, request-response logging ticked → Deploy; then, with
+    `ENDPOINT_ID=<ENDPOINT_ID>`: `gcloud ai endpoints describe $ENDPOINT_ID --region=asia-south1
+    --format="yaml(displayName,deployedModels,trafficSplit,predictRequestResponseLoggingConfig)" | cat`.
+    Meant to prove: the whole deploy path, the dashboard row and costs ($0.0926 / $2.2214 /
+    $67.5676), the machine, service account and logging settings on Vertex, and whether
+    `mlops-pipeline-sa` can read the model files (D6).
+    Ran successfully on 3 Nov 2026: clicked about 17:02 IST, endpoint created 17:02:30, blue box
+    "Deploying lgbm-iris version 1 to iris-endpoint (new endpoint) … Traffic split: this model:
+    100% … Request-response logging: On". `GET /api/deployments` showed 0 endpoints for about 1–2
+    min, then `iris-endpoint` with NO MODEL DEPLOYED for the whole deploy. Green about 20 min after
+    the click: "Deployed lgbm-iris version 1 to iris-endpoint. It is billed every hour until it is
+    undeployed."; the deployed model's `createTime` 17:06:02. Dashboard: `iris-endpoint`,
+    `<ENDPOINT_ID>`, `lgbm-iris`, 1, DEPLOYED, e2-standard-2, "1 (min 1, max 1)", asia-south1;
+    cost $0.0926 / $2.2214 / $67.5676, accelerator $0.0000 (= P1). `describe`: `machineType`
+    e2-standard-2, min / max 1, `displayName` `lgbm-iris-v1`, `model`
+    `projects/<PROJECT_NUMBER>/…/models/lgbm-iris`, `modelVersionId` '1', `serviceAccount`
+    `mlops-pipeline-sa@…`, `status.availableReplicaCount` 1, `trafficSplit`
+    `{<LGBM_DEPLOYED_MODEL_ID>: 100}`, `predictRequestResponseLoggingConfig` `enabled: true`,
+    `samplingRate: 1.0`, `outputUri` `bq://<PROJECT_ID>.endpoint_logs.request_response_logging`
+    (Vertex added the table name to our dataset-only URI).
+33. **A real prediction (Part 5, piece 7).**
+    Command: `gcloud ai endpoints predict $ENDPOINT_ID --region=asia-south1
+    --json-request=$HOME/iris_request.json --format=json | cat`, with `iris_request.json` =
+    `{"instances": [[5.1,3.5,1.4,0.2],[5.9,3.0,4.2,1.5],[6.7,3.0,5.2,2.3]]}`.
+    Meant to prove: the Method 2 image serves on Vertex (expected predictions `[0, 1, 2]` and a
+    `deployedModelId`).
+    Ran successfully on 3 Nov 2026: `predictions` `[0, 1, 2]`, `deployedModelId`
+    `<LGBM_DEPLOYED_MODEL_ID>`, `modelDisplayName` "LightGBM iris", `modelVersionId` "1". The first
+    real proof of the 4b Method 2 image on Vertex; D6 answered: `mlops-pipeline-sa` can read the
+    `AIP_STORAGE_URI` copy.
+34. **Request-response logging rows (Part 5, piece 7).**
+    Commands: `bq ls <PROJECT_ID>:endpoint_logs` and a `SELECT COUNT(*)` on
+    `endpoint_logs.request_response_logging` with `bq query`, about 5–18 min after item 33.
+    Meant to prove: Vertex creates the table and its service agent writes the logged requests (D7).
+    Ran successfully on 3 Nov 2026: `request_response_logging`, TABLE, time partitioning HOUR on
+    `logging_time` (created by Vertex); `COUNT(*)` → 1 row. D7 answered: the service agent's
+    project role (`roles/aiplatform.serviceAgent`) is enough, no dataset binding needed; a custom
+    container is logged too.
+35. **A second model at 50% (Part 5, piece 7).**
+    Action: deploy `iris-classifier` v2 into the same `iris-endpoint` at 50%; describe again;
+    predict 14 times (4, then 10).
+    Meant to prove: the traffic split live (two deployed model IDs answering, a 50 / 50
+    `trafficSplit`), the prebuilt sklearn container, and the endpoint cost $0.1851/h.
+    Ran successfully on 3 Nov 2026: blue box "(existing endpoint) … Traffic split:
+    <LGBM_DEPLOYED_MODEL_ID>: 50%, this model: 50% … Request-response logging: On" (the endpoint's
+    own setting); green after about 13 min (`createTime` 17:32:32). Dashboard: two rows
+    (`lgbm-iris` 1, `iris-classifier` 2), both DEPLOYED; endpoint cost $0.1851 / $4.4428 /
+    $135.1353, replica count 2 (= P2). `describe`: `displayName`s `lgbm-iris-v1` and
+    `iris-classifier-v2`, `trafficSplit` 50 / 50. 14 predictions: 11 answered by `lgbm-iris` and 3
+    by `iris-classifier`, every one `[0, 1, 2]`. `--format="value(...)"` prints `[0, 1, 2]` as
+    ";1;2" (the 0 shows as blank); cosmetic.
+36. **Logs if the deploy fails or takes over ~25 minutes (Part 5, piece 7, only if needed).**
+    Command: `gcloud logging read` on the endpoint's resource (`aiplatform.googleapis.com/Endpoint`,
+    the endpoint ID), last hour.
+    Meant to prove: why a deploy failed (for example a 403 on the model files for a custom service
+    account, D6).
+    Not needed on 3 Nov 2026: both deploys succeeded (about 20 and 13 minutes).
+37. **Clean-up (Part 5, piece 7).**
+    Commands that failed first: `gcloud ai endpoints undeploy-model` of `lgbm-iris` while it still
+    had traffic and `iris-classifier` stayed → FAILED_PRECONDITION "The endpoint's traffic split
+    includes ID of the DeployedModel to be undeployed … Please update your traffic_split mapping";
+    `gcloud ai endpoints delete` with models deployed → "has deployed or being-deployed
+    DeployedModel(s). Please undeploy all DeployedModel(s) before deleting the Endpoint".
+    Working order: `gcloud ai endpoints undeploy-model $ENDPOINT_ID --region=asia-south1
+    --deployed-model-id=<IRIS_DEPLOYED_MODEL_ID> --traffic-split=<LGBM_DEPLOYED_MODEL_ID>=100`, then
+    `gcloud ai endpoints undeploy-model $ENDPOINT_ID --region=asia-south1
+    --deployed-model-id=<LGBM_DEPLOYED_MODEL_ID>` (last model, no split needed), then `gcloud ai
+    endpoints delete $ENDPOINT_ID --region=asia-south1 --quiet`, then `gcloud ai endpoints list
+    --region=asia-south1`.
+    Meant to prove: nothing is left billing (must print "Listed 0 items.").
+    Ran successfully on 3 Nov 2026: "Listed 0 items.". Lesson for Part 6: undeploy must send the
+    new split for the remaining models, and delete must refuse an endpoint with models. Cost of
+    items 32–37: one e2-standard-2 node for about 48 min plus one for about 18 min → about $0.10
+    (about ₹9).
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -3091,7 +3790,9 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Model Registry frontend (`ModelRegistry.jsx`, `ModelForm.jsx`, `RegistrationStatus.jsx`, `ModelTable.jsx`, `readJson` / `postForm`) | No frontend tests, like the row below; clicked through in mock mode (every message) and used for the real registrations. |
 | `custom_models.py` real Google calls: `upload_step`, `upload_sources`, `delete_blobs`, `real_custom_registration` (409 / clean-up / 502 paths) | Same reason as the `models.py` row: they need real Cloud Storage, Cloud Build and Vertex AI. Checked live (6.4 items 22–26). The Cloud Build call itself has fake-client tests (CB1–CB3), every check is unit-tested (CF, CI) and the route runs in mock mode (CA1–CA9). A fake `storage` client for the clean-up path is the next test. |
 | `serving/server.py` (the prediction server inside the image) | Runs only inside the container; checked by the local Docker run (6.4 item 21: `/health` ok, predictions [0, 1, 2]). `read_instances` is a pure function and the cheap next unit test. |
-| A user's own container image | Checked by URI format only; Vertex pulls it at deploy time, so Part 5's deploy is the real test. |
+| A user's own container image | Checked by URI format only; Vertex pulls it at deploy time. Part 5's real deploy (3 Nov, 6.4 items 32–33) pulled `lgbm-iris:v1`, the image both registered versions use, and it served `[0, 1, 2]`; a wrong image would still show up only at deploy. |
+| `vertex_deploy.py` real calls (`model_versions`, `endpoint_dicts`, `model_version_exists`, `endpoints_called`, `create_endpoint`, `start_deploy`, `operation_status`) and `deployments.py`'s real path (`existing_endpoint`, `real_deployment`, the 502 messages, the digits-only check of `deployment_status`) | They need real Vertex AI. The two list calls were checked live on :8001 (6.2); creating, deploying and polling were checked by the real deploy on 3 Nov (6.4 items 32 and 35: a new endpoint, an existing one at 50%, two operations polled until done). Every rule around them is unit-tested (P, T, V, R) and the four routes run in mock mode (A1–A10 (deploy)). A fake `EndpointServiceClient`, like CB1–CB3's fake Cloud Build client, is the next test (`build_deployed_model` is pure and the cheapest one to add). |
+| Model Deployment frontend (`changedForm` rules, the polling effect, `splitText`, `DeploymentForm.jsx`, the two tables) | No frontend tests, like the other sections; clicked through in mock mode (Part 5 "Browser checks") and used for the two real deploys (6.4 items 32 and 35). `changedForm` and `splitText` are pure and would be the first JS tests. |
 | Method 2 frontend (`CustomModelFiles.jsx`, the method switch, the new status rows) | No frontend tests, like the other sections; used for the real registrations (6.4 items 22–26). |
 | `config.py` (missing `config.yaml` message) | Small and seen by hand; low risk. |
 | All frontend files (`App.jsx`, sections, `api.js`, `format.js`, `csv.js`) | The PRD asks for unit tests for core backend functionality; the frontend is checked by lint, build and clicking through every screen. |
@@ -3109,7 +3810,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 ### How to run
 1. One-time GCP setup (owner-level rights): `gcloud config configurations activate <profile>` then `bash setup.sh <PROJECT_ID>`.
 2. `cp config.example.yaml config.yaml` and fill in real values (or set `use_mock_data: true`).
-3. ADC login (Rohit runs this): `gcloud auth application-default login`.
+3. ADC login (Rohit runs this): trial account `gcloud auth application-default login`; company account `gcloud auth login <COMPANY_ACCOUNT> --update-adc --force` (the company's Workspace admin blocks `application-default login`; `CLAUDE.md`), then restart uvicorn.
 4. Backend: create the venv once with `uv venv --python 3.11` and `uv pip install -r backend/requirements.txt` (from build plan), then start it (from build plan):
    ```bash
    # Terminal 1, from the repo root
@@ -3123,13 +3824,15 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (129 tests: 113 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
-7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing); `false` → Vertex AI, BigQuery, Cloud Logging, Cloud Storage and Cloud Build via ADC.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (172 tests: 156 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing; a mock deploy checks everything, creates nothing and is "done" at the first poll); `false` → Vertex AI, BigQuery, Cloud Logging, Cloud Storage and Cloud Build via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug]`. `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
 9. Read a run's logs: in the portal, **Log Viewer** → pick the run (or `curl -s http://localhost:8000/api/logs/<JOB_ID>`); "Open in Cloud Logging" opens Logs Explorer with the same filter. Only the SDK lines, with gcloud (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. Saving gcloud output: `| cat > file` (snap gcloud can't write with `> file`).
 10. Install the SDK elsewhere: `pip install ./sdk` (package `mlops-logger`, then `import mlops_logger`).
 11. Register a model (free): portal → **Model Registry** → fill the form, choose a `.pkl` / `.joblib` (Scikit-Learn or XGBoost; save joblib without `compress`), "Register model". Same Model Name + a new Version = a new Vertex version. List: `curl -s http://localhost:8000/api/models`. Check (Rohit runs): `gcloud ai models list-version <model-name> --region=asia-south1`, `gcloud storage ls -l -r gs://<BUCKET>/registered-models/`.
 12. Register with a custom predictor (Method 2): portal → **Model Registry** → "Method 2: custom predictor" → `predictor.py` (top-level `load(artifacts_dir)` and `predict(model, instances)`), `requirements.txt` (every package `==`, the framework at its Framework Version), the model artifact; leave the image empty for a Cloud Build build (~1 min, ~$0.006; Python 3.9–3.12) or give an Artifact Registry image with a tag (free). Sample: `examples/custom_model/`. Needs `build_service_account` in `config.yaml` and `setup.sh` section 6. Builds (Rohit runs): `gcloud builds list --region=<REGION>`.
+13. Deploy a model (**costs money while deployed**: e2-standard-2 $0.0926/h per replica): portal → **Model Deployment** → choose Model, then Version, then type the Endpoint Name (choosing a Model resets Version and Endpoint Name), then the rest; "Deploy". The blue box polls every 15 s (Vertex needs 10–20 min); it turns green when done. A new name creates an endpoint (it then needs 100% traffic); an existing name deploys into it. Needs `prediction_pricing`, `endpoint_logs_dataset` and `pipeline_service_account` in `config.yaml`. List: `curl -s http://localhost:8000/api/deployments`. A new endpoint shows in the list only after 1–2 minutes and stays "NO MODEL DEPLOYED" until the deploy is done (Vertex lists a model only once it is ready); follow the blue box. Real times on 3 Nov: about 20 min (new endpoint), 13 min (second model).
+14. Clean up after every session (Rohit runs; Module 6 will do this in the portal). The order matters (piece 7): list the deployed model IDs with `gcloud ai endpoints describe <ENDPOINT_ID> --region=asia-south1 --format="value(deployedModels[].id)"`; while other models stay, undeploy with the new split for them, e.g. `gcloud ai endpoints undeploy-model <ENDPOINT_ID> --region=asia-south1 --deployed-model-id=<IRIS_DEPLOYED_MODEL_ID> --traffic-split=<LGBM_DEPLOYED_MODEL_ID>=100` (without it: FAILED_PRECONDITION); the last model needs no split (`--deployed-model-id=<LGBM_DEPLOYED_MODEL_ID>`); then `gcloud ai endpoints delete <ENDPOINT_ID> --region=asia-south1 --quiet` (refused while any model is deployed), then `gcloud ai endpoints list --region=asia-south1` → "Listed 0 items.".
 
 ### PRD coverage checklist
 **Module 1: Pipeline Dashboard**
@@ -3221,15 +3924,35 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Workflow 5. Display registration status | Done (five steps for Method 1, six for Method 2; errors name their step; build log link) | `RegistrationStatus.jsx`, `steps` |
 | Workflow 6. Store model metadata | Done (`metadata.json` next to the artifacts; Method 2 adds image, build, routes, predictor check, requirements) | `write_metadata`, `custom_record` |
 
-**Modules 5–6:** every bullet Pending (placeholder sections only).
+**Module 5: Model Deployment (Part 5; real deploy on 3 Nov, piece 7)**
+| PRD bullet | State | File |
+|---|---|---|
+| Deploy registered models directly from the application | Done (deployed for real on 3 Nov: `lgbm-iris` 1 and `iris-classifier` 2 into one endpoint, predictions `[0, 1, 2]`) | `ModelDeployment.jsx`, `deployments.py`, `vertex_deploy.py` |
+| Config: Endpoint Name | Done (a new name creates an endpoint, an existing name deploys into it; two endpoints with the same name → 400) | `check_deploy_form`, `endpoints_called`, `create_endpoint` |
+| Config: Machine Type | Done (the four priced types, price per hour shown in the form) | `prediction_pricing`, `DeploymentForm.jsx` |
+| Config: Min / Max Replica Count | Done (Min ≥ 1; off: Max = Min; on: Max > Min) | `check_replicas`, `build_deployed_model` |
+| Config: Autoscaling | Done (CPU target %, default 60) | `build_deployed_model`, `changedForm` |
+| Config: Accelerator Type / Count | Done (T4 on N1; 1, 2 or 4) | `check_accelerator`, `build_deployed_model` |
+| Config: Traffic Split | Done (Vertex SDK's rule; worked out before anything is created) | `traffic_split_after_deploy` |
+| Config: Service Account | Done (default `mlops-pipeline-sa`; empty = Vertex's default); `mlops-pipeline-sa` reads the model files (checked in the real deploy) | `check_deploy_form`, `build_deployed_model` |
+| Config: Region | Done (the config region only: a model deploys only in its own region) | `check_deploy_form`, `DeploymentForm.jsx` |
+| Config: Log endpoint request response | Done (endpoint setting at creation, BigQuery `endpoint_logs`); rows arrive (1 row for the first real prediction; the table is created by Vertex) | `create_endpoint` |
+| Dashboard: Endpoint Name, Endpoint ID, Model Name, Model Version, Machine Type, Replica Count, Region, Creation Time | Done (one row per deployed model; machine with its GPU; "2 (min 1, max 3)") | `endpoint_to_rows`, `DeploymentTable.jsx` |
+| Dashboard: Deployment Status | Partial: DEPLOYED / NO MODEL DEPLOYED from the endpoint; a deploy in progress is shown by the progress box (Vertex lists a model only once it is ready, so the endpoint shows NO MODEL DEPLOYED during a deploy; seen in piece 7) | `endpoint_to_rows`, `DeployProgress.jsx` |
+| Cost: Estimated Hourly / Daily / Monthly Cost | Done (per endpoint; × 24, × 730) | `deployment_cost`, `endpoint_costs`, `DeploymentCostTable.jsx` |
+| Cost: Accelerator Cost | Done (per hour, on its own) | same |
+| Cost: Current Machine Type, Replica Count | Done | `endpoint_costs` |
+| Cost from configuration and runtime | Done (cost so far = hourly × time since deployed; assumes the current replicas) | `deployment_cost`, `seconds_since` |
 
-**Deliverables:** 1 Source code: Partial (Modules 1–4). 2 Logging SDK: Done
+**Module 6:** every bullet Pending (placeholder section only).
+
+**Deliverables:** 1 Source code: Partial (Modules 1–5). 2 Logging SDK: Done
 (`sdk/`, pip-installable, 16 tests; used by the sample pipeline). 3 Infra /
 config docs: Partial (`setup.sh`, `config.example.yaml`, these notes). 4 Deployment
 instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
-(`config.example.yaml`). 7 Unit tests: Partial (129 tests: 37 for Module 2, 16 for the SDK,
-19 for the Log Viewer backend, 57 for Model Registration (30 Method 1, 27 Method 2); none yet for
-Module 1 mapping).
+(`config.example.yaml`). 7 Unit tests: Partial (172 tests: 37 for Module 2, 16 for the SDK,
+19 for the Log Viewer backend, 57 for Model Registration (30 Method 1, 27 Method 2), 43 for Model
+Deployment; none yet for Module 1 mapping).
 
 ### Numbers and design decisions to know by heart
 - **Pricing (asia-south1, USD/h, checked 29 Oct 2026):** e2-highmem-2 and e2-standard-4: $0.0301 per vCPU, $0.00404 per GB; n1-standard-4: $0.0436 per vCPU, $0.00585 per GB; NVIDIA T4 $0.4715; pd-ssd $0.000321 per GB; default disk 100 GB pd-ssd; run fee $0.03 per run.
@@ -3256,6 +3979,11 @@ Module 1 mapping).
 - **Model Registration Method 2 (4b):** **129** tests in total (27 new: CF10, CI5, CB3, CA9). Sample `lgbm-iris`: `predictor.py` **736 bytes**, `model.txt` **48,463 bytes**, `lightgbm==4.6.0` + `numpy==1.26.4`; local image **567 MB**, local build 57 s, predictions **[0, 1, 2]**. Cloud Build: **64 s** for the real v1 build; **$0.006 per build-minute** (`e2-standard-2`), **2,500 free build-minutes/month** per billing account; Artifact Registry **0.5 GB/month free**, then ~$0.10/GB-month. Timeouts: build 1,200 s (20 min), the portal waits up to 25 min, polling every **10 s**. Limits: predictor 1 MB, requirements 100 KB, artifact 100 MB, Python 3.9–3.12 for a build.
 - **Method 2 contract:** `predictor.py` with top-level `load(artifacts_dir)` and `predict(model, instances)` (returns a list); every image answers **`POST /predict`** and **`GET /health`** on port **8080**; request `{"instances": [...]}`, answer `{"predictions": [...]}`; model files from `AIP_STORAGE_URI`. GCS: `registered-models/<model>/<version>/artifacts/<file>`, `source/predictor.py`, `source/requirements.txt`, `source/build-context.tar.gz` (only when built), `metadata.json`. Image: `<REGION>-docker.pkg.dev/<PROJECT_ID>/mlops-repo/<model>:<version>`. Steps: Upload artifacts, Validate files, Upload to Cloud Storage, **Build container image**, Register, Store metadata.
 - **Severity:** always the entry's `severity` (DEFAULT if missing), never `jsonPayload.levelname`; the filter is a minimum (DEFAULT < DEBUG < INFO < NOTICE < WARNING < ERROR < CRITICAL < ALERT < EMERGENCY).
+- **Model Deployment prices (5, asia-south1, online prediction, USD/h, checked 3 Nov 2026):** E2 $0.0301288 per vCPU, $0.0040376 per GB; N1 $0.042 / $0.006; T4 **$0.448** (training T4 is $0.4715). e2-standard-2 **$0.0925584/h** = **$2.2214/day** = **$67.5676/month**; e2-standard-4 $0.1851168; n1-standard-2 $0.129; n1-standard-4 $0.258. Billed per replica in **30-second** steps while deployed, even with no traffic; no disk charge; **730 h** per month (Google's convention). A forgotten e2-standard-2 uses the whole $12–15 budget in about **5.5 days**.
+- **Endpoint cost:** hourly = (machine + GPUs) × replicas; daily × 24; monthly × 730; cost so far = hourly × time since deployed; replicas = available, else Min; unknown price → "Not available"; an empty endpoint costs 0; per endpoint = sum of its models.
+- **Traffic split rule:** new model = key `"0"`; the old models share 100 − new, each rounded down, leftover 1% at a time in order; an empty endpoint needs 100. Example: `{1001: 70, 1002: 30}` + 25 → `{1001: 53, 1002: 22, "0": 25}`. A model at 0% is still deployed and billed.
+- **Deploy facts:** quota `custom_model_serving_cpus` asia-south1 **4,500**, T4 **14**; the deploy takes **10–20 min** (real: about **20 min** for a new endpoint, **13 min** for the second model), polled every **15 s**; a new endpoint appears in Vertex's list after **1–2 min**; the real test cost about **$0.10**; endpoint name `^[a-z][a-z0-9_-]{0,62}$`; GPUs only on N1, count 1 / 2 / 4; target CPU 1–100 % (default 60); request-response logging → `bq://<PROJECT_ID>.endpoint_logs`, table `request_response_logging`, sampling 1.0. **172** tests (43 new: P6, T7, V14, R5 + 1, A10).
+- **Deploy status codes:** 400 a form check ("<Field>: …"), "is not in the Model Registry", two endpoints with one name, "Traffic Split: …"; 422 wrong types (Pydantic); 502 "Could not read the model or endpoint from Vertex AI", "Create endpoint failed", "Start deployment failed" (with "was created and is empty" for a new endpoint), "Could not read the deployment status".
 
 ### Security points
 - ADC everywhere: no service account key files; `.gitignore` blocks `*-key.json` and `.env`.
@@ -3269,6 +3997,9 @@ Module 1 mapping).
 - Method 2: the portal **never imports or runs** `predictor.py` (only `ast.parse`); requirements must be exact `==` pins from PyPI (no `-r`, `-e`, `--index-url`, URLs or paths); artifact names can't contain `/` or start with `.`.
 - Cloud Build runs as its own service account **`mlops-build-sa`** with three rights only (`storage.objectViewer` on our bucket, `artifactregistry.writer` on `mlops-repo`, `logging.logWriter`), because `pip install` can run package code; not the default build account, not the Compute default account (Editor). The built image runs as a non-root user.
 - Own images must be Artifact Registry images pinned by tag or digest; the version-folder guard stops one method from reusing a version the other registered.
+- Deployed models run as **`mlops-pipeline-sa`** by default (least privilege), not as a person (the real deploy confirmed it can read the model files); leaving the field empty uses Vertex AI's default serving account. Request-response logs are written by the **Vertex AI service agent**, not by the portal, into a dataset the project owner created.
+- The deploy form only accepts what has a known price and a valid shape: priced machine and GPU types, the config region, an endpoint name pattern (so the `display_name="…"` list filter can't be broken out of), a service-account email; Pydantic checks the body's types. The operation-status route accepts only digits for the IDs, because they go into a resource name.
+- Nothing is created until every check and the traffic split have passed; Claude Code never sends a real deploy (it costs money; Rohit runs it).
 
 ### Known limitations (with an honest answer)
 | Limitation | Honest answer |
@@ -3282,7 +4013,7 @@ Module 1 mapping).
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
 | No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests, the SDK 16, the Log Viewer backend 19 and Model Registration 30; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
 | Billing export lags up to a day | Screen shows "No billing rows for this run yet" instead of an error. |
-| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–4b. |
+| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–5. |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
 | Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. |
 | SDK `machine_type` is null inside Vertex steps | The metadata server returns nothing there (steps run on a GKE node); the portal's details view shows the machine type from the step's custom job. |
@@ -3305,23 +4036,33 @@ Module 1 mapping).
 | Registration runs inside the request (about a minute) | Fine for one user; `sync=True` keeps it simple and the UI shows a progress bar. A job queue would be the production step. |
 | `models.py` 230 lines, `model_metadata.py` 226, `custom_models.py` 217 | Over the ~200-line rule on purpose (4a D7, 4b D6): keyword arguments one per line, constants with their source comments, and Method 2's steps kept in one readable file. |
 | An own container image is not checked until deploy | Only its URI format is checked; Vertex pulls the image when it is deployed (Part 5), so a wrong image shows up there. Built images are checked by the Dockerfile and the local Docker run. |
-| No prediction on Vertex yet | Registration only; Part 5 deploys `lgbm-iris` to an endpoint. |
 | Method 2 runs inside the request (~2–3 min with a build) | One request does upload, build and register; if the browser drops, the server still finishes. A job queue with polling would be the production step. |
 | Cloud Build / Vertex / GCS calls are checked live, not by automatic tests | Like Method 1; the Cloud Build call has fake-client tests (CB1–CB3), all checks are unit-tested and the route runs in mock mode. |
 | If waiting for a build fails for another reason, the clean-up can delete the build context while the build starts | Found with the 404 before `7807fd4`; the error message carries the build log link, and the version can be tried again. |
 | Requirements must be exact pins | On purpose: the same versions at every build, and the framework pin must match the form. |
 | PyTorch `.pt` files are not scanned | Only `.pkl` / `.joblib` artifacts get 4a's opcode scan; other artifacts are checked by name and size, and they are only loaded inside the serving container. |
+| A page reload loses the deploy progress box | The browser holds the operation ID; after a reload the deploy still runs on Vertex, and Refresh shows the model once it is deployed (the box says "You can leave this page and use Refresh later"). |
+| Deployment cost is an estimate from list prices | There is no company billing export (Module 2); the cost uses on-demand list prices from `config.yaml`, and cost so far assumes the current replica count since the model was deployed (the caption says so). |
+| Only four machine types, one GPU type, one region | On purpose: every deployment has a known price, and a model deploys only in its own region. Adding a machine = one line in `prediction_pricing`. |
+| Undeploy and delete are not in the portal yet | That is Module 6 (Endpoint Management); until then `gcloud ai endpoints undeploy-model` (with the new traffic split while other models stay) / `delete` (cheat sheet, How to run 14). |
+| If starting the deploy fails after a new endpoint was created, the empty endpoint stays | The error says so ("was created and is empty; an empty endpoint costs nothing"); it can be reused by name or deleted with `gcloud`. |
+| A model left at 0% traffic is still billed | Vertex keeps it deployed; the form's helper text says so. |
+| Deployment Status shows only DEPLOYED / NO MODEL DEPLOYED | The status comes from the endpoint's deployed models, and Vertex lists a model only once it is ready: in the real deploy the endpoint showed NO MODEL DEPLOYED for the whole deploy. The progress box follows the deploy operation instead, so the user still sees it running. |
+| A new endpoint appears in the dashboard 1–2 minutes after it is created | Vertex's endpoint list lags behind (seen in piece 7); the progress box shows the deploy from the first second, and Refresh shows the endpoint a little later. |
+| Endpoints are found by display name | Vertex allows the same display name twice; the portal then answers 400 "use another name" instead of guessing. |
+| `ModelDeployment.jsx` 209 lines, `deployments.py` 207 | Slightly over the ~200-line rule on purpose (Part 5 D9): the progress alerts and every Google call already moved out; the rest is the section's state and the routes' messages. |
 | The first commit `0a17f36` contains the trial project ID | Removed from all current files in `8321aee`; it is still in Git history. It's an ID, not a credential. |
 
 ### 2-minute walkthrough script
 1. **Problem (15 s):** MLOps engineers jump between Console pages to see pipeline runs and what they cost. This portal puts runs, details, logs and costs on one page.
 2. **Architecture (10 s):** React + Vite in the browser; Vite proxies `/api` to FastAPI; FastAPI talks to Vertex AI and BigQuery with Application Default Credentials; all settings in a git-ignored `config.yaml`; mock mode for offline demos and tests.
-3. **Pipeline Dashboard (20 s):** all 14 PRD columns; search, status and date filters, sort, refresh. Click the failed run: parameters, steps with machine type and runtime, the step that never ran, and a link straight to its logs in Cloud Logging.
-4. **Cost Analysis (20 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
+3. **Pipeline Dashboard (15 s):** all 14 PRD columns; search, status and date filters, sort, refresh. Click the failed run: parameters, steps with machine type and runtime, the step that never ran, and a link straight to its logs in Cloud Logging.
+4. **Cost Analysis (15 s):** the estimate from a configurable pricing table, with confidence; the exact cost from the billing export in INR and USD; difference and % error; per-step cost with the run fee on its own row; daily / monthly trends; CSV export.
 5. **Logging SDK (10 s):** every pipeline step calls `initialize_logger` once and `log_info` / `log_exception`; each call is one JSON line that lands in Cloud Logging with project, run, task, machine and trace fields.
-6. **Log Viewer (20 s):** pick the failed run: 169 lines oldest first; Minimum severity Error, Task train-model; click "Training failed" for the JSON payload and the readable stack trace; "one Cloud Logging call per run, filters in the browser", "severity, not levelname"; the old run has 28 "errors", none real, because without the SDK a crash is 15 separate lines.
+6. **Log Viewer (15 s):** pick the failed run: 169 lines oldest first; Minimum severity Error, Task train-model; click "Training failed" for the JSON payload and the readable stack trace; "one Cloud Logging call per run, filters in the browser", "severity, not levelname"; the old run has 28 "errors", none real, because without the SDK a crash is 15 separate lines.
 7. **Model Registry (15 s):** register the sample `model.pkl` as a new version: five DONE steps, Vertex version, File Check "pickle, 999 bytes, modules: numpy, sklearn", the stored metadata; the same version again → 409; then switch to Method 2: `lgbm-iris` with its predictor, requirements and the v1 image → six steps with "SKIPPED (own image)"; "the server never unpickles an upload and never runs a predictor"; "the build runs as its own least-privilege service account".
-8. **Production-minded points (10 s):** least-privilege service account, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, 129 tests with hand-checked values.
+8. **Model Deployment (15 s):** the dashboard with the 9 PRD columns and the cost per endpoint (hourly, daily, monthly, accelerator, so far) from prediction list prices; deploy into an existing endpoint at 50% → "3001: 40%, 3002: 10%, this model: 50%", the progress box polling every 15 s; "billed per replica every 30 seconds while deployed, so the cheapest machine is the default and every endpoint is undeployed after a session". If asked: deployed for real on 3 Nov (two models at 50 / 50, every prediction [0, 1, 2], the logging row in BigQuery, about $0.10, then removed).
+9. **Production-minded points (10 s):** least-privilege service accounts, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, nothing deployed until every check passes, 172 tests with hand-checked values.
 
 ---
 
@@ -3336,3 +4077,5 @@ Module 1 mapping).
 | 1 Nov 2026 | 0g noted only: the company GitLab was connected and its starter README merged (`bcaebd3` "Initial commit" from GitLab, merged in `2761454` "0g: connect company GitLab (merge starter README)"). Its build-log section, the `README.md` file-map row and the README deliverable line come later from another chat | `3b: dev notes` |
 | 1 Nov 2026 | Part 4a: new build-log section "Part 4a: Model Registration (Method 1)" (decisions D1–D8, real registrations, browser checks, cost, demo lines, panel questions). Updated: header (covers 0a–4a, 57 commits; `<OWNER_EMAIL>` placeholder), section 1 (portal features, module 4 Partial, `google-cloud-storage` now used, new `python-multipart` row, new "load the pickle to check it" alternative), connections map (`models.py` and its two helper files, FastAPI → Cloud Storage and → Vertex AI Model Registry, mock `models`, `postForm`), file map (9 new files, 61 files; `config.py`, `main.py`, `requirements.txt`, `pipelines.py`, `mock_data.json`, `api.js`, `format.js`, `ModelRegistry.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 0c, 1a, 3b and a new 4a row, test inventory MF1–MF10, MM1–MM12, MA1–MA8 with setup notes, fresh 4a outputs in 6.2 (102 passed, 30 new tests by name, lint, build, real-mode curl of `/api/models` on :8000, the earlier :8001 checks), 6.3 row 4a, 6.4 items 16–19, test gaps (`models.py` Google calls, Model Registry frontend), cheat sheet (how to run, Module 4 checklist, deliverables, numbers, security, seven 4a limitations, walkthrough step 7 with timings rebalanced to 2 minutes). No earlier section's code changed, so no earlier section was rewritten | `4a: dev notes` |
 | 3 Nov 2026 | Part 4b: new build-log section "Part 4b: Model Registration (Method 2)" (decisions D1–D8, real checks, problems incl. the Cloud Build 404 and the clean-up race, cost, demo lines, panel questions). Updated: header (covers 0a–4b, 66 commits; `<BUILD_ID>`, `<REGION>` placeholders), section 1 (portal features, module 4 Done, `google-cloud-build`, new Cloud Build + Artifact Registry row, two new alternatives), connections map (`custom_models.py` and its two helper files, FastAPI → Cloud Storage for Method 2, → Cloud Build, Cloud Build → Storage / Artifact Registry / Logging as `mlops-build-sa`), file map (13 new files, 74 files; `config.example.yaml`, `setup.sh`, `config.py`, `main.py`, `requirements.txt`, `pipelines.py`, `mock_data.json`, `model_metadata.py`, `models.py`, `test_models_api.py`, `api.js`, `ModelRegistry.jsx`, `ModelForm.jsx`, `RegistrationStatus.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1a, 4a and a new 4b row, test inventory CF1–CF10, CI1–CI5, CB1–CB3, CA1–CA9 with setup notes (102 → 129), fresh 4b outputs in 6.2 (129 passed, 27 new tests by name, lint, real-mode curl of `/api/models` on :8000, the earlier :8001 check), 6.3 row 4b, 6.4 items 20–27, test gaps (`custom_models.py` Google calls, `serving/server.py`, own images, Method 2 frontend), cheat sheet (how to run item 12, Module 4 checklist Done, deliverables, numbers, security, eight 4b limitations, walkthrough step 7). Fixed because the code they describe changed in `59872e7` / `b69cff8` / `8389536`: in the Part 4a section, `model_to_dict` now lives in `model_metadata.py` (no more `pipelines.last_part`), the form fields come from `metadata_form` via `Depends`, the version-folder guard runs before the upload, `sendRegistration` builds the request, and `models.py` / `model_metadata.py` are 230 / 226 lines (short notes added, the 4a text kept); file-map rows `pipelines.py` and `models.py` and part-relations rows 1a and 4a no longer list `last_part`; MA1 now expects three mock models and MA2 asserts `registration_method`; the cheat-sheet line "Model Registration (4a): 102 tests" now says 30 Method 1 tests; the known-limitations size row now gives the current sizes | `4b: dev notes` |
+| 3 Nov 2026 | Part 5 (draft, pieces 1–6): new build-log section "Part 5: Model Deployment" (decisions D1–D10, commits `3375973` … `0224cbc`, data flow with JSON shapes, key functions, mock browser checks, problems incl. the company-ADC refresh, demo lines, panel questions); every spot that needed the real deploy was marked as waiting for piece 7 until piece 7 (next row). Updated: header (covers 0a–5, 75 commits; `<COMPANY_ACCOUNT>`, `<ENDPOINT_ID>` placeholders), section 1 (portal features, module 5 status, `aiplatform_v1` and Pydantic, two new alternatives), connections map (`deployments.py` and its three helper files, FastAPI → Vertex AI endpoints, endpoint → BigQuery logging, `postJson`, mock `deployments` / `model_versions`, `prediction_pricing`), file map (12 new files, 86 files; `CLAUDE.md`, `config.example.yaml`, `config.py`, `main.py`, `mock_data.json`, `costs.py`, `api.js`, `format.js`, `StatusChip.jsx`, `CostAnalysis.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `CostTrends.jsx`, `ModelDeployment.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1c, 2a, 2b and a new row 5, test inventory P1–P6, T1–T7, V1–V14, R1–R5 + `seconds_since`, A1–A10 (deploy) with setup notes and prices (129 → 172), fresh Part 5 outputs in 6.2 (172 passed, 43 new tests by name, lint, build, the :8001 / :8000 curl checks), 6.3 row 5, 6.4 items 28–31 (piece 0) and 32–37 (piece 7, pending), test gaps (`vertex_deploy.py` real calls, Model Deployment frontend), cheat sheet (how to run 13–14, Module 5 checklist, deliverables, numbers, security, nine limitations, walkthrough step 8 with timings rebalanced to 2 minutes). Fixed because the code they describe changed in `1e83d07`: the Part 2a key-functions row and the Part 2b "Link to other parts" now say `formatCost` lives in `format.js`; the part-relations row 2b no longer says "Module 5 later". Fixed because it was out of date: cheat-sheet "How to run" item 3 now gives the company ADC route (`application-default login` is blocked, `CLAUDE.md` line from `ad31cad`). The old **848 kB** bundle size: it appears only in dated records (the 30 Oct build output, the 1 Nov "848 → 853 kB" note and the 6.3 row 2b), which were kept as recorded; the 30 Oct output and the 6.3 row 2b now add that the bundle is 899.84 kB at `0224cbc` | `5: dev notes` |
+| 3 Nov 2026 | Part 5, piece 7 (Rohit's real deploy, 3 Nov, about $0.10): every spot waiting for the real deploy filled in. Part 5 section: status, approach item 7, D6 and D7 answered, "What the real deploy showed" (first deploy times, endpoint-list lag, NO MODEL DEPLOYED during a deploy, dashboard = P1 / P2, `describe`, predictions, logging row, second model at 50%), three new Problems (clean-up order with FAILED_PRECONDITION and the refused delete; list lag; `value(...)` format), actual cost, link to Module 6, demo line and three panel answers. Updated: header (placeholders `<LGBM_DEPLOYED_MODEL_ID>`, `<IRIS_DEPLOYED_MODEL_ID>`), section 1 module 5 Done, connections map (logging rows), part-relations row 5 (Module 6's undeploy needs the split for the remaining models; delete must refuse endpoints with models), 6.2 (re-run at `0224cbc`: 172 passed, lint clean, real `/api/deployments` empty after the clean-up), 6.3 row 5, 6.4 items 28–31 (exact piece 0 commands and outputs) and 32–37 (results), test gaps (own image, `vertex_deploy.py`, Model Deployment frontend), cheat sheet (How to run 13–14 with the clean-up order, Module 5 checklist, deploy facts, security, limitations: "No prediction on Vertex yet" dropped, Deployment Status reworded, endpoint-list lag added; walkthrough step 8). No code changed, so no earlier section was rewritten | `5: dev notes` |
