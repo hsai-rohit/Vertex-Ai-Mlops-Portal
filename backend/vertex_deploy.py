@@ -1,13 +1,19 @@
-"""Module 5: Model Deployment - the Vertex AI calls (list models and endpoints, start a deployment, poll it).
+"""Modules 5 and 6: the Vertex AI and Cloud Monitoring calls.
 
+Module 5 (Model Deployment): list models and endpoints, start a deployment, poll it.
+Module 6 (Endpoint Management): read one endpoint and its prediction counts.
 Project, region and the form are passed in; errors are raised as they come, and
-deployments.py turns them into the step's 400 / 502 message (like custom_image.py).
+deployments.py / endpoints.py turn them into the step's 400 / 404 / 502 message.
 """
 
+from datetime import datetime, timedelta, timezone
+
 from google.api_core.exceptions import NotFound
-from google.cloud import aiplatform, aiplatform_v1
+from google.cloud import aiplatform, aiplatform_v1, monitoring_v3
+from google.protobuf import json_format
 
 CPU_METRIC = "aiplatform.googleapis.com/prediction/online/cpu/utilization"
+PREDICTION_COUNT_METRIC = "aiplatform.googleapis.com/prediction/online/prediction_count"
 
 
 def endpoint_client(region):
@@ -104,3 +110,36 @@ def operation_status(project_id, region, endpoint_id, operation_id):
     operation = endpoint_client(region).get_operation(request={"name": name})
     error = operation.error.message if operation.HasField("error") else None
     return {"done": operation.done, "error": error}
+
+
+# --- Module 6: Endpoint Management (read only) ---
+
+def endpoint_dict(project_id, region, endpoint_id):
+    """One endpoint as endpoint.to_dict() gives it; NotFound passes up (the route turns it into 404)."""
+    # aiplatform.Endpoint(...) reads the endpoint only when a field is first used, so a wrong ID
+    # would not raise NotFound here. The low-level client reads it at once.
+    name = f"projects/{project_id}/locations/{region}/endpoints/{endpoint_id}"
+    endpoint = endpoint_client(region).get_endpoint(name=name)
+    # The same conversion the SDK's to_dict() uses, so deployment_rows.py reads it the same way.
+    return json_format.MessageToDict(endpoint._pb)
+
+
+def prediction_series(project_id, region, endpoint_id, minutes):
+    """Prediction counts of the last `minutes` minutes, one entry per Monitoring time series."""
+    # Vertex writes this metric for every online prediction; it can be a few minutes
+    # behind, and reading it is free at this scale. The metric is per project, so region isn't needed.
+    now = datetime.now(timezone.utc)
+    interval = monitoring_v3.TimeInterval(end_time=now, start_time=now - timedelta(minutes=minutes))
+    results = monitoring_v3.MetricServiceClient().list_time_series(
+        name=f"projects/{project_id}",
+        filter=f'metric.type="{PREDICTION_COUNT_METRIC}" AND resource.labels.endpoint_id="{endpoint_id}"',
+        interval=interval,
+        view=monitoring_v3.ListTimeSeriesRequest.TimeSeriesView.FULL,
+    )
+    series = []
+    for one_series in results:
+        series.append({
+            "deployed_model_id": one_series.metric.labels.get("deployed_model_id", ""),
+            "values": [point.value.int64_value for point in one_series.points],
+        })
+    return series

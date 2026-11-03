@@ -1406,5 +1406,7 @@
         }
       ]
     }
-  ]
+  ],
+  "_prediction_counts_note": "Made-up prediction counts per deployed model ID for the last hour (what Cloud Monitoring would give).",
+  "prediction_counts": {"2001": 14, "3001": 120, "3002": 0}
 }
