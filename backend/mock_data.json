@@ -1271,5 +1271,140 @@
       "create_time": "2026-10-10T09:00:00Z",
       "version_create_time": "2026-10-10T09:00:00Z"
     }
+  ],
+  "_deployments_note": "Vertex-shaped endpoints as endpoint.to_dict() gives them; they go through endpoint_to_rows like real ones. All IDs are fake.",
+  "deployments": [
+    {
+      "name": "projects/demo-project/locations/asia-south1/endpoints/1111",
+      "displayName": "iris-endpoint",
+      "createTime": "2026-11-03T05:59:00Z",
+      "trafficSplit": {
+        "2001": 100
+      },
+      "predictRequestResponseLoggingConfig": {
+        "enabled": true
+      },
+      "deployedModels": [
+        {
+          "id": "2001",
+          "model": "projects/demo-project/locations/asia-south1/models/iris-classifier",
+          "modelVersionId": "1",
+          "createTime": "2026-11-03T06:00:00Z",
+          "serviceAccount": "mlops-pipeline-sa@demo-project.iam.gserviceaccount.com",
+          "dedicatedResources": {
+            "machineSpec": {
+              "machineType": "e2-standard-2"
+            },
+            "minReplicaCount": 1,
+            "maxReplicaCount": 1
+          },
+          "status": {
+            "availableReplicaCount": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "projects/demo-project/locations/asia-south1/endpoints/2222",
+      "displayName": "churn-endpoint",
+      "createTime": "2026-11-03T05:00:00Z",
+      "trafficSplit": {
+        "3001": 80,
+        "3002": 20
+      },
+      "deployedModels": [
+        {
+          "id": "3001",
+          "model": "projects/demo-project/locations/asia-south1/models/churn-xgb",
+          "modelVersionId": "2",
+          "createTime": "2026-11-03T05:30:00.123Z",
+          "serviceAccount": "mlops-pipeline-sa@demo-project.iam.gserviceaccount.com",
+          "dedicatedResources": {
+            "machineSpec": {
+              "machineType": "n1-standard-4",
+              "acceleratorType": "NVIDIA_TESLA_T4",
+              "acceleratorCount": 1
+            },
+            "minReplicaCount": 1,
+            "maxReplicaCount": 3
+          },
+          "status": {
+            "availableReplicaCount": 2
+          }
+        },
+        {
+          "id": "3002",
+          "model": "projects/demo-project/locations/asia-south1/models/churn-xgb",
+          "modelVersionId": "1",
+          "createTime": "2026-11-03T06:00:00.000000000Z",
+          "serviceAccount": "mlops-pipeline-sa@demo-project.iam.gserviceaccount.com",
+          "dedicatedResources": {
+            "machineSpec": {
+              "machineType": "e2-standard-2"
+            },
+            "minReplicaCount": 1,
+            "maxReplicaCount": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "projects/demo-project/locations/asia-south1/endpoints/3333",
+      "displayName": "old-endpoint",
+      "createTime": "2026-10-30T10:00:00Z"
+    }
+  ],
+  "model_versions": [
+    {
+      "model_name": "iris-classifier",
+      "display_name": "Iris classifier",
+      "versions": [
+        {
+          "version_id": "1",
+          "version_aliases": [
+            "v1"
+          ]
+        },
+        {
+          "version_id": "2",
+          "version_aliases": [
+            "v2",
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "model_name": "churn-xgb",
+      "display_name": "Churn XGBoost",
+      "versions": [
+        {
+          "version_id": "1",
+          "version_aliases": [
+            "v1"
+          ]
+        },
+        {
+          "version_id": "2",
+          "version_aliases": [
+            "v2",
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "model_name": "lgbm-iris",
+      "display_name": "LightGBM iris (custom predictor)",
+      "versions": [
+        {
+          "version_id": "1",
+          "version_aliases": [
+            "v1",
+            "default"
+          ]
+        }
+      ]
+    }
   ]
 }
