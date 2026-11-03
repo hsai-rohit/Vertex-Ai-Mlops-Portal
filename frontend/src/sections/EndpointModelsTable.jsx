@@ -1,4 +1,5 @@
 // Display only: the deployed models of one endpoint, shown in EndpointDetails.jsx.
+import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import Table from '@mui/material/Table'
 import TableBody from '@mui/material/TableBody'
@@ -28,7 +29,7 @@ const MODEL_COLUMNS = [
   { label: 'Active Predictions', render: predictionsText },
 ]
 
-function EndpointModelsTable({ models }) {
+function EndpointModelsTable({ models, onUndeploy, actionsDisabled }) {
   return (
     <TableContainer component={Paper}>
       <Table size="small" sx={{ whiteSpace: 'nowrap' }}>
@@ -37,6 +38,7 @@ function EndpointModelsTable({ models }) {
             {MODEL_COLUMNS.map((column) => (
               <TableCell key={column.label}>{column.label}</TableCell>
             ))}
+            <TableCell>Action</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -45,6 +47,17 @@ function EndpointModelsTable({ models }) {
               {MODEL_COLUMNS.map((column) => (
                 <TableCell key={column.label}>{column.render(model)}</TableCell>
               ))}
+              <TableCell>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="error"
+                  onClick={() => onUndeploy(model)}
+                  disabled={actionsDisabled}
+                >
+                  Undeploy
+                </Button>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

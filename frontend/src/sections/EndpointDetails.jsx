@@ -1,5 +1,6 @@
 // Details dialog for ONE endpoint. Unlike the display-only child files,
 // it loads its own endpoint, so the section only has to remember which endpoint is open.
+// The Undeploy and Delete buttons only report back; EndpointManagement.jsx calls the APIs.
 import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
@@ -10,14 +11,8 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
 import { getEndpointDetails } from '../api.js'
-import { formatCost, formatTime } from '../format.js'
+import { formatCost, formatSplit, formatTime } from '../format.js'
 import EndpointModelsTable from './EndpointModelsTable.jsx'
-
-// {"3001": 80, "3002": 20} -> "3001: 80%, 3002: 20%"
-function splitText(trafficSplit) {
-  const parts = Object.entries(trafficSplit).map(([id, percent]) => `${id}: ${percent}%`)
-  return parts.length === 0 ? '-' : parts.join(', ')
-}
 
 // One "Label: value" line of the endpoint summary.
 function InfoLine({ label, value }) {
@@ -28,13 +23,17 @@ function InfoLine({ label, value }) {
   )
 }
 
-function ModelsPart({ details }) {
+function ModelsPart({ details, onUndeploy, actionsDisabled }) {
   if (details.deployed_models.length === 0) {
     return <Typography>No models deployed. This endpoint can be deleted.</Typography>
   }
   return (
     <>
-      <EndpointModelsTable models={details.deployed_models} />
+      <EndpointModelsTable
+        models={details.deployed_models}
+        onUndeploy={(model) => onUndeploy(details, model)}
+        actionsDisabled={actionsDisabled}
+      />
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
         Active predictions = predictions in the last {details.prediction_window_minutes} minutes (Cloud Monitoring;
         can be a few minutes behind).
@@ -49,7 +48,7 @@ function ModelsPart({ details }) {
 }
 
 // Spinner, error or the endpoint's details - whichever fits the current state.
-function DetailsContent({ details, currency, loading, error }) {
+function DetailsContent({ details, currency, loading, error, onUndeploy, actionsDisabled }) {
   if (loading) return <CircularProgress />
   if (error) return <Alert severity="error">{error}</Alert>
   const cost = details.cost
@@ -62,16 +61,16 @@ function DetailsContent({ details, currency, loading, error }) {
         label="Estimated cost"
         value={`${formatCost(cost.hourly_cost, currency)} / hour, ${formatCost(cost.daily_cost, currency)} / day, ${formatCost(cost.monthly_cost, currency)} / month`}
       />
-      <InfoLine label="Traffic split" value={splitText(details.traffic_split)} />
+      <InfoLine label="Traffic split" value={formatSplit(details.traffic_split, '-')} />
       <Typography variant="h6" sx={{ mt: 3 }}>
         Deployed models
       </Typography>
-      <ModelsPart details={details} />
+      <ModelsPart details={details} onUndeploy={onUndeploy} actionsDisabled={actionsDisabled} />
     </>
   )
 }
 
-function EndpointDetails({ endpointId, currency, onClose }) {
+function EndpointDetails({ endpointId, currency, onClose, onUndeploy, onDelete, actionsDisabled }) {
   const [details, setDetails] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -92,9 +91,27 @@ function EndpointDetails({ endpointId, currency, onClose }) {
     <Dialog open onClose={onClose} fullWidth maxWidth="lg">
       <DialogTitle>{title}</DialogTitle>
       <DialogContent dividers>
-        <DetailsContent details={details} currency={currency} loading={loading} error={error} />
+        <DetailsContent
+          details={details}
+          currency={currency}
+          loading={loading}
+          error={error}
+          onUndeploy={onUndeploy}
+          actionsDisabled={actionsDisabled}
+        />
       </DialogContent>
       <DialogActions>
+        {/* Vertex refuses to delete an endpoint that still has models, so the button waits for that. */}
+        {details && !details.can_delete && (
+          <Typography variant="body2" color="text.secondary">
+            Undeploy all models first
+          </Typography>
+        )}
+        {details && (
+          <Button color="error" onClick={() => onDelete(details)} disabled={!details.can_delete || actionsDisabled}>
+            Delete endpoint
+          </Button>
+        )}
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>

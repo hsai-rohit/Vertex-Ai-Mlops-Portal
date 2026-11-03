@@ -49,3 +49,10 @@ export function machineText(row) {
   if (!row.accelerator_type) return orDash(row.machine_type)
   return `${row.machine_type} + ${row.accelerator_count} ${row.accelerator_type}`
 }
+
+// {"3001": 80, "3002": 20} -> "3001: 80%, 3002: 20%"; emptyText when the split is empty.
+// Used by the endpoint details, the confirmation dialog and the undeploy progress.
+export function formatSplit(trafficSplit, emptyText) {
+  const parts = Object.entries(trafficSplit).map(([id, percent]) => `${id}: ${percent}%`)
+  return parts.length === 0 ? emptyText : parts.join(', ')
+}

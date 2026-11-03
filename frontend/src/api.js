@@ -40,6 +40,12 @@ export async function postJson(path, body) {
   return readJson(response, path)
 }
 
+// Send a DELETE to a backend path and return its JSON.
+export async function deleteJson(path) {
+  const response = await fetch(path, { method: 'DELETE' })
+  return readJson(response, path)
+}
+
 // Backend status plus project ID and region from config.yaml.
 export function getHealth() {
   return getJson('/api/health')
@@ -109,4 +115,18 @@ export function getDeploymentStatus(endpointId, operationId) {
 // One endpoint with its deployed models, active predictions and cost (Module 6).
 export function getEndpointDetails(endpointId) {
   return getJson(`/api/endpoints/${encodeURIComponent(endpointId)}`)
+}
+
+// Start undeploying one model; returns at once with the operation to poll (Module 6).
+// The backend checks the typed endpoint name again before doing anything.
+export function undeployModel(endpointId, deployedModelId, confirmName) {
+  const query = new URLSearchParams({ confirm_name: confirmName })
+  const path = `/api/endpoints/${encodeURIComponent(endpointId)}/deployed-models/${encodeURIComponent(deployedModelId)}`
+  return deleteJson(`${path}?${query}`)
+}
+
+// Delete an endpoint that has no deployed models (Module 6).
+export function deleteEndpoint(endpointId, confirmName) {
+  const query = new URLSearchParams({ confirm_name: confirmName })
+  return deleteJson(`/api/endpoints/${encodeURIComponent(endpointId)}?${query}`)
 }
