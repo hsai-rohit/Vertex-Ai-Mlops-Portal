@@ -37,3 +37,15 @@ export function formatCost(value, currency, signed = false) {
     signDisplay: signed ? 'exceptZero' : 'auto',
   }).format(value)
 }
+
+// An empty endpoint has no model, version or machine; show "-" instead of a blank cell.
+// Shared by Model Deployment and Endpoint Management.
+export function orDash(value) {
+  return value === null || value === undefined ? '-' : value
+}
+
+// "n1-standard-4 + 1 NVIDIA_TESLA_T4", or just the machine type when there is no accelerator.
+export function machineText(row) {
+  if (!row.accelerator_type) return orDash(row.machine_type)
+  return `${row.machine_type} + ${row.accelerator_count} ${row.accelerator_type}`
+}

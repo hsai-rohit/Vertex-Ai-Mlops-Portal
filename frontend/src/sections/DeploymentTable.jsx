@@ -6,19 +6,8 @@ import TableCell from '@mui/material/TableCell'
 import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import { formatTime } from '../format.js'
+import { formatTime, machineText, orDash } from '../format.js'
 import StatusChip from './StatusChip.jsx'
-
-// An empty endpoint has no model, version or machine; show "-" instead of a blank cell.
-function orDash(value) {
-  return value === null || value === undefined ? '-' : value
-}
-
-// "n1-standard-4 + 1 NVIDIA_TESLA_T4", or just the machine type when there is no accelerator.
-function machineText(row) {
-  if (!row.accelerator_type) return orDash(row.machine_type)
-  return `${row.machine_type} + ${row.accelerator_count} ${row.accelerator_type}`
-}
 
 // "2 (min 1, max 3)": replicas running now, then the autoscaling range.
 function replicaText(row) {

@@ -105,3 +105,8 @@ export function startDeployment(body) {
 export function getDeploymentStatus(endpointId, operationId) {
   return getJson(`/api/deployments/operations/${encodeURIComponent(endpointId)}/${encodeURIComponent(operationId)}`)
 }
+
+// One endpoint with its deployed models, active predictions and cost (Module 6).
+export function getEndpointDetails(endpointId) {
+  return getJson(`/api/endpoints/${encodeURIComponent(endpointId)}`)
+}

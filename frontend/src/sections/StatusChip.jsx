@@ -1,4 +1,4 @@
-// Shared by the runs table, the pipeline details dialog and the deployment table, so it lives in its own display-only file.
+// Shared by the runs table, the pipeline details dialog, the deployment table and the endpoint table, so it lives in its own display-only file.
 import Chip from '@mui/material/Chip'
 
 // MUI colour for each status; any status not listed here stays grey.
