@@ -9,7 +9,7 @@ import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException
-from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import FailedPrecondition, NotFound
 
 from config import load_mock_data, settings
 from deployment_rows import endpoint_costs, endpoint_to_rows, predictions_by_model
@@ -95,3 +95,85 @@ def get_endpoint(endpoint_id: str):
     endpoint = load_endpoint(endpoint_id)
     counts = load_prediction_counts(endpoint_id)
     return endpoint_details(endpoint, counts, settings["prediction_pricing"], datetime.now(timezone.utc))
+
+
+# --- Undeploy a model and delete an endpoint ---
+
+def check_confirmation(confirm_name, endpoint):
+    # The dialog asks for this too, but the backend checks it again so a wrong click
+    # or a direct API call can't delete anything.
+    name = endpoint["displayName"]
+    if confirm_name != name:
+        raise HTTPException(status_code=400, detail=f"Confirmation: type the endpoint name {name} exactly to confirm")
+
+
+def find_deployed_model(endpoint, deployed_model_id):
+    for deployed in endpoint.get("deployedModels", []):
+        if deployed["id"] == deployed_model_id:
+            return deployed
+    raise HTTPException(
+        status_code=404, detail=f"Deployed model {deployed_model_id} is not on endpoint {endpoint['displayName']}"
+    )
+
+
+@router.delete("/api/endpoints/{endpoint_id}/deployed-models/{deployed_model_id}")
+def undeploy_model(endpoint_id: str, deployed_model_id: str, confirm_name: str):
+    """Starts undeploying one model and returns at once."""
+    check_id(endpoint_id, "endpoint")
+    check_id(deployed_model_id, "deployed model")
+    # Always re-read from Vertex: the browser's copy may be out of date.
+    endpoint = load_endpoint(endpoint_id)
+    deployed = find_deployed_model(endpoint, deployed_model_id)
+    check_confirmation(confirm_name, endpoint)
+    ids = [model["id"] for model in endpoint["deployedModels"]]
+    split = traffic_split_after_undeploy(endpoint.get("trafficSplit", {}), ids, deployed_model_id)
+    if settings["use_mock_data"]:
+        operation_id = "mock-operation"  # nothing changes in mock mode
+    else:
+        try:
+            operation_id = vertex_deploy.start_undeploy(endpoint["name"], deployed_model_id, split, settings["region"])
+        except FailedPrecondition as error:
+            raise HTTPException(status_code=409, detail=f"Vertex AI refused the undeploy: {error}")
+        except Exception as error:
+            raise HTTPException(status_code=502, detail=f"Start undeploy failed: {error}")
+    # The browser polls GET /api/deployments/operations/{endpoint_id}/{operation_id}:
+    # undeploy operations have the same name shape as deploy ones.
+    return {
+        "status": "UNDEPLOYING",
+        "endpoint_id": endpoint_id,
+        "endpoint_name": endpoint["displayName"],
+        "deployed_model_id": deployed_model_id,
+        "model_name": deployed["model"].split("/")[-1],
+        "model_version": deployed["modelVersionId"],
+        "operation_id": operation_id,
+        "traffic_split": split,
+    }
+
+
+def check_endpoint_empty(endpoint):
+    # Checked before calling Vertex, so the message can name the models that are still there.
+    deployed_models = endpoint.get("deployedModels", [])
+    if deployed_models:
+        names = ", ".join(f"{m['model'].split('/')[-1]} v{m['modelVersionId']}" for m in deployed_models)
+        raise HTTPException(
+            status_code=409,
+            detail=f"Endpoint {endpoint['displayName']} still has {len(deployed_models)} deployed model(s): {names}; "
+            "undeploy them first (an undeploy that is still running counts: wait and Refresh)",
+        )
+
+
+@router.delete("/api/endpoints/{endpoint_id}")
+def delete_endpoint(endpoint_id: str, confirm_name: str):
+    """Deletes an empty endpoint."""
+    check_id(endpoint_id, "endpoint")
+    endpoint = load_endpoint(endpoint_id)
+    check_endpoint_empty(endpoint)
+    check_confirmation(confirm_name, endpoint)
+    if not settings["use_mock_data"]:
+        try:
+            vertex_deploy.delete_endpoint(endpoint["name"], settings["region"])
+        except FailedPrecondition as error:
+            raise HTTPException(status_code=409, detail=f"Vertex AI refused the delete: {error}")
+        except Exception as error:
+            raise HTTPException(status_code=502, detail=f"Delete endpoint failed: {error}")
+    return {"deleted": True, "endpoint_id": endpoint_id, "endpoint_name": endpoint["displayName"]}

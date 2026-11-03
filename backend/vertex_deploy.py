@@ -143,3 +143,18 @@ def prediction_series(project_id, region, endpoint_id, minutes):
             "values": [point.value.int64_value for point in one_series.points],
         })
     return series
+
+
+def start_undeploy(endpoint_resource_name, deployed_model_id, traffic_split, region):
+    """Starts undeploy_model and returns the operation ID without waiting (like start_deploy)."""
+    # Vertex refuses to undeploy a model that still has traffic while others stay, so the
+    # remaining models' new split is sent; for the last model the split is {} (Vertex empties it).
+    operation = endpoint_client(region).undeploy_model(
+        endpoint=endpoint_resource_name, deployed_model_id=deployed_model_id, traffic_split=traffic_split
+    )
+    return operation.operation.name.split("/")[-1]
+
+
+def delete_endpoint(endpoint_resource_name, region):
+    # Deleting an empty endpoint takes seconds, so this one waits.
+    endpoint_client(region).delete_endpoint(name=endpoint_resource_name).result(timeout=120)

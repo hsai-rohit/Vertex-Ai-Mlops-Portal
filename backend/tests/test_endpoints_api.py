@@ -67,3 +67,52 @@ def test_details_without_prediction_counts():
     details = endpoint_details(endpoint, None, TEST_PREDICTION_PRICING, datetime(2026, 11, 3, 6, 30, tzinfo=timezone.utc))
     assert [model["active_predictions"] for model in details["deployed_models"]] == [None, None]
     assert details["predictions_available"] is False
+
+
+# --- Undeploy and delete (mock mode: nothing changes) ---
+
+def undeploy(model_id, confirm_name):
+    return client.delete(f"/api/endpoints/2222/deployed-models/{model_id}", params={"confirm_name": confirm_name})
+
+
+def test_e5_undeploy_sends_new_split():
+    response = undeploy("3002", "churn-endpoint")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["operation_id"] == "mock-operation"
+    assert body["traffic_split"] == {"3001": 100}
+    assert body["model_name"] == "churn-xgb"
+    assert body["model_version"] == "1"
+
+
+def test_e6_undeploy_name_is_case_sensitive():
+    assert undeploy("3002", "Churn-endpoint").status_code == 400
+
+
+def test_e7_undeploy_unknown_model():
+    assert undeploy("9999", "churn-endpoint").status_code == 404
+
+
+def test_e8_delete_refused_while_models_deployed():
+    response = client.delete("/api/endpoints/1111", params={"confirm_name": "iris-endpoint"})
+    assert response.status_code == 409
+    assert "still has 1 deployed model(s): iris-classifier v1" in response.json()["detail"]
+
+
+def test_e9_delete_empty_endpoint():
+    response = client.delete("/api/endpoints/3333", params={"confirm_name": "old-endpoint"})
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True, "endpoint_id": "3333", "endpoint_name": "old-endpoint"}
+
+
+def test_e10_delete_wrong_name():
+    assert client.delete("/api/endpoints/3333", params={"confirm_name": "wrong"}).status_code == 400
+
+
+def test_e12_undeploy_id_must_be_digits():
+    assert undeploy("abc", "churn-endpoint").status_code == 400
+
+
+def test_e13_delete_needs_confirm_name():
+    # FastAPI: confirm_name is a required query parameter.
+    assert client.delete("/api/endpoints/3333").status_code == 422
