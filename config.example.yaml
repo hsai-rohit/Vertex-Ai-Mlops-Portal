@@ -37,6 +37,27 @@ pricing:
     pd-ssd: 0.000321
   default_disk: { type: "pd-ssd", size_gb: 100 }   # Vertex's default boot disk
 
+# --- Pricing for deployed endpoints (Module 5) ---
+# Vertex AI online prediction for custom-trained models, asia-south1, on-demand list prices, USD per hour.
+# Not the same as the training prices above. Checked 3 Nov 2026 on the Vertex AI pricing page (Mumbai).
+# Billed per replica in 30-second steps while a model is deployed, even with no traffic. No disk charge.
+# The deploy form only offers machine types listed here, so every deployment has a known price.
+prediction_pricing:
+  currency: "USD"
+  hours_per_month: 730   # Google's convention for monthly estimates
+  machine_types:
+    e2-standard-2: { vcpus: 2, memory_gb: 8,   vcpu_hour: 0.0301288, memory_gb_hour: 0.0040376 }  # cheapest; default
+    e2-standard-4: { vcpus: 4, memory_gb: 16,  vcpu_hour: 0.0301288, memory_gb_hour: 0.0040376 }
+    n1-standard-2: { vcpus: 2, memory_gb: 7.5, vcpu_hour: 0.042,     memory_gb_hour: 0.006 }
+    n1-standard-4: { vcpus: 4, memory_gb: 15,  vcpu_hour: 0.042,     memory_gb_hour: 0.006 }      # GPUs attach only to N1
+  accelerator_hour:
+    NVIDIA_TESLA_T4: 0.448
+
+# --- Request-response logging for endpoints (Module 5) ---
+# BigQuery dataset (in project_id) that Vertex AI writes logged predictions to; Vertex creates
+# the table request_response_logging in it. Created by the project owner (needs bigquery.datasets.create).
+endpoint_logs_dataset: "endpoint_logs"
+
 # --- Mock mode ---
 # true = show sample data from backend/mock_data.json (no Google Cloud calls)
 use_mock_data: false
