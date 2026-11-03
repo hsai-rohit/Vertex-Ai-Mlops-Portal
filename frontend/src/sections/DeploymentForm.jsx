@@ -11,12 +11,14 @@ import { formatCost } from '../format.js'
 
 // Spans both grid columns, for fields with a long helper text.
 const FULL_WIDTH = { gridColumn: '1 / -1' }
+// MUI treats the value '' as "nothing chosen" and hides it; these show "None" with the label above the box.
+const SHOW_NONE = { select: { displayEmpty: true }, inputLabel: { shrink: true } }
 const TRAFFIC_HELP =
   "This model's share of the endpoint's traffic. A new endpoint needs 100. " +
   'Models left at 0% stay deployed and are still billed.'
 
 // A select box; choices are [{ value, label }].
-function SelectField({ name, label, choices, form, onChange, helper, disabled }) {
+function SelectField({ name, label, choices, form, onChange, helper, disabled, slotProps }) {
   return (
     <TextField
       select
@@ -24,6 +26,7 @@ function SelectField({ name, label, choices, form, onChange, helper, disabled })
       label={label}
       helperText={helper}
       disabled={disabled}
+      slotProps={slotProps}
       value={form[name]}
       onChange={(event) => onChange(name, event.target.value)}
     >
@@ -134,6 +137,7 @@ function DeploymentForm({ form, options, onChange, onSubmit, disabled }) {
           name="accelerator_type"
           label="Accelerator Type"
           choices={choices.accelerators}
+          slotProps={SHOW_NONE}
         />
         <SelectField
           form={form} onChange={onChange}

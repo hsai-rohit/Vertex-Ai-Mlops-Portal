@@ -54,6 +54,10 @@ function changedForm(form, name, value, options) {
   }
   // Without autoscaling Vertex runs a fixed number of replicas, so max is always min.
   if (!next.autoscaling) next.max_replica_count = next.min_replica_count
+  // With autoscaling on, Max must be greater than Min, so switching it on starts one above Min.
+  if (name === 'autoscaling' && value && next.max_replica_count <= next.min_replica_count) {
+    next.max_replica_count = next.min_replica_count + 1
+  }
   if (name === 'accelerator_type') next.accelerator_count = value ? options.accelerator_counts[0] : 0
   return next
 }
