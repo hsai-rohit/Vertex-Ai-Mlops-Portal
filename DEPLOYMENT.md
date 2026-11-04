@@ -282,9 +282,12 @@ Two jobs, both in mock mode with **no GCP variables or credentials**:
 `backend-tests` has `needs: []`, so both jobs start at once. There is no Docker build in CI (it
 would need Docker-in-Docker).
 
-The GitLab project has **no runner yet**, so pipelines stay "pending". The identical commands are
-run locally instead (from a copy with a mock `config.yaml`, and an empty gcloud config folder so
-no credentials can be found):
+The jobs run on the company's **shared GitLab runners** (instance runners, Docker executor); no
+runner tags are needed. If a new project's pipeline shows "pending", enable instance runners for
+the project in **Settings → CI/CD → Runners**.
+
+The same commands can also be run locally (from a copy with a mock `config.yaml`, and an empty
+gcloud config folder so no credentials can be found):
 
 ```bash
 mkdir -p /tmp/no-adc-gcloud
@@ -293,7 +296,7 @@ npm --prefix frontend run lint
 npm --prefix frontend run build
 ```
 
-To check the file in GitLab without a runner: **Build → Pipeline editor** validates the syntax.
+To check the file's syntax in GitLab: **Build → Pipeline editor**.
 
 ## 9. Costs and clean-up
 

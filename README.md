@@ -198,8 +198,8 @@ npm --prefix frontend run build
 ```
 
 [.gitlab-ci.yml](.gitlab-ci.yml) runs the same checks in mock mode with no credentials (a
-`frontend` job and a `backend-tests` job). The GitLab group has no runner yet, so the same
-commands are run locally. Details: [DEPLOYMENT.md section 8](DEPLOYMENT.md#8-ci-gitlab-ciyml).
+`frontend` job and a `backend-tests` job). It runs on the company's shared GitLab runners
+(Docker executor); the same commands can also be run locally. Details: [DEPLOYMENT.md section 8](DEPLOYMENT.md#8-ci-gitlab-ciyml).
 
 ## Sample configuration files
 

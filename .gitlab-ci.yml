@@ -2,8 +2,8 @@
 # Runs in mock mode with no GCP variables or credentials: config.yaml is created from
 # config.example.yaml with use_mock_data: true, because config.py loads it at import.
 # No Docker build here (that would need Docker-in-Docker on the runner).
-# The project has no runner yet, so jobs stay "pending"; the same commands are run
-# locally instead (they are the same as the checks in CLAUDE.md).
+# Runs on the company's shared GitLab runners (Docker executor). The same commands can
+# also be run locally (they are the same as the checks in CLAUDE.md).
 
 # Lint first, then tests (backend-tests does not wait for lint, see needs: [] below)
 stages: [lint, test]
