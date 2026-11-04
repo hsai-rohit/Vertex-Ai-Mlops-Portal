@@ -6,7 +6,7 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b, 5 and 6).
+with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b, 5 and 6, 4 Nov 2026 for Part 7).
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
 `<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`, `<JOB_ID>`, `<RUN_ID>`, `<TASK_ID>`,
@@ -14,13 +14,13 @@ Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`
 build ID), `<REGION>` (the portal's region in `config.yaml`), `<COMPANY_ACCOUNT>` (the company
 gcloud account), `<ENDPOINT_ID>` (a Vertex AI endpoint's numeric ID), `<LGBM_DEPLOYED_MODEL_ID>` / `<IRIS_DEPLOYED_MODEL_ID>` (the deployed model IDs of `lgbm-iris` and `iris-classifier` on it). The real values live only in `config.yaml`, which is git-ignored.
 
-Covers parts **0a–6**: 82 commits, from `0a17f36` to `a43239f` (0a–2b in 30 commits up to
+Covers parts **0a–7**: 92 commits, from `0a17f36` to `35d664b` (82 up to `a43239f`; then the
+three `6:` notes commits and seven `7:` commits), plus the `7: dev notes` commit (0a–2b in 30 commits up to
 `423196c`, then four `0f:` notes commits, four `3a:` code commits, two `3a:` notes commits,
 eight `3b:` code commits, two `3b:` notes commits, five `4a:` code commits, two `4a:` notes
 commits, seven `4b:` code commits, one `4b:` notes commit, eight `5:` code commits, the `5: dev
 notes` commit `22f2837` and the `5:` CLAUDE.md placeholder fix `2e45a0c`, five `6:` code commits,
-and the GitLab starter commit `bcaebd3` with its `0g:` merge `2761454`, whose own section comes
-later). The Part 5 section includes the real deploy (piece 7, 3 Nov 2026), the Part 6 section the
+and the GitLab starter commit `bcaebd3` with its `0g:` merge `2761454`, whose section is "Part 0g"). The Part 5 section includes the real deploy (piece 7, 3 Nov 2026), the Part 6 section the
 real undeploy and delete (3 Nov 2026).
 
 ---
@@ -223,7 +223,8 @@ about why it beat other options, that is marked.
 |---|---|---|---|---|---|
 | Browser → Vite dev server | `fetch('/api/...')` in `getJson()`; the model upload with `postForm()` (`POST`, `FormData` body, multipart); the deploy form with `postJson()` (`POST`, JSON body, Part 5); undeploy and delete with `deleteJson()` (`DELETE`, `confirm_name` in the query, Part 6) | none (local) | none | `frontend/src/api.js` | same |
 | Vite → FastAPI | Dev proxy `'/api': 'http://localhost:8000'` | none (local) | none | `frontend/vite.config.js` | same |
-| config.yaml → every backend file | `load_config()` runs once at import; others do `from config import settings` | none | all keys | `backend/config.py` | `use_mock_data: true` switches the routes below to mock data |
+| Browser → FastAPI (container, Part 7) | No Vite: FastAPI serves the built `frontend/dist` with `StaticFiles(html=True)` mounted at `/` **after** every `/api` route, on port 8080; `fetch('/api/...')` is same-origin | none (local) | none | `backend/main.py` (mount only if `frontend/dist` exists), `Dockerfile` | same |
+| config.yaml → every backend file | `load_config()` runs once at import, from `CONFIG_PATH` (repo-root `config.yaml`, or the `MLOPS_CONFIG` env var when set, Part 7: only for Cloud Run; in the container `/app/config.yaml` is a read-only mount); others do `from config import settings` | none | all keys | `backend/config.py` | `use_mock_data: true` switches the routes below to mock data |
 | mock_data.json → routes | `load_mock_data(section)` reads one section: `pipelines`, `pipeline_details`, `billing_rows`, `logs`, `models`, `deployments`, `model_versions`, `prediction_counts` (Part 6) | none | `use_mock_data` | `backend/config.py`, called from `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `deployments.py`, `endpoints.py` | this *is* mock mode |
 | FastAPI → Vertex AI (list runs) | `aiplatform.PipelineJob.list(order_by="create_time desc")` | ADC of whoever runs uvicorn | `project_id`, `region` (`aiplatform.init`) | `backend/pipelines.py` `list_pipelines()` | returns `mock_data.json` → `pipelines` |
 | FastAPI → Vertex AI (one run) | `aiplatform.PipelineJob.get(job_id)` then `aiplatform.CustomJob.get(...)` per step for the machine type | ADC | `project_id`, `region` | `pipelines.py` `get_pipeline_details()`, `machine_type_of()` | returns `pipeline_details[job_id]`, or 404 |
@@ -248,21 +249,27 @@ about why it beat other options, that is marked.
 
 ## 3. File map
 
-One row per file in `git ls-files` (except `frontend/package-lock.json`): 93 files. (`README.md`,
-the GitLab starter README merged in `2761454`, makes 94; its row comes with the 0g section.)
+One row per file in `git ls-files` (except `frontend/package-lock.json`): 99 files (Part 7 added
+`Dockerfile`, `.dockerignore`, `.gitlab-ci.yml`, `DEPLOYMENT.md` and `test_mock_mode.py`, and
+`README.md` now has its row).
 "Created in" is the commit that added the file; later commits that changed it are in
 brackets.
 
 | File | What it does | Why it was created (why a separate file) | Created in | Imports / calls | Is used by |
 |---|---|---|---|---|---|
-| `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`) | none | Git |
+| `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`, `747dd48` `config.mock.yaml`) | none | Git |
+| `README.md` | Project README: use case, six modules, architecture, mock quick start, real setup, usage per module, SDK, tests and CI, sample config files, layout, costs | PRD deliverable "5. README with setup and usage guide"; replaced GitLab's starter text (0g) | `bcaebd3` (merged in `2761454`; replaced in `fa169e1`, `35d664b`) | links to `DEPLOYMENT.md`, `config.example.yaml`, `examples/custom_model/` | readers of the repo |
+| `DEPLOYMENT.md` | Infrastructure (setup.sh table, owner role bindings, user roles), configuration keys, ADC, local run, container, Cloud Run (documented only), CI, costs | PRD deliverables "3. Infrastructure/configuration documentation" and "4. Deployment instructions"; kept out of the README so the README stays a guide | `993a231` (`7cba84d`, `fa169e1`) | none | readers of the repo, `README.md` |
+| `Dockerfile` | Two stages: `node:22-slim` builds the React app, `python:3.11-slim` runs uvicorn on 8080 as non-root UID 1000 with `frontend/dist` copied in | One container serves app + API (Part 7 D2); config and credentials are mounted at run time, never in the image | `747dd48` | `backend/requirements.txt`, `frontend/package*.json` | `docker build` (Rohit, 4 Nov) |
+| `.dockerignore` | Keeps `config.yaml`, `config.*.yaml`, `.env`, `*-key.json`, `.git`, venv, node_modules, old builds and unused folders out of the build context | Secrets never reach the image; no blanket `*.json` rule because `mock_data.json` and `package*.json` are needed | `747dd48` | none | `docker build` |
+| `.gitlab-ci.yml` | Two jobs: `frontend` (npm ci, lint, build) and `backend-tests` (pip install, mock `config.yaml` from the example, `pytest backend sdk -q`), `needs: []` | CI in mock mode with no credentials (Part 7 D3); the sed / grep lines are quoted because of `: ` | `88c0e7a` | none | GitLab (no runner yet); same commands run locally |
 | `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`; `ad31cad` added the company-ADC line, `1e83d07` "costs" in the shared-helpers rule) | none | Claude Code sessions, Rohit |
-| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`, `4b: dev notes`, `5: dev notes`, `6: dev notes`) | none | Rohit, for study and the demo |
+| `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`, `4b: dev notes`, `5: dev notes`, `6: dev notes`, `7: dev notes`) | none | Rohit, for study and the demo |
 | `H_Sai_Rohit.md` | The problem statement (PRD) | Kept in the repo so it can be followed "strictly" (`CLAUDE.md`) | `0a17f36` | none | `CLAUDE.md` points to it |
 | `config.example.yaml` | Safe template of all settings, with placeholder values and the pricing table | Committed copy; real values go in git-ignored `config.yaml` (its header comment) | `0a17f36` (`5faf9b1`, `59872e7`, `3375973`) | none | Copied to `config.yaml`; `test_costs.py` copies its pricing block. `59872e7` added `build_service_account` ("Cloud Build runs as this account when the portal builds a Method 2 model image"); `3375973` added `prediction_pricing` (online prediction prices, asia-south1, checked 3 Nov 2026; copied by `test_deployment_rules.py`) and `endpoint_logs_dataset` |
 | `setup.sh` | One-time GCP setup: APIs, bucket, Artifact Registry, service account, IAM roles | Infrastructure as a re-runnable script ("Safe to run again: it skips anything that already exists") | `0a17f36` (`8321aee`, `c316eb3`, `59872e7` added section 6: `mlops-build-sa` with `storage.objectViewer` on the bucket, `artifactregistry.writer` on `mlops-repo`, `logging.logWriter` on the project) | `gcloud` | Rohit, by hand |
-| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()` | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`) | `yaml`, `json`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `deployments.py`, `endpoints.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py`, `test_endpoints_api.py` |
-| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`, `3863e6a`) | `config`, `pipelines`, `costs`, `logs`, `models`, `custom_models`, `deployments`, `endpoints`, `fastapi` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py`, `test_endpoints_api.py` |
+| `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()`; optional `MLOPS_CONFIG` path (Part 7) | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`, `7cba84d`) | `yaml`, `json`, `os`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `deployments.py`, `endpoints.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py`, `test_endpoints_api.py`, `test_mock_mode.py` |
+| `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning; serves the built `frontend/dist` at `/` when it exists (Part 7) | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`, `3863e6a`, `6390423`) | `config`, `pipelines`, `costs`, `logs`, `models`, `custom_models`, `deployments`, `endpoints`, `fastapi`, `fastapi.staticfiles`, `pathlib` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py`, `test_endpoints_api.py`, `test_mock_mode.py` |
 | `backend/requirements.txt` | Backend Python packages | One install list for the backend venv; 4a added `python-multipart` ("lets FastAPI read file uploads and form fields (Module 4)"), 4b `google-cloud-build` ("Cloud Build: builds Method 2 model images (Module 4)"), Part 6 `google-cloud-monitoring>=2.22` ("Cloud Monitoring: prediction counts per deployed model (Module 6)") | `8245e94` (`6782bf3`, `4442488`, `59872e7`, `3863e6a`) | none | `uv pip install -r` |
 | `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`) (`models.py` used `last_part` until `59872e7`) |
 | `backend/mock_data.json` | Sample runs, run details, billing rows, (since 3b) Cloud Logging entries and (since 4a) registered models for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." 4a added `models` (`iris-classifier` v1, `churn-xgb` v2, shaped like `GET /api/models`) and `_models_note`; 4b added a third model `lgbm-iris` v1 (custom image, older create time so newest-first order stays); Part 5 added `_deployments_note` ("Vertex-shaped endpoints as endpoint.to_dict() gives them; they go through endpoint_to_rows like real ones. All IDs are fake."), `deployments` (the IRIS, CHURN and OLD endpoints of `test_deployment_rows.py`) and `model_versions` (`iris-classifier` 1–2, `churn-xgb` 1–2, `lgbm-iris` 1); Part 6 added `_prediction_counts_note` (made-up counts) and `prediction_counts` (`{"2001": 14, "3001": 120, "3002": 0}`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`, `3863e6a`) | none | `config.load_mock_data()` |
@@ -298,6 +305,7 @@ brackets.
 | `backend/tests/test_deployment_rows.py` | 6 unit tests R1–R5 + `seconds_since` on the IRIS, CHURN and OLD endpoint dicts; Part 6 added P1 (predictions) | Expected values "worked out by hand and agreed on 3 Nov"; its own file from `dffd5fd` on, split by topic so no test file passes ~200 lines; import changed to `deployment_rows` in `8035744` | `dffd5fd` (`8035744`, `8b40b0c`) | `deployment_rows`, `test_deployment_rules` (prices, `close`) | pytest |
 | `backend/tests/test_deployments_api.py` | 10 mock-mode API tests A1–A10 (deploy) for the four `/api/deployments` routes | Same pattern as `test_costs_api.py` (autouse `mock_mode` fixture); "Expected values were worked out by hand from mock_data.json and agreed on 3 Nov" | `ad31cad` | `main.app`, `config.settings` | pytest |
 | `backend/tests/test_endpoints_api.py` | 14 mock-mode API tests E1–E13 and the no-counts unit test of `endpoint_details` | Same pattern as `test_deployments_api.py` (autouse `mock_mode` fixture); "Expected values were worked out by hand from mock_data.json and agreed on 3 Nov" | `3863e6a` (`3ea4e3d`) | `main.app`, `config` (`settings`, `load_mock_data`), `endpoints` (`endpoint_details`), `test_deployment_rules` (prices) | pytest |
+| `backend/tests/test_mock_mode.py` | One test: 10 read routes answer 200 in mock mode while `google.auth.default` raises `DefaultCredentialsError` | Proves mock mode needs no Google credentials (Part 7 D5), for CI and the container's mock run | `6390423` | `google.auth`, `main.app`, `config.settings` | pytest, `.gitlab-ci.yml` |
 | `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
 | `frontend/index.html` | The one HTML page; loads `/src/main.jsx` | Vite's entry page (single-page app) | `be5656f` | `main.jsx` | browser, Vite |
@@ -753,6 +761,38 @@ values, part prefixes).
 - *Did you use AI?* Yes, Claude as a pair programmer; the rules in `CLAUDE.md` limit what it may run and every commit carries a Co-Authored-By line.
 - *How do you know the tests are right?* Expected values were worked out by hand and agreed before the tests were written.
 - *Who runs cloud commands?* Rohit, in his own terminal; Claude Code never runs gcloud, bq or gsutil.
+
+---
+
+### Part 0g: Company GitLab remote
+**When it happened.** 1 Nov 2026, 12:36 IST: merge `2761454` "0g: connect company GitLab (merge
+starter README)". The repo was first pushed to GitHub (`origin`); the company GitLab project is the
+repo that is evaluated.
+
+**Goal.** No PRD module. The PRD's deliverables have to be in the company GitLab project.
+
+**What was done.**
+1. The GitLab project was created for Rohit with GitLab's starter `README.md` (`bcaebd3` "Initial
+   commit", author Krupa HT, 30 Oct 2026). It shares no history with the local repo.
+2. The GitLab project was added as a second remote named `gitlab` (`origin` stays GitHub).
+3. `2761454` merged GitLab's `main` into the local `main` (the only change it brings: the 93-line
+   starter `README.md`), so the local history contains GitLab's first commit and pushing `main`
+   needs no force.
+
+**Access and settings.**
+- Pushing to GitLab uses a fine-grained personal access token limited to this one project, permission Repository → Code only (read/push), expires 1 Dec 2026; typed in the terminal at push time, never stored in a file (git credential cache, 1 hour, in memory).
+- `main` is a protected branch in the GitLab project (no force push), which fits the `CLAUDE.md`
+  rule "never run git push --force".
+- The GitLab group has **no CI runners**, so `.gitlab-ci.yml` (Part 7) is committed but its
+  pipelines stay "pending"; Part 7 D4 runs the same commands locally.
+
+**Files.** `README.md` (GitLab's starter text) until Part 7's `fa169e1` replaced it with the
+project README.
+
+**Be ready to answer.**
+- *Why a merge commit and not a force push?* GitLab's first commit had different history; merging
+  it keeps both histories and `main` is protected, so a force push is not allowed (and is against
+  the project rules).
 
 ---
 
@@ -2619,6 +2659,97 @@ gcloud ai endpoints list --region=asia-south1               # Rohit runs gcloud;
 
 ---
 
+### Part 7: Final deliverables
+**Status of this section.** Complete: pieces 1–5 (code, docs, 197 tests pass), the local CI run
+(4 Nov) and Rohit's real container check (4 Nov ~13:20).
+
+**Goal.** PRD Deliverables 3–7: "3. Infrastructure/configuration documentation", "4. Deployment
+instructions", "5. README with setup and usage guide", "6. Sample configuration files", "7. Unit
+tests for core backend functionality". Part 7 adds no module features.
+
+**Approach we took.**
+1. `6390423`: FastAPI serves the built React app (`frontend/dist`) at `/`, and
+   `tests/test_mock_mode.py` proves mock mode needs no Google credentials.
+2. `747dd48`: `Dockerfile` (two stages, port 8080) and `.dockerignore`; `config.mock.yaml` added to
+   `.gitignore`.
+3. `88c0e7a`: `.gitlab-ci.yml` (frontend lint + build, mock-mode pytest, no credentials). The same
+   commands were run locally in a scratchpad copy of `88c0e7a` (6.4 item 44).
+4. `993a231`: `DEPLOYMENT.md` (infrastructure, IAM, configuration, ADC, local run, container,
+   Cloud Run, CI, costs). `7cba84d`: optional `MLOPS_CONFIG` path in `config.py` and three
+   DEPLOYMENT.md fixes (Cloud Run secret mount, billing export wording, Monitoring role).
+5. `fa169e1`: `README.md` replaces GitLab's starter text; `35d664b`: README wording (Method 1
+   frameworks, SDK example comment).
+6. Rohit's real check (4 Nov ~13:20): `docker build`, mock and real container runs (6.4 items 42–43).
+7. These notes (`7: dev notes`).
+
+**Why this way, not another.**
+| Choice | Used | Not used | Why |
+|---|---|---|---|
+| Serving the app (D1) | `app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True))` as the **last** line of `main.py`, only `if FRONTEND_DIST.is_dir()` | nginx in front; a catch-all route returning `index.html` | Routes registered first win, so `/api/...` and `/docs` still answer; `html=True` serves `index.html` at `/`; no fallback is needed because the app has no router; without a build (Vite dev on :5173, pytest) nothing changes |
+| Image (D2) | Two stages: `node:22-slim` runs `npm ci` + `npm run build`; `python:3.11-slim` installs `backend/requirements.txt`, copies `backend/` and `frontend/dist`; non-root user **UID 1000**; `config.yaml` and ADC **mounted at run time** (read-only); `.dockerignore` keeps `config.yaml`, `config.*.yaml`, `.env`, `*-key.json` out | One stage with Node in the final image; config or keys baked in | Node is only needed to build; the same image runs mock or real by swapping the mounted file. UID 1000 matches the laptop user, so a mounted ADC file with 600 permissions stays readable. No blanket `*.json` rule: `mock_data.json` and `package*.json` are needed |
+| CI (D3) | GitLab CI in **mock mode with no credentials**: `config.yaml` made from `config.example.yaml` with `sed`, checked with `grep -q`; `frontend` and `backend-tests` jobs, `needs: []`; no Docker build | GCP variables or a key in CI; Docker-in-Docker | CI must never hold credentials; mock mode covers every route. A Docker build would need Docker-in-Docker on the runner |
+| Runner (D4) | No runner in the GitLab group, so the file is committed (pipelines stay "pending") and the identical commands are run locally | A project runner on the laptop | Krupa was asked about a group runner. A laptop runner was rejected: it needs an install, sudo, and a machine that sleeps |
+| Mock mode without ADC (D5) | Nothing asks for credentials in mock mode: `aiplatform.init` only stores settings, and every other client is created inside a function that mock mode never reaches; proven by `test_mock_mode.py` (`google.auth.default` raises) and the no-ADC pytest run | Trusting it without a test | CI and the mock container have no credentials at all; the test fails loudly if a real call slips in |
+| Cloud Run config (D6) | Optional `MLOPS_CONFIG` env var in `config.py` (default: repo-root `config.yaml`); DEPLOYMENT.md mounts the Secret Manager secret at `/secrets/config.yaml` | Mounting the secret at `/app/config.yaml` | A Cloud Run secret volume replaces the whole folder it is mounted into, so `/app/config.yaml` would hide `/app/backend`. Documented only, not deployed |
+
+**Alternatives we did not use.** A separate frontend container or nginx (two services for one
+user); docker-compose (one container is enough); building the image in CI (Docker-in-Docker);
+deploying to Cloud Run for the demo (it would run 24/7 with rights to deploy and delete endpoints;
+documented instead); `.env` files for settings (everything stays in `config.yaml`).
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `6390423` | 7: FastAPI serves the built frontend; test that mock mode needs no Google credentials | `backend/main.py`, `backend/tests/test_mock_mode.py` | `StaticFiles` mount (last, only with a build); CORS comment covers dev and container; M1 | The container needs it; checked on :8001 before any Dockerfile |
+| `747dd48` | 7: Dockerfile (built frontend + API on port 8080, config and credentials mounted at run time) | `Dockerfile`, `.dockerignore`, `.gitignore` | Two-stage image; ignore list; `config.mock.yaml` git-ignored | The image on its own, so Rohit could build it |
+| `88c0e7a` | 7: GitLab CI: frontend lint + build and mock-mode pytest, no GCP credentials | `.gitlab-ci.yml` | Two jobs, mock config, `needs: []` | CI separate from the image (no Docker in CI) |
+| `993a231` | 7: DEPLOYMENT.md (infrastructure, configuration, credentials, container, Cloud Run, CI) | `DEPLOYMENT.md` | Nine sections, placeholders only | Deliverables 3 and 4 |
+| `7cba84d` | 7: optional MLOPS_CONFIG path for Cloud Run; DEPLOYMENT.md fixes (secret mount, billing export, Monitoring role) | `backend/config.py`, `DEPLOYMENT.md` | `CONFIG_PATH` from `MLOPS_CONFIG` or the default; secret at `/secrets/config.yaml` | Review found the secret-mount problem |
+| `fa169e1` | 7: README with setup and usage guide (replaces the GitLab starter) | `README.md`, `DEPLOYMENT.md` | 12 sections; one DEPLOYMENT.md sentence | Deliverables 5 and 6 |
+| `35d664b` | 7: README: Method 1 framework wording and SDK example comment | `README.md` | Seven frameworks listed, two served by Method 1; the example `log_warning` line marked | Accuracy |
+
+**Files created or changed.** New: `Dockerfile`, `.dockerignore`, `.gitlab-ci.yml`, `DEPLOYMENT.md`,
+`backend/tests/test_mock_mode.py` (42 lines). Changed: `backend/main.py` (mount + imports + comment),
+`backend/config.py` (`import os`, `CONFIG_PATH`), `.gitignore` (`config.mock.yaml`), `README.md`
+(starter replaced, 233 lines). `DEPLOYMENT.md` is about 315 lines.
+
+**Problems we hit & fixes.**
+- **Unquoted YAML colon.** The first `.gitlab-ci.yml` had `sed 's/^use_mock_data: false/…'` and
+  `grep -q '^use_mock_data: true'` as plain list items; YAML read the `: ` as a key ("mapping values
+  are not allowed here", line 40). The check and the commit had been chained in one command, so the
+  broken file was committed. Fix: both lines in double quotes, amended into `88c0e7a` before any
+  push (Rohit allowed the amend once). Rule since then: never chain a check and a commit.
+- **`rm -rf` denied.** Creating and removing the throwaway copy in `/tmp/ci-check` was refused by
+  the permission list (`rm -rf` is denied). The local CI run used a new, empty folder in Claude
+  Code's scratchpad instead (`ci-check-1`, left in place), one command per call.
+- Stopping the temporary :8001 server with `pkill -f` also matched the shell running it (same as in
+  Part 6); the server was stopped and checked.
+
+**Cost.** Nothing: the container and CI checks run in mock mode or read-only, and the real container
+run made only free list calls.
+
+**Link to other parts.** Uses every module's mock route (M1), 0a's `setup.sh` and
+`config.example.yaml` (DEPLOYMENT.md sections 2–3), 0b's `main.py` and Vite proxy, 0e's checks (the
+same commands as CI), 0g's GitLab remote (no runner).
+
+**Demo script.** Terminal:
+```bash
+docker build -t mlops-portal .                                   # Rohit runs docker (sudo may be needed)
+docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
+curl -s http://localhost:8080/api/health                         # use_mock_data true
+.venv/bin/pytest backend/tests/test_mock_mode.py -q              # 1 passed, no credentials needed
+```
+Lines to say: "one container, frontend and API on one port; config and credentials are mounted, never
+baked in"; "CI runs in mock mode with no credentials, and a test makes any Google login fail".
+
+**Be ready to answer.**
+- *Where are the credentials in the container?* Not in it. Locally the ADC file is mounted read-only and `GOOGLE_APPLICATION_CREDENTIALS` points at it; on Cloud Run the service's attached service account is used.
+- *Why does CI not deploy or build the image?* CI holds no credentials on purpose, and building an image needs Docker-in-Docker on the runner. The image was built and run by hand.
+- *The CI pipeline is pending — does it work?* The group has no runner yet. The identical commands ran locally in a clean copy of the commit with no credentials: 197 passed, lint clean, build OK.
+- *How do you know mock mode never calls Google?* `test_mock_mode.py` makes `google.auth.default` raise and calls 10 routes; all answer 200.
+
+---
+
 ## 5. How the parts relate
 
 | Part | Depends on | Reused by |
@@ -2628,6 +2759,7 @@ gcloud ai endpoints list --region=asia-south1               # Rohit runs gcloud;
 | 0c Sample pipeline | 0a (bucket, service account) | 1a–1c (real runs to show), 2a (machine type `e2-highmem-2`, real runtimes in tests), 3a (the SDK's first user), 4a (`model.pkl`, 999 bytes, scikit-learn 1.5.2: the real file registered as `iris-classifier` v1 and v2) |
 | 0d setup.sh fixes | 0a | security story; safe pushing |
 | 0e Workflow | – | 2a, 2b (tests, commit rules) |
+| 0g GitLab remote | 0a (the repo) | Part 7 (`.gitlab-ci.yml`, README replaces the starter) |
 | 1a Pipeline list | 0b | 1b (filter/sort), 1c (`job_id` click), 2a/2b (run picker, `run_id`), 4a (`last_part` turned a model's resource name into the Model Name, until `59872e7` gave `model_to_dict` its own split) |
 | 1b Toolbar | 1a | `format.js` reused by 1c, 2b, 3b; display-only file rule reused by Module 2 and 3b files; filter-in-the-browser pattern and "Showing X of Y" reused by 3b |
 | 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`), 3b (`get_pipeline_details` for custom job IDs and `create_time`, `logging_url`, `short_status`, the run-level / `ml_job` log filters), Part 5 (`StatusChip.jsx` for the deployment status) |
@@ -2638,7 +2770,8 @@ gcloud ai endpoints list --region=asia-south1               # Rohit runs gcloud;
 | 4a Model Registration (Method 1) | 0a (bucket, ADC), 0c (the sample `model.pkl`), 1a (`pipelines.last_part`, until `59872e7`), 1a/1b (Refresh, columns array, `formatTime`, `formatLabels`), 3b (route patterns) | Part 4b (Method 2 reuses the metadata rules, GCS layout, `metadata.json` and the step list); Part 5 deploys the registered models (each has a prebuilt serving container) |
 | 4b Model Registration (Method 2) | 0a (bucket, `mlops-repo`, ADC, `setup.sh`), 4a (metadata rules, labels, `version_description`, `register_in_vertex`, `write_metadata`, the pickle scan for `.pkl` artifacts, steps and status screen, `metadata_form`), 3b / 4a (route patterns, temporary uvicorn :8001) | Part 5 deploys `lgbm-iris` (a custom container model; deploy is where an own image is really tested); Method 1 now also uses the version-folder guard |
 | 5 Model Deployment | 2a (`compute_cost_per_hour`, `accelerator_cost_per_hour`), 2b (`formatCost`), 1a/1b/1c (`StatusChip`, columns array, Refresh, `formatTime`, `formatDuration`), 4a/4b (the registered models and versions: `iris-classifier` with its prebuilt container, `lgbm-iris` with the Cloud Build image; `mlops-pipeline-sa`; route patterns: mock check first, Google calls in their own file like `custom_image.py`, temporary uvicorn :8001), 0a (`setup.sh` service account, ADC) | Part 6 Endpoint Management: the shared `GET /api/deployments` list, `endpoint_to_rows`, `endpoint_costs`, `endpoint_client`, the operation poll route and start-then-poll; piece 7's lesson became `traffic_split_after_undeploy` (D3) and the 409 for an endpoint that still has models (D4) |
-| 6 Endpoint Management | 5 (list route, rows, costs, `vertex_deploy.py`, operation route, start-then-poll, the deploy split's loop, `DeploymentTable` helpers now in `format.js`), 1c (details dialog that loads its own item), 1a/1b (Refresh, columns array), 2b (`formatCost`), `StatusChip` | The demo's clean-up (cheat sheet How to run 14) now runs in the portal; Part 7 docs / README will describe it |
+| 6 Endpoint Management | 5 (list route, rows, costs, `vertex_deploy.py`, operation route, start-then-poll, the deploy split's loop, `DeploymentTable` helpers now in `format.js`), 1c (details dialog that loads its own item), 1a/1b (Refresh, columns array), 2b (`formatCost`), `StatusChip` | The demo's clean-up (cheat sheet How to run 14) now runs in the portal; Part 7: README usage guide and DEPLOYMENT.md section 9 describe it |
+| 7 Final deliverables | All modules (mock routes for `test_mock_mode.py` and the docs), 0a (`setup.sh`, `config.example.yaml` → DEPLOYMENT.md), 0b (`main.py`, Vite proxy), 0e (the checks CI repeats), 0g (GitLab remote, no runner) | The demo: the container is a second way to run it; the docs are what evaluators read |
 
 ---
 
@@ -3064,6 +3197,11 @@ query parameter.
 | E10 | `test_e10_delete_wrong_name` | Wrong name | `…/3333`, `wrong` | 400 | `check_confirmation` |
 | E12 | `test_e12_undeploy_id_must_be_digits` | Bad model ID | `…/deployed-models/abc` | 400 | `check_id` |
 | E13 | `test_e13_delete_needs_confirm_name` | No name | `DELETE /api/endpoints/3333` | 422 | FastAPI: required query parameter |
+
+**test_mock_mode.py (mock mode, no credentials; Part 7, commit `6390423`)**
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| M1 | `test_every_read_route_works_without_credentials` | Mock mode makes no Google call | `use_mock_data` True; `google.auth.default` patched to raise `DefaultCredentialsError("no ADC in this test")`; GET `/api/health`, `/api/pipelines`, `/api/pipelines/<job_id>`, `/api/costs/<job_id>`, `/api/cost-trends`, `/api/logs/<job_id>`, `/api/models`, `/api/deployments/options`, `/api/deployments`, `/api/endpoints/<endpoint_id>` (job ID = first mock run, endpoint ID = first mock deployment row) | 200 for all 10; health `use_mock_data` True | Any real client would ask for ADC and fail loudly; also passes with an empty `CLOUDSDK_CONFIG` and no `GOOGLE_APPLICATION_CREDENTIALS` |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -3621,6 +3759,60 @@ could be removed.
 Claude Code never sent an undeploy or delete for a real endpoint; those were Rohit's real check
 from the portal ([6.4](#64-checks-i-ran-myself-cloud) items 38–41).
 
+**Fresh outputs for Part 7 (4 Nov 2026, about 13:40 IST, commit `35d664b`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17) with the real `config.yaml` present (the tests
+use mock mode; no Google calls in pytest).
+
+`.venv/bin/pytest backend sdk -q` (last lines)
+```
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+197 passed, 14 warnings in 3.57s
+```
+The same 14 warnings as before, none from our code. The no-ADC run
+(`env -u GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_CONFIG=<empty folder> .venv/bin/pytest backend sdk -q`,
+at `6390423`) also gave `197 passed, 14 warnings`.
+
+`.venv/bin/pytest backend/tests/test_mock_mode.py -v -p no:warnings` (the new test)
+```
+backend/tests/test_mock_mode.py::test_every_read_route_works_without_credentials PASSED [100%]
+============================== 1 passed in 2.71s ===============================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+Exit code 0.
+
+`npm --prefix frontend run build` (into the git-ignored `frontend/dist`)
+```
+dist/assets/index-D83Tz15D.js  910.05 kB │ gzip: 270.01 kB
+✓ built in 765ms
+```
+Exit code 0 with the Recharts chunk-size warning; same size as Part 6.
+
+**curl** (4 Nov, at `6390423`, temporary uvicorn on :8001 with the real `config.yaml` and a fresh
+`frontend/dist`; these routes make no cloud call; stopped afterwards)
+| Command | HTTP | Output |
+|---|---|---|
+| `curl -s http://localhost:8001/api/health` | 200 | `{"status":"ok","project_id":"<PROJECT_ID>","region":"asia-south1","use_mock_data":false}` |
+| `curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:8001/` | 200 | `200 text/html; charset=utf-8` |
+| `curl -s http://localhost:8001/ \| head -c 300` | 200 | `<!doctype html> <html lang="en"> … <title>MLOps Portal</title> …` (index.html) |
+| `curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8001/api/does-not-exist` | 404 | `404` (the mount doesn't swallow unknown `/api` paths) |
+| `curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8001/docs` | 200 | `200` |
+
+**`MLOPS_CONFIG` override** (4 Nov, at `7cba84d`)
+```
+$ MLOPS_CONFIG=<repo>/config.example.yaml .venv/bin/python -c "import sys; sys.path.insert(0,'backend'); import config; print(config.CONFIG_PATH, config.settings['project_id'])"
+<repo>/config.example.yaml your-project-id
+```
+
+**YAML check of `.gitlab-ci.yml`** (committed file, `88c0e7a`)
+```
+['lint', 'test'] ['frontend', 'backend-tests']
+```
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -3642,6 +3834,7 @@ from the portal ([6.4](#64-checks-i-ran-myself-cloud) items 38–41).
 | 4b | CF1–CF10, CI1–CI5, CB1–CB3, CA1–CA9; MA1–MA2 updated (129 in total; all pass, 3 Nov) | lint clean after every piece; `vite build` OK after the UI piece (2 Nov) | Temporary uvicorn :8001 in real mode after `b69cff8`: 400 "predictor.py has a syntax error" before any cloud call, same list as :8000; real-mode curl on :8000 after the registrations: `lgbm-iris` v2 default on the v1 image (3 Nov, 6.2) | Mock-mode browser check of the method switch and Method 2 screens was left to the chat after `8389536` (outputs not saved here) | Local Docker run of the sample image; unpinned requirements → 400; v1 built by Cloud Build (64 s), v2 with own image, v1 again → 409, each checked with `gcloud`; the pre-fix 404 / clean-up race (2–3 Nov); see 6.4 items 20–27 |
 | 5 | P1–P6, T1–T7, V1–V14, R1–R5 + `seconds_since`, A1–A10 (deploy) (172 in total; all pass, 3 Nov, `0224cbc`) | lint clean after every frontend piece; `vite build` OK, 899.84 kB with the Recharts warning (3 Nov, `0224cbc`) | Temporary uvicorn :8001 in real mode after `ad31cad`: first 502 (ADC needed reauthentication), then `/api/deployments` → no endpoints and `/options` → `lgbm-iris` and `iris-classifier` versions 1–2 with the four prices; real-mode `/api/deployments` on :8000 after `2fa55d9`; mock-mode options, POST and poll on :8000 after `2ddc371`; real-mode `/api/deployments` → empty again after the piece 7 clean-up (3 Nov, 6.2) | Mock mode, 1366 px, no console errors, after `2ddc371` (from the planning chat): form defaults, new-endpoint deploy turning green, model change resetting the version, `churn-endpoint` at 50% → "3001: 40%, 3002: 10%, this model: 50%", the "must get 100%" error, autoscaling and T4 rules; the two issues found fixed in `0224cbc` | Piece 0 checks (quota, service agent role, 0 endpoints, `endpoint_logs` dataset; 3 Nov; 6.4 items 28–31). Real deploy on 3 Nov (piece 7): `lgbm-iris` v1 to `iris-endpoint` (~20 min), dashboard = P1, `describe`, prediction `[0, 1, 2]`, 1 logging row in BigQuery, `iris-classifier` v2 at 50% (~13 min, dashboard = P2, 50 / 50, both models answering), clean-up → "Listed 0 items."; about $0.10; 6.4 items 32–37 |
 | 6 | U1–U9, P1 (predictions), E1–E13 + `endpoint_details` without counts (196 in total; all pass, 3 Nov, `a43239f`) | lint clean after every frontend piece; `vite build` OK, 910.05 kB with the Recharts warning (3 Nov, `a43239f`) | Temporary uvicorn :8001 in real mode with IDs that don't exist: first 500 (lazy `aiplatform.Endpoint`), fixed → 404; DELETE routes 404 / 404 / 400 (3 Nov, 6.2) | Mock mode, from the planning chat (3 Nov, after `a43239f`): list costs, churn dialog, undeploy 3002 with "3001: 100%", wrong case keeps the button off, green after polling, old-endpoint deleted; direct DELETE wrong case 400, iris 409 | Rohit, 3 Nov ~22:00–23:20 IST: two models at 50 / 50, active predictions 15 / 0, both undeployed from the portal, endpoint deleted, `gcloud` → "Listed 0 items."; about $0.12; 6.4 items 38–41 |
+| 7 | M1 (197 in total; all pass, 4 Nov, `35d664b`; also with no ADC) | lint clean; `vite build` OK, 910.05 kB (4 Nov) | Temporary uvicorn :8001 with `frontend/dist`: `/api/health` 200, `/` 200 `text/html` (index.html), `/api/does-not-exist` 404, `/docs` 200 (4 Nov, 6.2) | n/a (no UI change) | Rohit, 4 Nov ~13:20: `docker build` 20/20 steps, mock and real container runs, image 567 MB; local CI run in a scratchpad copy of `88c0e7a`: 197 passed, lint, build; 6.4 items 42–44 |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -4198,6 +4391,45 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     Ran successfully on 3 Nov 2026 (by about 23:20 IST): "Deleted endpoint iris-endpoint."; gcloud
     "Listed 0 items.". Cost of items 39–41: **about $0.12**.
 
+42. **Build the image and run it in mock mode (Part 7).**
+    `docker build -t mlops-portal .`, then
+    `docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal`;
+    `curl` on :8080.
+    Meant to prove: the Dockerfile builds, and the container serves app + API with no credentials.
+    Ran by Rohit, 4 Nov ~13:20:
+    ```
+    docker build: 65.3 s, 20/20 steps
+    /api/health   → project_id your-project-id, use_mock_data true
+    /api/pipelines → mock run demo-training-pipeline
+    GET /         → 200
+    ```
+43. **Run the image in real mode (Part 7).**
+    `docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/app/config.yaml:ro"
+    -v "$HOME/.config/gcloud/application_default_credentials.json:/adc.json:ro"
+    -e GOOGLE_APPLICATION_CREDENTIALS=/adc.json mlops-portal`; `curl` on :8080; `docker images`.
+    Meant to prove: config and ADC mounted read-only are enough for real Google calls (UID 1000 can
+    read the 600-permission ADC file).
+    Ran by Rohit, 4 Nov ~13:20:
+    ```
+    /api/health    → <PROJECT_ID>, use_mock_data false
+    /api/pipelines → real run <RUN_ID> FAILED, 776 s
+    image: 567 MB on disk, 105 MB content
+    ```
+44. **Local CI run (Part 7; Claude Code ran it, read-only).**
+    In a new scratchpad folder: `git -C <repo> archive HEAD | tar -x` (commit `88c0e7a`), mock
+    `config.yaml` with the CI's `sed` line, then the CI commands one by one with no ADC
+    (`env -u GOOGLE_APPLICATION_CREDENTIALS CLOUDSDK_CONFIG=<empty folder>`).
+    Meant to prove: `.gitlab-ci.yml`'s commands pass on a clean copy without credentials, while the
+    GitLab group has no runner.
+    Ran on 4 Nov 2026:
+    ```
+    grep '^use_mock_data' config.yaml → use_mock_data: true
+    pytest backend sdk -q             → 197 passed, 14 warnings in 4.73s
+    npm ci --prefix frontend          → found 0 vulnerabilities
+    npm --prefix frontend run lint    → oxlint, exit 0
+    npm --prefix frontend run build   → ✓ built in 701ms (chunk-size warning only)
+    ```
+
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
 |---|---|
@@ -4224,7 +4456,10 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | `project_id` passed from `config.yaml` (`747bb0a`) on a real run | Compiled and unit-tested (S16); the next paid run will show it in the logs. |
 | `read_metadata_server` against a real metadata server | Faked in every SDK test; on the real run the service account came back and the machine type didn't (documented). |
 | `write_log`'s fallback when printing fails (one line to stderr) | Hard to trigger without patching `print`; small and only a safety net. |
-| Tests need a `config.yaml` to exist (`config.py` reads it at import) | Fine locally; CI in Part 7 will copy `config.example.yaml` with `use_mock_data: true` first (from build plan). |
+| Tests need a `config.yaml` to exist (`config.py` reads it at import) | CI makes one from `config.example.yaml` with `use_mock_data: true` (Part 7, `.gitlab-ci.yml`); the local CI run proved the same steps (6.4 item 44). |
+| The Docker image in CI | No Docker-in-Docker on a runner (and no runner yet); the image was built and run by hand (6.4 items 42–43). |
+| The `StaticFiles` mount at `/` | pytest doesn't need `frontend/dist`; the mount was checked with curl on :8001 (`/` → index.html, `/api/does-not-exist` 404, `/docs` 200; 6.2) and in the container (6.4 item 42). |
+| `MLOPS_CONFIG` on Cloud Run | Cloud Run is documented, not deployed; the override was checked with a one-line Python read of `config.example.yaml` (6.2). |
 
 ---
 
@@ -4257,6 +4492,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 13. Deploy a model (**costs money while deployed**: e2-standard-2 $0.0926/h per replica): portal → **Model Deployment** → choose Model, then Version, then type the Endpoint Name (choosing a Model resets Version and Endpoint Name), then the rest; "Deploy". The blue box polls every 15 s (Vertex needs 10–20 min); it turns green when done. A new name creates an endpoint (it then needs 100% traffic); an existing name deploys into it. Needs `prediction_pricing`, `endpoint_logs_dataset` and `pipeline_service_account` in `config.yaml`. List: `curl -s http://localhost:8000/api/deployments`. A new endpoint shows in the list only after 1–2 minutes and stays "NO MODEL DEPLOYED" until the deploy is done (Vertex lists a model only once it is ready); follow the blue box. Real times on 3 Nov: about 20 min (new endpoint), 13 min (second model).
 14. Clean up after every session (Rohit runs; Module 6 will do this in the portal). The order matters (piece 7): list the deployed model IDs with `gcloud ai endpoints describe <ENDPOINT_ID> --region=asia-south1 --format="value(deployedModels[].id)"`; while other models stay, undeploy with the new split for them, e.g. `gcloud ai endpoints undeploy-model <ENDPOINT_ID> --region=asia-south1 --deployed-model-id=<IRIS_DEPLOYED_MODEL_ID> --traffic-split=<LGBM_DEPLOYED_MODEL_ID>=100` (without it: FAILED_PRECONDITION); the last model needs no split (`--deployed-model-id=<LGBM_DEPLOYED_MODEL_ID>`); then `gcloud ai endpoints delete <ENDPOINT_ID> --region=asia-south1 --quiet` (refused while any model is deployed), then `gcloud ai endpoints list --region=asia-south1` → "Listed 0 items.".
 15. Manage endpoints (Part 6): portal → **Endpoint Management** → Details on an endpoint (models, traffic, cost, active predictions of the last 60 min) → Undeploy on a model (the dialog shows the traffic after undeploy; type the endpoint name exactly) → wait for the green box (polled every 15 s) → when no models remain, Delete endpoint. This replaces the `gcloud` clean-up in item 14; afterwards `gcloud ai endpoints list --region=asia-south1` (Rohit runs) must print "Listed 0 items.". Read-only: `curl -s http://localhost:8000/api/endpoints/<ENDPOINT_ID>`.
+16. One container (Part 7; Rohit runs docker, `sudo` may be needed): `docker build -t mlops-portal .`; mock: `sed 's/^use_mock_data: false/use_mock_data: true/' config.example.yaml > config.mock.yaml` then `docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal`; real: add `-v "$HOME/.config/gcloud/application_default_credentials.json:/adc.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/adc.json` and mount `config.yaml` instead; open http://localhost:8080. Full guide: `DEPLOYMENT.md` section 6.
 
 ### PRD coverage checklist
 **Module 1: Pipeline Dashboard**
@@ -4383,9 +4619,11 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 
 **Deliverables:** 1 Source code: Done for Modules 1–6 (the PRD's optional execution graph not built). 2 Logging SDK: Done
 (`sdk/`, pip-installable, 16 tests; used by the sample pipeline). 3 Infra /
-config docs: Partial (`setup.sh`, `config.example.yaml`, these notes). 4 Deployment
-instructions: Pending. 5 README: Pending (no README yet). 6 Sample config: Done
-(`config.example.yaml`). 7 Unit tests: Partial (196 tests: 37 for Module 2, 16 for the SDK,
+config docs: Done (`DEPLOYMENT.md` sections 1–3, `setup.sh`, `config.example.yaml`). 4 Deployment
+instructions: Done (`DEPLOYMENT.md` sections 4–9, `Dockerfile`, `.gitlab-ci.yml`). 5 README: Done
+(`README.md`, `fa169e1`). 6 Sample config: Done (`config.example.yaml`, `config.mock.yaml` made
+from it, `backend/mock_data.json`, `examples/custom_model/`). 7 Unit tests: Done for core backend
+functionality (197 tests: 1 no-credentials mock-mode test, 37 for Module 2, 16 for the SDK,
 19 for the Log Viewer backend, 57 for Model Registration (30 Method 1, 27 Method 2), 43 for Model
 Deployment, 24 for Endpoint Management; none yet for Module 1 mapping).
 
@@ -4437,6 +4675,8 @@ Deployment, 24 for Endpoint Management; none yet for Module 1 mapping).
 - The deploy form only accepts what has a known price and a valid shape: priced machine and GPU types, the config region, an endpoint name pattern (so the `display_name="…"` list filter can't be broken out of), a service-account email; Pydantic checks the body's types. The operation-status route accepts only digits for the IDs, because they go into a resource name.
 - Nothing is created until every check and the traffic split have passed; Claude Code never sends a real deploy (it costs money; Rohit runs it).
 - Undeploy and delete (Part 6): the backend re-reads the endpoint from Vertex and acts only on IDs (digits only, they go into resource names) and the typed endpoint name, which must match exactly (checked in the browser and again on the server); delete is refused while models remain; Claude Code never undeployed or deleted a real endpoint (Rohit did, from the portal).
+- Container (Part 7): `config.yaml` and credentials are **never in the image** (`.dockerignore` drops `config.yaml`, `config.*.yaml`, `.env`, `*-key.json`); both are mounted read-only at run time, and the container runs as non-root UID 1000. On Cloud Run the attached service account replaces ADC and `config.yaml` is a Secret Manager file (documented only).
+- CI (Part 7) has **no GCP variables or credentials**: it runs in mock mode, and `test_mock_mode.py` makes `google.auth.default` raise, so an accidental real call fails the test.
 
 ### Known limitations (with an honest answer)
 | Limitation | Honest answer |
@@ -4450,7 +4690,9 @@ Deployment, 24 for Endpoint Management; none yet for Module 1 mapping).
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
 | No unit tests for `pipelines.py` mapping (`job_to_dict` etc.) | Module 2 has 37 tests, the SDK 16, the Log Viewer backend 19 and Model Registration 30; Module 1 was checked with curl, real runs and the browser. Full list in [6.5 Test gaps](#65-test-gaps). |
 | Billing export lags up to a day | Screen shows "No billing rows for this run yet" instead of an error. |
-| No README, deployment guide or CI yet | Planned deliverables; not built in 0a–5. |
+| CI pipelines stay "pending" | The GitLab group has no runner; the identical commands are run locally (a laptop runner was rejected: install, sudo and a machine that sleeps). |
+| Cloud Run is documented, not deployed | DEPLOYMENT.md section 7 has the commands (image push, portal service account, config as a secret with `MLOPS_CONFIG`); the demo runs locally. |
+| No Docker build in CI | It would need Docker-in-Docker; the image was built and run by hand (mock and real). |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
 | Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. |
 | SDK `machine_type` is null inside Vertex steps | The metadata server returns nothing there (steps run on a GKE node); the portal's details view shows the machine type from the step's custom job. |
@@ -4520,3 +4762,4 @@ Deployment, 24 for Endpoint Management; none yet for Module 1 mapping).
 | 3 Nov 2026 | Part 5 (draft, pieces 1–6): new build-log section "Part 5: Model Deployment" (decisions D1–D10, commits `3375973` … `0224cbc`, data flow with JSON shapes, key functions, mock browser checks, problems incl. the company-ADC refresh, demo lines, panel questions); every spot that needed the real deploy was marked as waiting for piece 7 until piece 7 (next row). Updated: header (covers 0a–5, 75 commits; `<COMPANY_ACCOUNT>`, `<ENDPOINT_ID>` placeholders), section 1 (portal features, module 5 status, `aiplatform_v1` and Pydantic, two new alternatives), connections map (`deployments.py` and its three helper files, FastAPI → Vertex AI endpoints, endpoint → BigQuery logging, `postJson`, mock `deployments` / `model_versions`, `prediction_pricing`), file map (12 new files, 86 files; `CLAUDE.md`, `config.example.yaml`, `config.py`, `main.py`, `mock_data.json`, `costs.py`, `api.js`, `format.js`, `StatusChip.jsx`, `CostAnalysis.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `CostTrends.jsx`, `ModelDeployment.jsx` and this file's rows), backend and frontend dependency trees, part-relations rows 1c, 2a, 2b and a new row 5, test inventory P1–P6, T1–T7, V1–V14, R1–R5 + `seconds_since`, A1–A10 (deploy) with setup notes and prices (129 → 172), fresh Part 5 outputs in 6.2 (172 passed, 43 new tests by name, lint, build, the :8001 / :8000 curl checks), 6.3 row 5, 6.4 items 28–31 (piece 0) and 32–37 (piece 7, pending), test gaps (`vertex_deploy.py` real calls, Model Deployment frontend), cheat sheet (how to run 13–14, Module 5 checklist, deliverables, numbers, security, nine limitations, walkthrough step 8 with timings rebalanced to 2 minutes). Fixed because the code they describe changed in `1e83d07`: the Part 2a key-functions row and the Part 2b "Link to other parts" now say `formatCost` lives in `format.js`; the part-relations row 2b no longer says "Module 5 later". Fixed because it was out of date: cheat-sheet "How to run" item 3 now gives the company ADC route (`application-default login` is blocked, `CLAUDE.md` line from `ad31cad`). The old **848 kB** bundle size: it appears only in dated records (the 30 Oct build output, the 1 Nov "848 → 853 kB" note and the 6.3 row 2b), which were kept as recorded; the 30 Oct output and the 6.3 row 2b now add that the bundle is 899.84 kB at `0224cbc` | `5: dev notes` |
 | 3 Nov 2026 | Part 5, piece 7 (Rohit's real deploy, 3 Nov, about $0.10): every spot waiting for the real deploy filled in. Part 5 section: status, approach item 7, D6 and D7 answered, "What the real deploy showed" (first deploy times, endpoint-list lag, NO MODEL DEPLOYED during a deploy, dashboard = P1 / P2, `describe`, predictions, logging row, second model at 50%), three new Problems (clean-up order with FAILED_PRECONDITION and the refused delete; list lag; `value(...)` format), actual cost, link to Module 6, demo line and three panel answers. Updated: header (placeholders `<LGBM_DEPLOYED_MODEL_ID>`, `<IRIS_DEPLOYED_MODEL_ID>`), section 1 module 5 Done, connections map (logging rows), part-relations row 5 (Module 6's undeploy needs the split for the remaining models; delete must refuse endpoints with models), 6.2 (re-run at `0224cbc`: 172 passed, lint clean, real `/api/deployments` empty after the clean-up), 6.3 row 5, 6.4 items 28–31 (exact piece 0 commands and outputs) and 32–37 (results), test gaps (own image, `vertex_deploy.py`, Model Deployment frontend), cheat sheet (How to run 13–14 with the clean-up order, Module 5 checklist, deploy facts, security, limitations: "No prediction on Vertex yet" dropped, Deployment Status reworded, endpoint-list lag added; walkthrough step 8). No code changed, so no earlier section was rewritten | `5: dev notes` |
 | 3 Nov 2026 | Part 6: new build-log section "Part 6: Endpoint Management" (decisions D1–D6, commits `8b40b0c` … `a43239f`, data flows with JSON shapes, key functions, mock browser check, Rohit's real check, problems incl. the lazy `aiplatform.Endpoint` 500, demo lines, panel questions). Updated: header (covers 0a–6, 82 commits), section 1 (portal features, module 6 Done, `google-cloud-monitoring` and the new client calls, two new alternatives), connections map (`endpoints.py`, Part 6 Vertex / Monitoring flow and row, `deleteJson`, mock `prediction_counts`), file map (7 new files, 93 files; `requirements.txt`, `main.py`, `config.py`, `mock_data.json`, `deployment_rules.py`, `deployment_rows.py`, `vertex_deploy.py`, the two test files, `api.js`, `format.js`, `StatusChip.jsx`, `DeploymentTable.jsx`, `EndpointManagement.jsx` and this file's rows), dependency trees, part-relations row 5 and a new row 6, test inventory U1–U9, P1 (predictions), E1–E13 + the no-counts test (172 → 196), fresh Part 6 outputs in 6.2 (196 passed, 24 new tests by name, lint, build 910.05 kB, the :8001 curl checks), 6.3 row 6, 6.4 items 38–41, test gaps (Part 6 real calls, Endpoint Management frontend), cheat sheet (How to run 6 and new 15, Module 6 checklist, deliverables, numbers, security, limitations, walkthrough step 8). Fixed because the code it describes changed: the limitation "Undeploy and delete are not in the portal yet" was replaced (Part 6 built them). Corrected afterwards in `f03e81e`: section 1's Module 5 bullet no longer says the real deploy is "still to be run" (it ran on 3 Nov, Part 5 piece 7) | `6: dev notes` |
+| 4 Nov 2026 | Part 7: new build-log section "Part 7: Final deliverables" (decisions D1–D6, commits `6390423` … `35d664b`, problems incl. the unquoted YAML colon amended into `88c0e7a` and the denied `rm -rf`, demo lines, panel questions); new section "Part 0g: Company GitLab remote" (merge `2761454`, protected `main`, no runners; token: fine-grained personal access token limited to this one project, permission Repository → Code only (read/push), expires 1 Dec 2026; typed in the terminal at push time, never stored in a file (git credential cache, 1 hour, in memory)). Updated: header (covers 0a–7, 92 commits), connections map (container row, `MLOPS_CONFIG` in the config row), file map (5 new files + `README.md`, 99 files; `.gitignore`, `main.py`, `config.py`, this file's rows), part-relations rows 0g and 7 (row 6's "Reused by"), test inventory M1 (196 → 197), fresh Part 7 outputs in 6.2 (pytest, lint, build, :8001 curl, `MLOPS_CONFIG`, YAML check), 6.3 row 7, 6.4 items 42–44 (Rohit's container check, local CI run), test gaps (CI config row rewritten; Docker in CI, the mount, `MLOPS_CONFIG`), cheat sheet (How to run 16, deliverables 3–7 Done, security, limitations). Fixed because what it describes changed: the limitation "No README, deployment guide or CI yet" was replaced, and the 0g changelog row's "comes later" is now done | `7: dev notes` |
