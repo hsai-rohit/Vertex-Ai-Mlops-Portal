@@ -1176,7 +1176,8 @@ only with curl and the browser. 1e closes that gap. Tests only: no app file chan
 | P10 | `machine_type_of` | Reads `jobSpec.workerPoolSpecs[0].machineSpec.machineType`; deleted job (`NotFound`) → `None` |
 
 **Tests & checks.** P1–P10 (pipelines) ([6.1](#61-test-inventory)); fresh pytest (210 passed) and
-lint in [6.2](#62-real-outputs); see [6.3 Checks per part](#63-checks-per-part), row 1e.
+lint in [6.2](#62-real-outputs); GitLab CI pipeline #6539 on `3e9dad0` passed with 210 tests
+(6.4 item 46); see [6.3 Checks per part](#63-checks-per-part), row 1e.
 
 **Problems we hit & fixes.**
 - The first pytest run from Claude's side failed with `bad interpreter`: the laptop's `.venv`
@@ -4104,7 +4105,7 @@ curl: not re-run (no app code changed).
 | 6 | U1–U9, P1 (predictions), E1–E13 + `endpoint_details` without counts (196 in total; all pass, 3 Nov, `a43239f`) | lint clean after every frontend piece; `vite build` OK, 910.05 kB with the Recharts warning (3 Nov, `a43239f`) | Temporary uvicorn :8001 in real mode with IDs that don't exist: first 500 (lazy `aiplatform.Endpoint`), fixed → 404; DELETE routes 404 / 404 / 400 (3 Nov, 6.2) | Mock mode, from the planning chat (3 Nov, after `a43239f`): list costs, churn dialog, undeploy 3002 with "3001: 100%", wrong case keeps the button off, green after polling, old-endpoint deleted; direct DELETE wrong case 400, iris 409 | Rohit, 3 Nov ~22:00–23:20 IST: two models at 50 / 50, active predictions 15 / 0, both undeployed from the portal, endpoint deleted, `gcloud` → "Listed 0 items."; about $0.12; 6.4 items 38–41 |
 | 7 | M1 (197 in total; all pass, 4 Nov, `35d664b`; also with no ADC) | lint clean; `vite build` OK, 910.05 kB (4 Nov) | Temporary uvicorn :8001 with `frontend/dist`: `/api/health` 200, `/` 200 `text/html` (index.html), `/api/does-not-exist` 404, `/docs` 200 (4 Nov, 6.2) | n/a (no UI change) | Rohit, 4 Nov ~13:20: `docker build` 20/20 steps, mock and real container runs, image 567 MB; local CI run in a scratchpad copy of `88c0e7a`: 197 passed, lint, build; 6.4 items 42–44 |
 | 1d | G1–G3 (200 in total; all pass, 4 Nov, `327313f`) | lint clean after both pieces (4 Nov) | Temporary uvicorn :8001 in real mode after `cdda664`: the company FAILED run's tasks with `depends_on` (4 Nov, 6.2) | Rohit, 4 Nov, mock FAILED run `demo-training-pipeline-20261021170000`: load-data SUCCEEDED → train-model FAILED → save-model NOT_TRIGGERED | Free read only: a print-only script read `pipelineSpec.root.dag.tasks` of `sample-training-pipeline-20261028160441` (4 Nov, 6.2) |
-| 1e | P1–P10 (pipelines) (210 in total; all pass, 4 Nov, `6bc951f`, also on the laptop `.venv`) | lint clean (4 Nov) | n/a (tests only, no app change) | n/a | n/a (no Google calls) |
+| 1e | P1–P10 (pipelines) (210 in total; all pass, 4 Nov, `6bc951f`, also on the laptop `.venv` and in GitLab CI pipeline #6539, 6.4 item 46) | lint clean (4 Nov) | n/a (tests only, no app change) | n/a | n/a (no Google calls) |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -4712,6 +4713,19 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
       backend-tests  python:3.11-slim, no credentials, "197 passed, 1 warning in 4.86s", on vm-gitlab-runner, 1 min 17 s
     ```
 
+46. **CI after Part 1e.**
+    The pipeline GitLab started for `3e9dad0` (`1e: dev notes`) after the push.
+    Meant to prove: the 10 new 1e tests also pass in GitLab with no credentials.
+    Ran by Rohit, 4 Nov ~18:00 (read from the GitLab job pages):
+    ```
+    pipeline #6539 on 3e9dad06: passed (1 min 6 s)
+      frontend       job #18350: npm ci 0 vulnerabilities, lint 0 warnings / 0 errors, build OK (911.21 kB, the known chunk-size warning), 35 s
+      backend-tests  job #18351: python:3.11-slim, no credentials, "210 passed, 1 warning in 4.15s", on vm-gitlab-runner, 1 min 5 s
+    ```
+    The 1 warning is Starlette's `httpx` notice. Both jobs print a "no matching files" cache warning
+    (`.cache/pip`, `frontend/node_modules/`): the cache paths save nothing, so each run downloads its
+    packages again (~1 min); harmless, left as is.
+
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
 |---|---|
@@ -5048,3 +5062,4 @@ Deployment, 24 for Endpoint Management).
 | 4 Nov 2026 | Part 7 CI follow-up: instance runners switched on for the GitLab project, pipeline #6535 on `c0ac495` passed (#6534 pending before that, cancelled). Changed because the facts changed: D4 rewritten (planned local run → shared runners), 0g's runner bullet, file-map `.gitlab-ci.yml` row, part-relations row 7, link-to-other-parts line, the "CI pending" panel question, 6.4 item 44's purpose, new 6.4 item 45, the Docker-in-CI test gap; the limitation "CI pipelines stay pending" removed. Also corrected `.gitlab-ci.yml`'s header, README "Tests and CI" and DEPLOYMENT.md section 8 | `7: CI runs on the company's shared GitLab runners (pipeline #6535 passed)` |
 | 4 Nov 2026 | Part 1d: new build-log section "Part 1d: Execution graph" (decisions D1–D5, commits `cdda664` and `327313f`, data flow, key functions, real read-only check and Rohit's screen check, two small problems, demo line, panel questions), placed after Part 1c. Updated: header (dates, 1d commits), section 1 (Module 1 Done incl. the graph), connections map (one-run row: `depends_on` from the spec's DAG), file map (101 files; new rows `PipelineGraph.jsx` and `test_pipeline_graph.py`; rows `pipelines.py`, `mock_data.json`, `StatusChip.jsx`, `PipelineDetails.jsx`), frontend dependency tree, part-relations row 1c and a new row 1d, section 6 intro, test inventory G1–G3 (and the stale count "196" corrected to 200 with the M and G IDs listed), fresh 1d outputs in 6.2 (200 passed, lint, the real script and :8001 curl), 6.3 row 1d, test gaps (`pipelines.py` row; new execution-graph frontend row), cheat sheet (How to run 6: 200 tests; PRD checklist: execution graph Done; deliverables; the limitation "No execution graph" replaced by "no drawn lines"; walkthrough step 3: the graph shows why save-model never ran; walkthrough step 9: "172 tests" → "200 tests", the only stale current total; the other 172 / 196 / 197 counts are dated records and were kept). Fixed because the code they describe changed: Part 1c's note that the graph was not built and its "Link to other parts" now point to 1d (the 1c text otherwise kept). Deadline: no "6 Nov" deadline text was found in this file, so nothing to change to "16 Nov" here (`CLAUDE.md` already says 16 Nov, committed in `cdda664`) | `1d: dev notes` |
 | 4 Nov 2026 | Part 1e: new build-log section "Part 1e: Unit tests for the Module 1 mapping" (decisions D1–D5, commit `6bc951f`, what each test pins down, the `bad interpreter` / lock-file problems, demo line, panel questions), placed after Part 1d. Updated: header (dates, 1e commit), file map (102 files; new row `test_pipelines.py`), part-relations new row 1e, test inventory P1–P10 (pipelines) with the "(pipelines)" naming rule and setup notes (200 → 210), fresh 1e outputs in 6.2 (210 passed on the laptop, the 10 new tests by name, lint), 6.3 row 1e, test gaps (the `pipelines.py` row now lists only what is still untested), cheat sheet (How to run 6, deliverable 7 and walkthrough step 9: 200 → 210 tests; "Module 1 mapping has none yet" removed). Dated 172 / 196 / 197 / 200 counts kept as recorded. No app code changed, so no earlier section was rewritten | `1e: dev notes` |
+| 4 Nov 2026 | Part 1e CI follow-up: new 6.4 item 46 (pipeline #6539 on `3e9dad0` passed: backend-tests 210 passed with no credentials, frontend lint + build); the 1e build-log "Tests & checks" and the 6.3 row 1e now point to it | `1e: dev notes: CI pipeline #6539 passed` |
