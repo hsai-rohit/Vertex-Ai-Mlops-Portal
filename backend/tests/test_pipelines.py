@@ -116,12 +116,16 @@ def test_p7_task_that_never_ran(monkeypatch):
     def must_not_be_called(name):
         raise AssertionError("a step with no custom job must not call Vertex AI")
 
-    monkeypatch.setattr(pipelines, "machine_type_of", must_not_be_called)
+    monkeypatch.setattr(pipelines, "machine_spec_of", must_not_be_called)
     task = {"taskName": "save-model", "state": "NOT_TRIGGERED"}
     result = task_to_dict(task, "2026-10-28T16:05:00Z", "2026-10-28T16:12:30Z")
     assert result["task_name"] == "save-model"
     assert result["status"] == "NOT_TRIGGERED"
     assert result["machine_type"] is None
+    assert result["accelerator_type"] is None
+    assert result["accelerator_count"] == 0
+    assert result["boot_disk_type"] is None
+    assert result["boot_disk_size_gb"] is None
     assert result["custom_job_id"] is None
     assert result["logging_url"] is None
     assert result["duration_seconds"] is None
@@ -130,7 +134,9 @@ def test_p7_task_that_never_ran(monkeypatch):
 def test_p8_task_that_ran(monkeypatch):
     use_demo_settings(monkeypatch)
     # Pretend Vertex AI answered, so no Google Cloud call happens.
-    monkeypatch.setattr(pipelines, "machine_type_of", lambda name: "e2-highmem-2")
+    spec = {"machine_type": "e2-highmem-2", "accelerator_type": None, "accelerator_count": 0,
+            "boot_disk_type": "pd-ssd", "boot_disk_size_gb": 100}
+    monkeypatch.setattr(pipelines, "machine_spec_of", lambda name: spec)
     task = {
         "taskName": "train-model",
         "state": "FAILED",
@@ -143,6 +149,10 @@ def test_p8_task_that_ran(monkeypatch):
     result = task_to_dict(task, "2026-10-28T16:05:00.500000Z", "2026-10-28T16:12:30.200000Z")
     assert result["custom_job_id"] == "444"
     assert result["machine_type"] == "e2-highmem-2"
+    assert result["accelerator_type"] is None
+    assert result["accelerator_count"] == 0
+    assert result["boot_disk_type"] == "pd-ssd"
+    assert result["boot_disk_size_gb"] == 100
     assert result["duration_seconds"] == 82
     # Start rounded down to whole seconds, end + 1 s.
     assert result["logging_url"] == (
@@ -161,16 +171,36 @@ def test_p9_oldest_first():
     assert [task["task_name"] for task in ordered] == ["A", "B", "C"]
 
 
-def test_p10_machine_type_of(monkeypatch):
-    custom_job = FakeJob(
+def test_p10_machine_spec_of(monkeypatch):
+    name = "projects/p/locations/r/customJobs/444"
+    # (a) A step with a GPU and a boot disk.
+    gpu_job = FakeJob({"jobSpec": {"workerPoolSpecs": [{
+        "machineSpec": {"machineType": "n1-standard-4", "acceleratorType": "NVIDIA_TESLA_T4",
+                        "acceleratorCount": 1},
+        "diskSpec": {"bootDiskType": "pd-ssd", "bootDiskSizeGb": 100},
+    }]}})
+    monkeypatch.setattr(pipelines.aiplatform.CustomJob, "get", lambda job_name: gpu_job)
+    assert pipelines.machine_spec_of(name) == {
+        "machine_type": "n1-standard-4", "accelerator_type": "NVIDIA_TESLA_T4",
+        "accelerator_count": 1, "boot_disk_type": "pd-ssd", "boot_disk_size_gb": 100,
+    }
+
+    # (b) Only a machine type: no GPU, disk unknown.
+    plain_job = FakeJob(
         {"jobSpec": {"workerPoolSpecs": [{"machineSpec": {"machineType": "e2-highmem-2"}}]}}
     )
-    monkeypatch.setattr(pipelines.aiplatform.CustomJob, "get", lambda name: custom_job)
-    assert pipelines.machine_type_of("projects/p/locations/r/customJobs/444") == "e2-highmem-2"
+    monkeypatch.setattr(pipelines.aiplatform.CustomJob, "get", lambda job_name: plain_job)
+    assert pipelines.machine_spec_of(name) == {
+        "machine_type": "e2-highmem-2", "accelerator_type": None,
+        "accelerator_count": 0, "boot_disk_type": None, "boot_disk_size_gb": None,
+    }
 
-    def deleted_job(name):
+    def deleted_job(job_name):
         raise NotFound("gone")
 
-    # A deleted custom job gives None instead of an error.
+    # (c) A deleted custom job gives empty values instead of an error.
     monkeypatch.setattr(pipelines.aiplatform.CustomJob, "get", deleted_job)
-    assert pipelines.machine_type_of("projects/p/locations/r/customJobs/444") is None
+    assert pipelines.machine_spec_of(name) == {
+        "machine_type": None, "accelerator_type": None,
+        "accelerator_count": 0, "boot_disk_type": None, "boot_disk_size_gb": None,
+    }

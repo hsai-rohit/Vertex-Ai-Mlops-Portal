@@ -43,13 +43,20 @@ def accelerator_cost_per_hour(accelerator_type, accelerator_count, pricing):
     return accelerator_count * gpu_hour
 
 
-def storage_cost_per_hour(pricing):
-    """Hourly price of the boot disk Vertex gives every step."""
-    disk = pricing["default_disk"]
-    return disk["size_gb"] * pricing["disk_gb_hour"][disk["type"]]
+def storage_cost_per_hour(pricing, disk_type=None, size_gb=None):
+    """Hourly price of a step's boot disk, or None if its type isn't in the table."""
+    # Older runs or missing data fall back to Vertex's default disk.
+    if not disk_type or not size_gb:
+        disk_type = pricing["default_disk"]["type"]
+        size_gb = pricing["default_disk"]["size_gb"]
+    gb_hour = pricing["disk_gb_hour"].get(disk_type)
+    if gb_hour is None:
+        return None
+    return size_gb * gb_hour
 
 
-def estimate_task_cost(machine_type, accelerator_type, accelerator_count, duration_seconds, pricing):
+def estimate_task_cost(machine_type, accelerator_type, accelerator_count, duration_seconds, pricing,
+                       disk_type=None, disk_size_gb=None):
     """Estimated compute, accelerator and storage cost of one pipeline step."""
     # A step that never ran (NOT_TRIGGERED) costs nothing, and we know that for sure.
     if duration_seconds is None:
@@ -57,12 +64,13 @@ def estimate_task_cost(machine_type, accelerator_type, accelerator_count, durati
     hours = duration_seconds / 3600
     machine_hour = compute_cost_per_hour(machine_type, pricing)
     gpu_hour = accelerator_cost_per_hour(accelerator_type, accelerator_count, pricing)
+    disk_hour = storage_cost_per_hour(pricing, disk_type, disk_size_gb)
 
     # A missing price counts as 0, and the estimate is marked as less sure.
-    price_known = machine_hour is not None and gpu_hour is not None
+    price_known = machine_hour is not None and gpu_hour is not None and disk_hour is not None
     compute_cost = (machine_hour or 0) * hours
     accelerator_cost = (gpu_hour or 0) * hours
-    storage_cost = storage_cost_per_hour(pricing) * hours
+    storage_cost = (disk_hour or 0) * hours
     return {
         "compute_cost": compute_cost,
         "accelerator_cost": accelerator_cost,
@@ -92,11 +100,16 @@ def estimate_run_cost(tasks, run_status, pricing):
             task.get("accelerator_count", 0),
             task.get("duration_seconds"),
             pricing,
+            disk_type=task.get("boot_disk_type"),
+            disk_size_gb=task.get("boot_disk_size_gb"),
         )
         task_costs.append({
             "task_name": task.get("task_name"),
             # Copied so the screen can show why a step costs what it does.
             "machine_type": task.get("machine_type"),
+            "accelerator_type": task.get("accelerator_type"),
+            "accelerator_count": task.get("accelerator_count", 0),
+            "boot_disk_size_gb": task.get("boot_disk_size_gb"),
             "duration_seconds": task.get("duration_seconds"),
             **cost,
         })

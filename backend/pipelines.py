@@ -130,26 +130,45 @@ def logging_url(log_filter, start_time, end_time):
     )
 
 
-def machine_type_of(custom_job_name):
-    """Machine type (e.g. "e2-highmem-2") that one step's custom job ran on."""
-    # The pipeline run doesn't store it; each step's custom job does.
+def machine_spec_of(custom_job_name):
+    """Machine type, GPUs and boot disk that one step's custom job ran on."""
+    # The pipeline run doesn't store these; each step's custom job does.
     try:
         job_data = aiplatform.CustomJob.get(custom_job_name).to_dict()
     except NotFound:
         # Custom job was deleted: without this, the route would wrongly say "Pipeline run not found".
-        return None
-    return job_data["jobSpec"]["workerPoolSpecs"][0]["machineSpec"]["machineType"]
+        return no_machine_spec()
+    pool = job_data["jobSpec"]["workerPoolSpecs"][0]
+    machine = pool.get("machineSpec", {})
+    disk = pool.get("diskSpec", {})
+    accelerator_type = machine.get("acceleratorType")
+    # Vertex writes this placeholder when a step has no GPU.
+    if accelerator_type == "ACCELERATOR_TYPE_UNSPECIFIED":
+        accelerator_type = None
+    return {
+        "machine_type": machine.get("machineType"),
+        "accelerator_type": accelerator_type,
+        "accelerator_count": machine.get("acceleratorCount", 0),
+        "boot_disk_type": disk.get("bootDiskType"),
+        "boot_disk_size_gb": disk.get("bootDiskSizeGb"),
+    }
+
+
+def no_machine_spec():
+    """Spec of a step with no custom job: nothing known, no GPUs."""
+    return {"machine_type": None, "accelerator_type": None, "accelerator_count": 0,
+            "boot_disk_type": None, "boot_disk_size_gb": None}
 
 
 def task_to_dict(task, run_start, run_end):
     """Turn one step of a run into a plain dict for the frontend."""
     main_job = task.get("executorDetail", {}).get("containerDetail", {}).get("mainJob")
     custom_job_id = last_part(main_job)
-    machine_type = None
+    spec = no_machine_spec()
     task_logging_url = None
-    # A step that never ran (NOT_TRIGGERED) has no custom job, so these stay None.
+    # A step that never ran (NOT_TRIGGERED) has no custom job, so these stay empty.
     if main_job:
-        machine_type = machine_type_of(main_job)
+        spec = machine_spec_of(main_job)
         task_filter = f'resource.type="ml_job" AND resource.labels.job_id="{custom_job_id}"'
         task_logging_url = logging_url(task_filter, run_start, run_end)
     return {
@@ -158,7 +177,7 @@ def task_to_dict(task, run_start, run_end):
         "start_time": task.get("startTime"),
         "end_time": task.get("endTime"),
         "duration_seconds": duration_seconds(task.get("startTime"), task.get("endTime")),
-        "machine_type": machine_type,
+        **spec,
         "custom_job_id": custom_job_id,
         "logging_url": task_logging_url,
     }
