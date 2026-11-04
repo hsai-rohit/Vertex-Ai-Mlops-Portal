@@ -1,0 +1,44 @@
+# GitLab CI for the MLOps Portal: frontend lint + build, and the backend/SDK pytest suite.
+# Runs in mock mode with no GCP variables or credentials: config.yaml is created from
+# config.example.yaml with use_mock_data: true, because config.py loads it at import.
+# No Docker build here (that would need Docker-in-Docker on the runner).
+# The project has no runner yet, so jobs stay "pending"; the same commands are run
+# locally instead (they are the same as the checks in CLAUDE.md).
+
+# Lint first, then tests (backend-tests does not wait for lint, see needs: [] below)
+stages: [lint, test]
+
+# Frontend: install exact versions from the lock file, lint, then make sure it builds
+frontend:
+  stage: lint
+  image: node:22-slim
+  # Reuse node_modules between runs until package-lock.json changes
+  cache:
+    key:
+      files: [frontend/package-lock.json]
+    paths: [frontend/node_modules/]
+  script:
+    - npm ci --prefix frontend
+    - npm --prefix frontend run lint
+    # The Recharts chunk-size warning is a warning, not a failure
+    - npm --prefix frontend run build
+
+# Backend + SDK tests in mock mode, with no Google credentials at all
+backend-tests:
+  stage: test
+  image: python:3.11-slim
+  # Independent of the frontend job, so both start at once when a runner exists
+  needs: []
+  # Keep pip downloads inside the project folder so GitLab can cache them
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    paths: [.cache/pip]
+  script:
+    - pip install -r backend/requirements.txt
+    # Quoted because the commands contain ": ", which YAML would read as a key
+    # Mock-mode config made from the safe example file (the real config.yaml is never in git)
+    - "sed 's/^use_mock_data: false/use_mock_data: true/' config.example.yaml > config.yaml"
+    # Fail fast if the sed didn't match
+    - "grep -q '^use_mock_data: true' config.yaml"
+    - pytest backend sdk -q
