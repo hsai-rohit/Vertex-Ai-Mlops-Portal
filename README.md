@@ -112,9 +112,10 @@ messages. Click a row to see its structured JSON payload (and stack trace). "Ope
 Logging" opens the same logs in the Console.
 
 ### Model Registry
-**Method 1 (model file):** upload a `.pkl` / `.joblib` and fill in the metadata. Only Scikit-Learn
-and XGBoost are offered, because only those have Google prebuilt serving containers that load
-`.pkl` / `.joblib` files. Uploads are **never unpickled** on the server (the file is checked
+**Method 1 (model file):** upload a `.pkl` / `.joblib` and fill in the metadata. The form lists all
+seven PRD frameworks, but Method 1 registers only Scikit-Learn and XGBoost, because only those
+have Google prebuilt serving containers that load `.pkl` / `.joblib` files. For the other five it
+answers with a clear message to use Method 2. Uploads are **never unpickled** on the server (the file is checked
 without loading it), and a registered version can't be overwritten.
 
 **Method 2 (custom predictor):** upload `predictor.py` (with top-level `load(artifacts_dir)` and
@@ -157,7 +158,7 @@ def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
     try:
         ...
         mlops_logger.log_info("Loaded iris dataset", rows=len(table))
-        mlops_logger.log_warning("Something looks odd")
+        mlops_logger.log_warning("Something looks odd")  # example: the real warning is in train_model
     except Exception:
         mlops_logger.log_exception("Loading data failed")   # ERROR + stack trace
         raise
