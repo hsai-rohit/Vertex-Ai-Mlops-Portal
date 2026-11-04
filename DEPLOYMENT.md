@@ -110,7 +110,7 @@ The portal calls Google with **your** ADC, so your account needs:
 | BigQuery Job User + BigQuery Data Viewer | Module 2 (billing export query) |
 | Service Account User on `mlops-pipeline-sa` | Module 5 (endpoints run as that account) |
 | Cloud Build Editor + Artifact Registry Writer | Module 4, Method 2 (build and push the image) |
-| Monitoring viewer access | Module 6 (Active Predictions) |
+| Monitoring Viewer (`roles/monitoring.viewer`), or any role with `monitoring.timeSeries.list` | Module 6 (Active Predictions) |
 | Service Usage Consumer | All modules (calling the enabled APIs) |
 
 ## 3. Configuration
@@ -143,7 +143,8 @@ export, it is one line:
 billing_table: "<PROJECT>.<DATASET>.gcp_billing_export_resource_v1_<ID>"
 ```
 
-The export must be the **"Detailed usage cost"** export (it has the per-resource labels).
+The export must be the **"Detailed usage cost"** export: we tested with the "Detailed usage cost"
+export; the portal finds a run's rows by its billing label.
 
 **`pricing` / `prediction_pricing`.** On-demand list prices in USD for `asia-south1`, checked on
 Google's Vertex AI pricing page. Edit them here when prices or the region change. The deploy form
@@ -151,6 +152,9 @@ only offers machine types listed in `prediction_pricing`, so every deployment ha
 
 **`use_mock_data`.** `true` means no Google calls at all: every page shows sample data from
 `backend/mock_data.json`. Used for development, CI and as a demo backup.
+
+**`MLOPS_CONFIG`** (environment variable, optional): another path for the config file. The
+default is `config.yaml` in the repo root; only Cloud Run sets it (section 7).
 
 `config.yaml` is git-ignored and is never copied into the Docker image (`.dockerignore`); it is
 mounted at run time.
@@ -249,7 +253,9 @@ Notes:
    On Cloud Run the attached service account replaces ADC; no key file is needed.
 
 3. Store `config.yaml` as a Secret Manager secret (`portal-config`), mounted as a file at
-   `/app/config.yaml`, and deploy:
+   `/secrets/config.yaml`, and point `MLOPS_CONFIG` at it. A secret volume replaces the whole
+   folder it is mounted into, so mounting it at `/app/config.yaml` would hide `/app/backend`.
+   Deploy:
 
    ```bash
    gcloud run deploy mlops-portal \
@@ -258,7 +264,8 @@ Notes:
      --service-account <PORTAL_SA> \
      --port 8080 \
      --no-allow-unauthenticated \
-     --set-secrets=/app/config.yaml=portal-config:latest
+     --set-secrets=/secrets/config.yaml=portal-config:latest \
+     --set-env-vars=MLOPS_CONFIG=/secrets/config.yaml
    ```
 
 4. Keep it private (IAM or IAP): the portal can deploy and delete endpoints, which costs money
