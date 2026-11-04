@@ -1,6 +1,8 @@
 # --- Secrets and real settings (never commit) ---
 # config.yaml has real project values; config.example.yaml is the safe copy we commit
 config.yaml
+# local copy for the mock container (see Dockerfile)
+config.mock.yaml
 .env
 *-key.json
 

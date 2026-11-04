@@ -1,0 +1,39 @@
+# Keeps the build context small and secrets out of the image. The image only needs backend/ and frontend/.
+
+# Secrets and real settings: config is mounted at run time, never baked in.
+# (No blanket *.json rule: backend/mock_data.json and frontend/package*.json are needed.)
+config.yaml
+config.*.yaml
+.env
+*-key.json
+
+# Git and Claude Code files
+.git
+.gitignore
+.claude/
+
+# Python clutter
+.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node modules (installed fresh by npm ci) and old builds (rebuilt in stage 1)
+**/node_modules/
+frontend/dist/
+
+# Model files made by code
+*.pkl
+*.joblib
+
+# SDK build outputs
+sdk/build/
+*.egg-info/
+
+# Folders the portal container does not use
+pipelines/
+examples/
+serving/
+sdk/
+docs/
+.vscode/
