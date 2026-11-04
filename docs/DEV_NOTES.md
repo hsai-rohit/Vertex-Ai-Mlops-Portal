@@ -6,7 +6,7 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b, 5 and 6, 4 Nov 2026 for Parts 7 and 1d).
+with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b, 5 and 6, 4 Nov 2026 for Parts 7, 1d and 1e).
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
 `<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`, `<JOB_ID>`, `<RUN_ID>`, `<TASK_ID>`,
@@ -23,6 +23,7 @@ notes` commit `22f2837` and the `5:` CLAUDE.md placeholder fix `2e45a0c`, five `
 and the GitLab starter commit `bcaebd3` with its `0g:` merge `2761454`, whose section is "Part 0g"). The Part 5 section includes the real deploy (piece 7, 3 Nov 2026), the Part 6 section the
 real undeploy and delete (3 Nov 2026). Part 1d (the PRD's optional execution graph) was built after
 Part 7, once the deadline moved to 16 Nov: code commits `cdda664` and `327313f`, then `1d: dev notes`.
+Part 1e (unit tests for the Module 1 run and step mapping, tests only) followed: `6bc951f`, then `1e: dev notes`.
 
 ---
 
@@ -250,9 +251,9 @@ about why it beat other options, that is marked.
 
 ## 3. File map
 
-One row per file in `git ls-files` (except `frontend/package-lock.json`): 101 files (Part 7 added
+One row per file in `git ls-files` (except `frontend/package-lock.json`): 102 files (Part 7 added
 `Dockerfile`, `.dockerignore`, `.gitlab-ci.yml`, `DEPLOYMENT.md` and `test_mock_mode.py`, and
-`README.md` now has its row; Part 1d added `PipelineGraph.jsx` and `test_pipeline_graph.py`).
+`README.md` now has its row; Part 1d added `PipelineGraph.jsx` and `test_pipeline_graph.py`; Part 1e added `test_pipelines.py`).
 "Created in" is the commit that added the file; later commits that changed it are in
 brackets.
 
@@ -307,6 +308,7 @@ brackets.
 | `backend/tests/test_deployments_api.py` | 10 mock-mode API tests A1–A10 (deploy) for the four `/api/deployments` routes | Same pattern as `test_costs_api.py` (autouse `mock_mode` fixture); "Expected values were worked out by hand from mock_data.json and agreed on 3 Nov" | `ad31cad` | `main.app`, `config.settings` | pytest |
 | `backend/tests/test_endpoints_api.py` | 14 mock-mode API tests E1–E13 and the no-counts unit test of `endpoint_details` | Same pattern as `test_deployments_api.py` (autouse `mock_mode` fixture); "Expected values were worked out by hand from mock_data.json and agreed on 3 Nov" | `3863e6a` (`3ea4e3d`) | `main.app`, `config` (`settings`, `load_mock_data`), `endpoints` (`endpoint_details`), `test_deployment_rules` (prices) | pytest |
 | `backend/tests/test_pipeline_graph.py` | 3 tests G1–G3: `task_dependencies` on a hand-built dict and on a dict without `pipelineSpec`, and the mock details route returning `depends_on` | Part 1d's tests in their own small file, so `test_costs_api.py` (where the old details-route tests live) doesn't grow | `cdda664` | `main.app`, `config.settings`, `pipelines.task_dependencies` | pytest |
+| `backend/tests/test_pipelines.py` | 10 tests P1–P10 (pipelines): `last_part`, `short_status`, `duration_seconds`, `work_out_trigger_type`, `job_to_dict` (full and not-started run), `task_to_dict` (step that never ran, step that ran with its log link), `oldest_first`, `machine_type_of` (found / deleted job) | Module 1's real-mode mapping had no unit tests (it was built before 0e); a `FakeJob` with `to_dict()` stands in for Vertex AI, so no Google calls | `6bc951f` | `pipelines` (the module, to monkeypatch `machine_type_of` and `aiplatform.CustomJob.get`), `config.settings`, `google.api_core.exceptions.NotFound` | pytest |
 | `backend/tests/test_mock_mode.py` | One test: 10 read routes answer 200 in mock mode while `google.auth.default` raises `DefaultCredentialsError` | Proves mock mode needs no Google credentials (Part 7 D5), for CI and the container's mock run | `6390423` | `google.auth`, `main.app`, `config.settings` | pytest, `.gitlab-ci.yml` |
 | `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
@@ -1124,6 +1126,79 @@ before it is red, so save-model stays grey (NOT_TRIGGERED).
 - *What about parallel branches?* Tasks with the same column stack vertically; a task that waits for two shows "after: a, b".
 - *What if a task names an unknown dependency?* It is ignored (`dep in levels`), so bad data can't crash the dialog.
 - *Does it cost an extra API call?* No: the spec is part of the `PipelineJob` already loaded for the details.
+
+---
+
+### Part 1e: Unit tests for the Module 1 mapping
+**Goal.** PRD deliverable 7 asks for "unit tests for core backend functionality". Module 1's
+real-mode mapping in `pipelines.py` (how a Vertex AI `PipelineJob` becomes a row and a step becomes
+a task row) had no unit tests: it was built in 1a–1c, before the test workflow (0e), and checked
+only with curl and the browser. 1e closes that gap. Tests only: no app file changed.
+
+**Approach we took.**
+1. One new file, `backend/tests/test_pipelines.py`, in the same plain style as
+   `test_pipeline_graph.py`: simple test functions and short "why" comments.
+2. A tiny `FakeJob` class whose `to_dict()` returns a given dict stands in for a `PipelineJob`
+   (and, in P10, for a `CustomJob`), because the code only ever calls `job.to_dict()`.
+3. Tests that read `settings` set `project_id` = `demo-project` and `region` = `us-central1` with
+   `monkeypatch.setitem`, so the results don't depend on `config.yaml`.
+4. The expected values were agreed in the 1e prompt before writing (not derived from the code).
+   All ten passed at the first run, so no value or app code needed a change.
+
+**Why this way, not another.**
+| Decision | What we did | Not chosen | Why |
+|---|---|---|---|
+| Fake job (D1) | `FakeJob` with only `to_dict()` | A saved real `job.to_dict()` JSON file, or `unittest.mock.MagicMock` | Small hand-written dicts show exactly which field each expected value comes from; no real IDs in the repo; a 5-line class is easier to explain than mock objects |
+| Settings (D2) | `monkeypatch.setitem` on `settings` | Reading `config.yaml` | The real file differs per laptop and in CI; monkeypatch puts the old value back after each test |
+| Google calls (D3) | `monkeypatch.setattr` on `pipelines.machine_type_of` (P7, P8) and on `pipelines.aiplatform.CustomJob.get` (P10) | A fake Vertex AI client | Only two functions touch Vertex AI here; replacing just them keeps the tests short. P7's replacement fails the test if called, which proves a step without a custom job never calls Vertex AI |
+| `project_id` check (D4) | P5 compares the whole dict, with resource name `projects/123456/...` | Checking a few keys | Shows `project_id` comes from settings (`demo-project`), not the project NUMBER in the resource name, and catches any key added or renamed |
+| Log link (D5) | P8 compares the full Cloud Logging URL with fractional run times | Checking that the URL contains the job ID | Pins the two 1c fixes: whole seconds (start rounded down, end + 1 s) and `%2F` between the times |
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `6bc951f` | 1e: unit tests for the Module 1 run and step mapping (job_to_dict, task_to_dict, trigger type, durations, log links) | `backend/tests/test_pipelines.py` | 10 tests P1–P10 (pipelines) | Tests only, one file |
+
+**Files created or changed.** New: `backend/tests/test_pipelines.py` (176 lines). No app file changed.
+
+**What each test pins down.**
+| Test | Function | Behaviour |
+|---|---|---|
+| P1 | `last_part` | Job ID from a full resource name; `None` stays `None` |
+| P2 | `short_status` | Drops `PIPELINE_STATE_`; task states such as `NOT_TRIGGERED` unchanged; `None` |
+| P3 | `duration_seconds` | 450 s; fractions of a second parse (10 s); not started → `None` |
+| P4 | `work_out_trigger_type` | Schedule beats the `trigger: api` label; `labels: None` doesn't crash → Manual |
+| P5 | `job_to_dict` | Every field of a full FAILED run; `run_id` = billing label; `project_id` from settings |
+| P6 | `job_to_dict` | PENDING run with only name and state: `run_id` falls back to the Job ID, `labels` `{}`, Nones |
+| P7 | `task_to_dict` | NOT_TRIGGERED step: no machine type, custom job ID, link or duration, and no Vertex AI call |
+| P8 | `task_to_dict` + `logging_url` | Ran step: custom job ID `444`, machine type, 82 s, exact Console link |
+| P9 | `oldest_first` | Sorted by start time; never-started steps last |
+| P10 | `machine_type_of` | Reads `jobSpec.workerPoolSpecs[0].machineSpec.machineType`; deleted job (`NotFound`) → `None` |
+
+**Tests & checks.** P1–P10 (pipelines) ([6.1](#61-test-inventory)); fresh pytest (210 passed) and
+lint in [6.2](#62-real-outputs); see [6.3 Checks per part](#63-checks-per-part), row 1e.
+
+**Problems we hit & fixes.**
+- The first pytest run from Claude's side failed with `bad interpreter`: the laptop's `.venv`
+  points to a Python outside the project folder, which the remote shell can't see. Claude ran the
+  tests in a separate throwaway Python 3.11 venv built from `backend/requirements.txt` (210 passed),
+  then Rohit re-ran `.venv/bin/pytest backend sdk -q` on the laptop: 210 passed (6.2).
+- The commit left `.git/HEAD.lock` and `.git/objects/maintenance.lock` behind (the remote shell may
+  not delete files in the folder); both were renamed to `.git/stale-*-lock` so later git commands
+  work. The commit itself is complete.
+
+**Link to other parts.** Tests 1a–1c's mapping (and 1c's `logging_url` fixes) with 0e's workflow;
+fills the first row of [6.5 Test gaps](#65-test-gaps). Nothing depends on it.
+
+**Demo script.** "Module 1's mapping is unit-tested without Google Cloud: a fake job's `to_dict()`
+goes in, the exact row the dashboard shows comes out." `.venv/bin/pytest backend/tests/test_pipelines.py -v`.
+
+**Be ready to answer.**
+- *How do you test Vertex AI code without calling Vertex AI?* The code only uses `job.to_dict()`, so a 5-line `FakeJob` returning a dict is enough; the two functions that call Vertex AI are replaced with monkeypatch.
+- *Why doesn't `project_id` come from the resource name?* The resource name holds the project NUMBER (`123456`); P5 proves the row uses the ID from settings.
+- *How do you know a NOT_TRIGGERED step doesn't call Vertex AI?* P7 replaces `machine_type_of` with a function that fails the test if called.
+- *Why compare the whole log URL?* It pins the two fixes from 1c: whole-second times and `%2F`; a fraction or a raw `/` makes the Console hang or ignore the range.
+- *What is still not unit-tested in `pipelines.py`?* The still-running branches (they use the current time), `job_details_to_dict` on a real job and the 502 paths; see 6.5.
 
 ---
 
@@ -2852,6 +2927,7 @@ baked in"; "CI runs in mock mode with no credentials, and a test makes any Googl
 | 1b Toolbar | 1a | `format.js` reused by 1c, 2b, 3b; display-only file rule reused by Module 2 and 3b files; filter-in-the-browser pattern and "Showing X of Y" reused by 3b |
 | 1c Details | 1a, 1b (`format.js`) | 2a (steps, machine types, runtimes, status via `get_pipeline_details`), 2b (`run_id`, `create_time`), 3b (`get_pipeline_details` for custom job IDs and `create_time`, `logging_url`, `short_status`, the run-level / `ml_job` log filters), Part 5 (`StatusChip.jsx` for the deployment status), 1d (`job_details_to_dict` gets `depends_on`; the graph sits in the details dialog) |
 | 1d Execution graph | 0c (the real 3-step runs and their compiled DAG), 1c (`job_details_to_dict`, mock `pipeline_details`, `PipelineDetails.jsx`, `StatusChip.jsx`), 7 (test and check workflow) | Demo: the graph shows why save-model never ran; nothing else uses it yet |
+| 1e Module 1 mapping tests | 1a–1c (`job_to_dict`, `task_to_dict`, `logging_url`, `machine_type_of`, `oldest_first`), 0e (test and commit workflow), 1d (`test_pipeline_graph.py` style) | Closes the first 6.5 test gap; nothing else uses it |
 | 2a Estimated cost | 1c | 2b (estimate kept on billing errors, per-step shares for allocation, difference / % error), Part 5 (`compute_cost_per_hour` and `accelerator_cost_per_hour` reused on the prediction price table; "pricing passed in" pattern) |
 | 2b Exact cost | 1a, 1c, 2a | 3b (run picker, now the shared `RunPicker.jsx`; `loadCost` pattern; "Run level" wording), Part 5 (`formatCost`, moved to `format.js` in `1e83d07`) |
 | 3a Logging SDK | 0c (sample pipeline, `mlops-pipeline-sa` with `logging.logWriter`), 1a (Run ID meaning: the SDK's `pipeline_run_id` from `dsl.PIPELINE_JOB_ID_PLACEHOLDER` is the same billing ID 1a shows), 1c (per-step log links filter on the `ml_job` custom job, where SDK lines land; 1c's details dialog was checked on a running run during 3a's real run) | 3b log viewer: field names shown in the payload dialog (`pipeline.*`, `component.*`, `execution.*`, `stack_trace`, ...), level from the entry's `severity`, not Vertex's `jsonPayload.levelname`. (3b selects a run's logs by resource labels, not by `jsonPayload.pipeline.pipeline_job_id`, so older runs without SDK lines work too) |
@@ -2872,7 +2948,7 @@ Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 O
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-200 test functions: 184 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+210 test functions: 194 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
 `test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
 named with the file, so they don't mix with the cost API's A1–A14), **MF** = `test_model_files.py`,
@@ -2883,10 +2959,10 @@ named with the file, so they don't mix with the cost API's A1–A14), **MF** = `
 `test_deployments_api.py` (always named with "(deploy)", like the logs API's A1–A7), **U** =
 `test_deployment_rules.py` (split after undeploy, Part 6), **P1 (predictions)** =
 `test_deployment_rows.py` (always named with "(predictions)", so it doesn't mix with the cost
-test P1), **E** = `test_endpoints_api.py`, **M** = `test_mock_mode.py`, **G** = `test_pipeline_graph.py`. Expected values were worked
+test P1), **E** = `test_endpoints_api.py`, **M** = `test_mock_mode.py`, **G** = `test_pipeline_graph.py`, **P1–P10 (pipelines)** = `test_pipelines.py` (always named with "(pipelines)", so they don't mix with the cost tests P1–P6). Expected values were worked
 out by hand and agreed before each test was written (file docstrings: "agreed on 29 Oct";
 3b: "agreed in the 3b chat on 1 Nov"; 4a: "agreed in the 4a chat on 1 Nov"; 4b: "agreed in the 4b chat
-on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 prompt, 4 Nov).
+on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 prompt, 4 Nov; 1e: values given in the 1e prompt, 4 Nov).
 
 **How the tests are set up**
 - `backend/conftest.py` is empty on purpose. pytest finds it and puts `backend/` on the import
@@ -3298,6 +3374,22 @@ query parameter.
 | G1 | `test_g1_dependencies_from_pipeline_spec` | `task_dependencies` reads `dependentTasks` | `{pipelineSpec: {root: {dag: {tasks: {"load-data": {}, "train-model": {"dependentTasks": ["load-data"]}}}}}}` | `{"load-data": [], "train-model": ["load-data"]}` | Same shape as the real run's spec; a first task has no `dependentTasks` key, so it gets `[]` |
 | G2 | `test_g2_no_pipeline_spec_gives_empty_map` | Missing spec doesn't crash | `{"name": "some-run"}` | `{}` | No DAG means no known dependencies; `job_details_to_dict` then gives every task `[]` |
 | G3 | `test_g3_mock_api_tasks_have_depends_on` | Details route returns `depends_on` (mock mode) | `GET /api/pipelines/demo-training-pipeline-20261021170000` (FAILED mock run) | 200; every task has `depends_on`; save-model's is `["train-model"]` | Mock data follows the sample pipeline: load-data → train-model → save-model |
+
+**test_pipelines.py (Module 1 run and step mapping; Part 1e, commit `6bc951f`)**
+`FakeJob(data).to_dict()` returns `data`. Tests marked "settings" set `project_id` = `demo-project`
+and `region` = `us-central1` with `monkeypatch.setitem`.
+| ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
+|---|---|---|---|---|---|
+| P1 (pipelines) | `test_p1_last_part` | Job ID from a resource name | `projects/123456/locations/asia-south1/pipelineJobs/run-1`; `None` | `run-1`; `None` | Text after the last `/`; nothing to split → `None` |
+| P2 (pipelines) | `test_p2_short_status` | State shortening | `PIPELINE_STATE_SUCCEEDED`; `NOT_TRIGGERED`; `None` | `SUCCEEDED`; `NOT_TRIGGERED`; `None` | Only the run-state prefix is removed; task states have none |
+| P3 (pipelines) | `test_p3_duration_seconds` | Whole seconds between times | 16:05:00Z → 16:12:30Z; 16:05:00.5Z → 16:05:10.5Z; `None, None` | 450; 10; `None` | 7 min 30 s = 450 s; the halves cancel; not started → no duration |
+| P4 (pipelines) | `test_p4_work_out_trigger_type` | Scheduled / API / Manual | `scheduleName` + `trigger: api`; only the label; `labels: None`; `{}` | Scheduled; API; Manual; Manual | A schedule wins over the label; Vertex can send `labels: None` |
+| P5 (pipelines) | `test_p5_job_to_dict_full_run` | Whole row of a full run (settings) | FAILED run `sample-training-pipeline-20261028160441`, billing label `987654321`, `trigger: api`, 16:05:00 → 16:12:30, template and service account | The whole 15-key dict: `run_id` `987654321`, status FAILED, 450 s, region `us-central1`, trigger API, `project_id` `demo-project` | `run_id` is the billing label; region and `project_id` come from settings, not the `123456` project number in the name |
+| P6 (pipelines) | `test_p6_job_to_dict_run_not_started` | Run with almost no fields (settings) | `{name: .../pipelineJobs/run-2, state: PIPELINE_STATE_PENDING}` | `run_id` `run-2`, PENDING, `labels` `{}`, duration / template / service account `None`, Manual | No billing label yet → Job ID; missing fields stay `None` instead of crashing |
+| P7 (pipelines) | `test_p7_task_that_never_ran` | NOT_TRIGGERED step (settings) | `{taskName: save-model, state: NOT_TRIGGERED}`, run 16:05:00 → 16:12:30; `machine_type_of` replaced by a function that fails if called | machine type, custom job ID, log link, duration all `None` | No `mainJob` → nothing to look up, so no Vertex AI call |
+| P8 (pipelines) | `test_p8_task_that_ran` | Ran step and its log link (settings) | train-model FAILED 16:06:00 → 16:07:22, `mainJob` `.../customJobs/444`, run 16:05:00.5 → 16:12:30.2; `machine_type_of` → `e2-highmem-2` | custom job `444`, `e2-highmem-2`, 82 s, URL `...job_id%3D%22444%22;timeRange=2026-10-28T16:05:00Z%2F2026-10-28T16:12:31Z?project=demo-project` | 1 min 22 s = 82 s; start rounded down to 16:05:00, end 16:12:30.2 + 1 s → 16:12:31; filter URL-encoded |
+| P9 (pipelines) | `test_p9_oldest_first` | Step order | B 16:08, A 16:05, C `None` | A, B, C | ISO UTC strings sort as text by time; never started last |
+| P10 (pipelines) | `test_p10_machine_type_of` | Machine type lookup | `CustomJob.get` replaced: (a) fake job with `workerPoolSpecs[0].machineSpec.machineType` `e2-highmem-2`; (b) raises `NotFound("gone")` | `e2-highmem-2`; `None` | Read from the custom job's first worker pool; a deleted job must not turn into "Pipeline run not found" |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -3951,6 +4043,44 @@ train-model FAILED ['load-data']
 save-model NOT_TRIGGERED ['train-model']
 ```
 
+**Fresh outputs for Part 1e (4 Nov 2026, about 17:50 IST, commit `6bc951f`)**
+**Where:** pytest summary from the laptop's own `.venv` (Python 3.11.17, run by Rohit); the
+per-test list and lint from Claude's remote shell (a throwaway Python 3.11.16 venv from
+`backend/requirements.txt`, because the laptop `.venv`'s interpreter link isn't reachable there).
+No Google calls in pytest.
+
+`.venv/bin/pytest backend sdk -q` (laptop, last lines; the 14 warnings are 13 Google
+"Python 3.11 support ends 2027-10-24" FutureWarnings and the Starlette `httpx` deprecation)
+```
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+210 passed, 14 warnings in 5.56s
+```
+
+`pytest backend/tests/test_pipelines.py -v -p no:warnings` (the new tests)
+```
+backend/tests/test_pipelines.py::test_p1_last_part PASSED                [ 10%]
+backend/tests/test_pipelines.py::test_p2_short_status PASSED             [ 20%]
+backend/tests/test_pipelines.py::test_p3_duration_seconds PASSED         [ 30%]
+backend/tests/test_pipelines.py::test_p4_work_out_trigger_type PASSED    [ 40%]
+backend/tests/test_pipelines.py::test_p5_job_to_dict_full_run PASSED     [ 50%]
+backend/tests/test_pipelines.py::test_p6_job_to_dict_run_not_started PASSED [ 60%]
+backend/tests/test_pipelines.py::test_p7_task_that_never_ran PASSED      [ 70%]
+backend/tests/test_pipelines.py::test_p8_task_that_ran PASSED            [ 80%]
+backend/tests/test_pipelines.py::test_p9_oldest_first PASSED             [ 90%]
+backend/tests/test_pipelines.py::test_p10_machine_type_of PASSED         [100%]
+============================== 10 passed in 2.87s ==============================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+
+Found 0 warnings and 0 errors.
+Finished in 117ms on 37 files with 104 rules using 2 threads.
+```
+curl: not re-run (no app code changed).
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -3974,6 +4104,7 @@ save-model NOT_TRIGGERED ['train-model']
 | 6 | U1–U9, P1 (predictions), E1–E13 + `endpoint_details` without counts (196 in total; all pass, 3 Nov, `a43239f`) | lint clean after every frontend piece; `vite build` OK, 910.05 kB with the Recharts warning (3 Nov, `a43239f`) | Temporary uvicorn :8001 in real mode with IDs that don't exist: first 500 (lazy `aiplatform.Endpoint`), fixed → 404; DELETE routes 404 / 404 / 400 (3 Nov, 6.2) | Mock mode, from the planning chat (3 Nov, after `a43239f`): list costs, churn dialog, undeploy 3002 with "3001: 100%", wrong case keeps the button off, green after polling, old-endpoint deleted; direct DELETE wrong case 400, iris 409 | Rohit, 3 Nov ~22:00–23:20 IST: two models at 50 / 50, active predictions 15 / 0, both undeployed from the portal, endpoint deleted, `gcloud` → "Listed 0 items."; about $0.12; 6.4 items 38–41 |
 | 7 | M1 (197 in total; all pass, 4 Nov, `35d664b`; also with no ADC) | lint clean; `vite build` OK, 910.05 kB (4 Nov) | Temporary uvicorn :8001 with `frontend/dist`: `/api/health` 200, `/` 200 `text/html` (index.html), `/api/does-not-exist` 404, `/docs` 200 (4 Nov, 6.2) | n/a (no UI change) | Rohit, 4 Nov ~13:20: `docker build` 20/20 steps, mock and real container runs, image 567 MB; local CI run in a scratchpad copy of `88c0e7a`: 197 passed, lint, build; 6.4 items 42–44 |
 | 1d | G1–G3 (200 in total; all pass, 4 Nov, `327313f`) | lint clean after both pieces (4 Nov) | Temporary uvicorn :8001 in real mode after `cdda664`: the company FAILED run's tasks with `depends_on` (4 Nov, 6.2) | Rohit, 4 Nov, mock FAILED run `demo-training-pipeline-20261021170000`: load-data SUCCEEDED → train-model FAILED → save-model NOT_TRIGGERED | Free read only: a print-only script read `pipelineSpec.root.dag.tasks` of `sample-training-pipeline-20261028160441` (4 Nov, 6.2) |
+| 1e | P1–P10 (pipelines) (210 in total; all pass, 4 Nov, `6bc951f`, also on the laptop `.venv`) | lint clean (4 Nov) | n/a (tests only, no app change) | n/a | n/a (no Google calls) |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -4584,7 +4715,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
 |---|---|
-| `pipelines.py` real-mode parsing: `job_to_dict`, `task_to_dict`, `work_out_trigger_type`, `duration_seconds`, `logging_url`, `oldest_first`, `machine_type_of` | Module 1 was built before the test workflow (0e) started; it was checked with curl and the browser on real runs, and unit tests on a saved `job.to_dict()` sample are the next tests to add. Only `task_dependencies` (1d) has unit tests (G1–G2); how `job_details_to_dict` attaches `depends_on` on a real job is checked by the :8001 curl (6.2), not by a test. |
+| `pipelines.py` leftovers: the still-running branches of `duration_seconds` / `logging_url` (they use the current time), the run-level `logging_url` and `job_details_to_dict` on a full job (skipping the run's own "task", parameters) | Part 1e (`6bc951f`) unit-tests the rest of the Module 1 mapping (P1–P10 (pipelines)), and `task_dependencies` has G1–G2. These leftovers are checked by the real :8001 curl and the details dialog (6.2); a frozen clock or a `FakeJob` with `jobDetail.taskDetails` would be the next tests. |
 | Execution graph frontend (`PipelineGraph.jsx`, `taskLevels`) | No frontend tests, like the other sections; checked on screen in mock mode (4 Nov). `taskLevels` is pure and would be a cheap first JS test (a branching pipeline in particular, which our 3-step sample doesn't have). |
 | `GET /api/pipelines` (list route) and `GET /api/health` | Covered by curl in mock and real mode; they only pass data through, the logic is in the parsing helpers above. |
 | 502 paths when Vertex AI fails (list and details routes) | Seen by hand (expired login, backend stopped); an automated test would need a fake Vertex client. |
@@ -4634,7 +4765,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (200 tests: 184 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (210 tests: 194 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
 7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing; a mock deploy checks everything, creates nothing and is "done" at the first poll); `false` → Vertex AI, BigQuery, Cloud Logging, Cloud Storage and Cloud Build via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug]`. `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
 9. Read a run's logs: in the portal, **Log Viewer** → pick the run (or `curl -s http://localhost:8000/api/logs/<JOB_ID>`); "Open in Cloud Logging" opens Logs Explorer with the same filter. Only the SDK lines, with gcloud (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. Saving gcloud output: `| cat > file` (snap gcloud can't write with `> file`).
@@ -4775,9 +4906,9 @@ config docs: Done (`DEPLOYMENT.md` sections 1–3, `setup.sh`, `config.example.y
 instructions: Done (`DEPLOYMENT.md` sections 4–9, `Dockerfile`, `.gitlab-ci.yml`). 5 README: Done
 (`README.md`, `fa169e1`). 6 Sample config: Done (`config.example.yaml`, `config.mock.yaml` made
 from it, `backend/mock_data.json`, `examples/custom_model/`). 7 Unit tests: Done for core backend
-functionality (200 tests: 1 no-credentials mock-mode test, 3 for the Module 1 execution graph, 37 for Module 2, 16 for the SDK,
+functionality (210 tests: 1 no-credentials mock-mode test, 10 for the Module 1 run and step mapping, 3 for the Module 1 execution graph, 37 for Module 2, 16 for the SDK,
 19 for the Log Viewer backend, 57 for Model Registration (30 Method 1, 27 Method 2), 43 for Model
-Deployment, 24 for Endpoint Management; Module 1 mapping has none yet apart from `task_dependencies`).
+Deployment, 24 for Endpoint Management).
 
 ### Numbers and design decisions to know by heart
 - **Pricing (asia-south1, USD/h, checked 29 Oct 2026):** e2-highmem-2 and e2-standard-4: $0.0301 per vCPU, $0.00404 per GB; n1-standard-4: $0.0436 per vCPU, $0.00585 per GB; NVIDIA T4 $0.4715; pd-ssd $0.000321 per GB; default disk 100 GB pd-ssd; run fee $0.03 per run.
@@ -4895,7 +5026,7 @@ Deployment, 24 for Endpoint Management; Module 1 mapping has none yet apart from
 6. **Log Viewer (15 s):** pick the failed run: 169 lines oldest first; Minimum severity Error, Task train-model; click "Training failed" for the JSON payload and the readable stack trace; "one Cloud Logging call per run, filters in the browser", "severity, not levelname"; the old run has 28 "errors", none real, because without the SDK a crash is 15 separate lines.
 7. **Model Registry (15 s):** register the sample `model.pkl` as a new version: five DONE steps, Vertex version, File Check "pickle, 999 bytes, modules: numpy, sklearn", the stored metadata; the same version again → 409; then switch to Method 2: `lgbm-iris` with its predictor, requirements and the v1 image → six steps with "SKIPPED (own image)"; "the server never unpickles an upload and never runs a predictor"; "the build runs as its own least-privilege service account".
 8. **Model Deployment + Endpoint Management (15 s):** the dashboard with the 9 PRD columns and the cost per endpoint (hourly, daily, monthly, accelerator, so far) from prediction list prices; deploy into an existing endpoint at 50% → "3001: 40%, 3002: 10%, this model: 50%", the progress box polling every 15 s; "billed per replica every 30 seconds while deployed, so the cheapest machine is the default and every endpoint is undeployed after a session". If asked: deployed for real on 3 Nov (two models at 50 / 50, every prediction [0, 1, 2], the logging row in BigQuery, about $0.10, then removed). Then Endpoint Management: open churn, Undeploy v1 → "Traffic after undeploy: 3001: 100%", type the exact name, green; "the backend re-reads the endpoint and checks the name again".
-9. **Production-minded points (10 s):** least-privilege service accounts, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, nothing deployed until every check passes, 200 tests with hand-checked values.
+9. **Production-minded points (10 s):** least-privilege service accounts, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, nothing deployed until every check passes, 210 tests with hand-checked values.
 
 ---
 
@@ -4916,3 +5047,4 @@ Deployment, 24 for Endpoint Management; Module 1 mapping has none yet apart from
 | 4 Nov 2026 | Part 7: new build-log section "Part 7: Final deliverables" (decisions D1–D6, commits `6390423` … `35d664b`, problems incl. the unquoted YAML colon amended into `88c0e7a` and the denied `rm -rf`, demo lines, panel questions); new section "Part 0g: Company GitLab remote" (merge `2761454`, protected `main`, no runners; token: fine-grained personal access token limited to this one project, permission Repository → Code only (read/push), expires 1 Dec 2026; typed in the terminal at push time, never stored in a file (git credential cache, 1 hour, in memory)). Updated: header (covers 0a–7, 92 commits), connections map (container row, `MLOPS_CONFIG` in the config row), file map (5 new files + `README.md`, 99 files; `.gitignore`, `main.py`, `config.py`, this file's rows), part-relations rows 0g and 7 (row 6's "Reused by"), test inventory M1 (196 → 197), fresh Part 7 outputs in 6.2 (pytest, lint, build, :8001 curl, `MLOPS_CONFIG`, YAML check), 6.3 row 7, 6.4 items 42–44 (Rohit's container check, local CI run), test gaps (CI config row rewritten; Docker in CI, the mount, `MLOPS_CONFIG`), cheat sheet (How to run 16, deliverables 3–7 Done, security, limitations). Fixed because what it describes changed: the limitation "No README, deployment guide or CI yet" was replaced, and the 0g changelog row's "comes later" is now done | `7: dev notes` |
 | 4 Nov 2026 | Part 7 CI follow-up: instance runners switched on for the GitLab project, pipeline #6535 on `c0ac495` passed (#6534 pending before that, cancelled). Changed because the facts changed: D4 rewritten (planned local run → shared runners), 0g's runner bullet, file-map `.gitlab-ci.yml` row, part-relations row 7, link-to-other-parts line, the "CI pending" panel question, 6.4 item 44's purpose, new 6.4 item 45, the Docker-in-CI test gap; the limitation "CI pipelines stay pending" removed. Also corrected `.gitlab-ci.yml`'s header, README "Tests and CI" and DEPLOYMENT.md section 8 | `7: CI runs on the company's shared GitLab runners (pipeline #6535 passed)` |
 | 4 Nov 2026 | Part 1d: new build-log section "Part 1d: Execution graph" (decisions D1–D5, commits `cdda664` and `327313f`, data flow, key functions, real read-only check and Rohit's screen check, two small problems, demo line, panel questions), placed after Part 1c. Updated: header (dates, 1d commits), section 1 (Module 1 Done incl. the graph), connections map (one-run row: `depends_on` from the spec's DAG), file map (101 files; new rows `PipelineGraph.jsx` and `test_pipeline_graph.py`; rows `pipelines.py`, `mock_data.json`, `StatusChip.jsx`, `PipelineDetails.jsx`), frontend dependency tree, part-relations row 1c and a new row 1d, section 6 intro, test inventory G1–G3 (and the stale count "196" corrected to 200 with the M and G IDs listed), fresh 1d outputs in 6.2 (200 passed, lint, the real script and :8001 curl), 6.3 row 1d, test gaps (`pipelines.py` row; new execution-graph frontend row), cheat sheet (How to run 6: 200 tests; PRD checklist: execution graph Done; deliverables; the limitation "No execution graph" replaced by "no drawn lines"; walkthrough step 3: the graph shows why save-model never ran; walkthrough step 9: "172 tests" → "200 tests", the only stale current total; the other 172 / 196 / 197 counts are dated records and were kept). Fixed because the code they describe changed: Part 1c's note that the graph was not built and its "Link to other parts" now point to 1d (the 1c text otherwise kept). Deadline: no "6 Nov" deadline text was found in this file, so nothing to change to "16 Nov" here (`CLAUDE.md` already says 16 Nov, committed in `cdda664`) | `1d: dev notes` |
+| 4 Nov 2026 | Part 1e: new build-log section "Part 1e: Unit tests for the Module 1 mapping" (decisions D1–D5, commit `6bc951f`, what each test pins down, the `bad interpreter` / lock-file problems, demo line, panel questions), placed after Part 1d. Updated: header (dates, 1e commit), file map (102 files; new row `test_pipelines.py`), part-relations new row 1e, test inventory P1–P10 (pipelines) with the "(pipelines)" naming rule and setup notes (200 → 210), fresh 1e outputs in 6.2 (210 passed on the laptop, the 10 new tests by name, lint), 6.3 row 1e, test gaps (the `pipelines.py` row now lists only what is still untested), cheat sheet (How to run 6, deliverable 7 and walkthrough step 9: 200 → 210 tests; "Module 1 mapping has none yet" removed). Dated 172 / 196 / 197 / 200 counts kept as recorded. No app code changed, so no earlier section was rewritten | `1e: dev notes` |
