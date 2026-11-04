@@ -173,18 +173,28 @@ def oldest_first(tasks):
     return started + not_started
 
 
+def task_dependencies(job_dict):
+    """Map each task name to the task names it waits for (for the execution graph)."""
+    # The pipeline's DAG lives in the compiled spec, not in the task details.
+    dag_tasks = job_dict.get("pipelineSpec", {}).get("root", {}).get("dag", {}).get("tasks", {})
+    return {name: task.get("dependentTasks", []) for name, task in dag_tasks.items()}
+
+
 def job_details_to_dict(job):
     """Turn one PipelineJob into its details: parameters, steps and log links."""
     job_data = job.to_dict()
     job_id = last_part(job_data.get("name"))
     run_start = job_data.get("startTime")
     run_end = job_data.get("endTime")
+    depends = task_dependencies(job_data)
     tasks = []
     for task in job_data.get("jobDetail", {}).get("taskDetails", []):
         # Vertex AI lists the run itself as a "task" named after the Job ID; skip it.
         if task.get("taskName") == job_id:
             continue
-        tasks.append(task_to_dict(task, run_start, run_end))
+        task_info = task_to_dict(task, run_start, run_end)
+        task_info["depends_on"] = sorted(depends.get(task.get("taskName"), []))
+        tasks.append(task_info)
     run_filter = (
         'resource.type="aiplatform.googleapis.com/PipelineJob" '
         f'AND resource.labels.pipeline_job_id="{job_id}"'
