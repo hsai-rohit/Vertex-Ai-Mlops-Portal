@@ -1,93 +1,233 @@
-# H Sai Rohit
+# MLOps Portal for Vertex AI
 
+A single-page MLOps control plane for Google Cloud Vertex AI, built with React and FastAPI.
+From one screen you can monitor pipeline runs, see what each run cost, read its structured logs,
+register models, deploy them to endpoints with a serving-cost estimate, and safely clean up
+endpoints. Pipeline steps log through a small reusable Python SDK.
 
+Infrastructure, IAM, credentials and Cloud Run are covered in **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
-## Getting started
+## Business use case
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+Today an ML engineer jumps between many Google Cloud Console pages: Vertex AI Pipelines, billing
+reports, Cloud Logging, the Model Registry and endpoints. This portal puts pipeline monitoring,
+cost analysis, standard logging, model registration, deployment with serving-cost estimates and
+safe endpoint clean-up in **one place**.
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## The six modules
 
-## Add your files
+| Module | What you can do | Backend file(s) | Google service |
+|---|---|---|---|
+| 1. Pipeline Dashboard | List, search, filter, sort runs; open a run's details | `pipelines.py` | Vertex AI Pipelines |
+| 2. Cost Analysis | Estimated and actual cost per run, trends, CSV export | `costs.py`, `billing.py` | BigQuery billing export |
+| 3. Logging SDK + Log Viewer | Structured logs from pipeline steps; read, filter, search them | `sdk/mlops_logger.py`, `logs.py` | Cloud Logging |
+| 4. Model Registry | Register a model file (Method 1) or a custom predictor (Method 2) | `models.py`, `custom_models.py` | Vertex AI Model Registry, Cloud Storage, Cloud Build, Artifact Registry |
+| 5. Model Deployment | Deploy a model version to an endpoint; cost per endpoint | `deployments.py`, `vertex_deploy.py` | Vertex AI Endpoints |
+| 6. Endpoint Management | Endpoint details, undeploy models, delete empty endpoints | `endpoints.py`, `vertex_deploy.py` | Vertex AI Endpoints, Cloud Monitoring |
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+Backend files are in `backend/`; each module also has one section file in `frontend/src/sections/`.
+
+## Architecture
 
 ```
-cd existing_repo
-git remote add origin https://gitlab.sigmoid.com/devops/techdemo_march_2026/h-sai-rohit.git
-git branch -M main
-git push -uf origin main
+   Browser ──► React app (App.jsx swaps sections, no router)
+                  │ fetch /api/...
+                  ▼
+   FastAPI (backend/main.py + one file per module)
+                  │ ADC / attached service account
+                  ▼
+   Vertex AI · Cloud Storage · Cloud Logging · BigQuery · Cloud Build · Cloud Monitoring
+
+   Pipeline step ──► mlops_logger (SDK) ──► JSON line on stdout ──► Cloud Logging
 ```
 
-## Integrate with your tools
+Key design points:
+- **The backend is the only door to Google.** The browser never calls Google APIs directly.
+- **ADC, no key files.** Locally you use your own login; on Cloud Run, an attached service account.
+- **Config-driven.** Project, region, bucket, service accounts and prices live in `config.yaml`.
+- **Mock mode.** `use_mock_data: true` serves `backend/mock_data.json` and makes no Google calls.
+- **One module = one backend file + one frontend section**, so each part is easy to find.
 
-* [Set up project integrations](https://gitlab.sigmoid.com/devops/techdemo_march_2026/h-sai-rohit/-/settings/integrations)
+## Quick start in mock mode (no Google account needed)
 
-## Collaborate with your team
+From a fresh clone, at the repo root:
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```bash
+uv venv --python 3.11
+uv pip install -r backend/requirements.txt
+sed 's/^use_mock_data: false/use_mock_data: true/' config.example.yaml > config.yaml
+cd backend && ../.venv/bin/uvicorn main:app --reload --port 8000
+```
 
-## Test and Deploy
+In a second terminal:
 
-Use the built-in continuous integration in GitLab.
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+Open http://localhost:5173. Vite forwards `/api` to the backend on port 8000.
 
-***
+**Or as one container** (frontend and API together on port 8080):
 
-# Editing this README
+```bash
+sed 's/^use_mock_data: false/use_mock_data: true/' config.example.yaml > config.mock.yaml
+docker build -t mlops-portal .
+docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+Open http://localhost:8080.
 
-## Suggestions for a good README
+## Setup with a real Google Cloud project
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+1. Create the bucket, Artifact Registry repo and service accounts:
+   `bash setup.sh <PROJECT_ID>` ([DEPLOYMENT.md section 2](DEPLOYMENT.md#2-google-cloud-infrastructure)).
+2. If you don't own the project, ask the owner to apply the role bindings in
+   [section 2a](DEPLOYMENT.md#2a-if-you-dont-own-the-project); check your own roles in
+   [section 2b](DEPLOYMENT.md#2b-roles-for-the-person-running-the-portal).
+3. `cp config.example.yaml config.yaml` and fill in your values
+   ([section 3](DEPLOYMENT.md#3-configuration)).
+4. Sign in for ADC: `gcloud auth application-default login`. On a company Workspace account where
+   that is blocked: `gcloud auth login <YOUR_EMAIL> --update-adc --force`
+   ([section 4](DEPLOYMENT.md#4-credentials-adc)).
+5. Restart the backend so it picks up the new config and credentials.
 
-## Name
-Choose a self-explaining name for your project.
+## Usage guide
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Pick a section in the left menu; the main area changes without leaving the page.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+### Pipeline Dashboard
+Search by name, filter by status and date, sort any column and press Refresh. Click a run to see
+its parameters, its tasks (status, machine type, runtime) and links to its logs in Cloud Logging.
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### Cost Analysis
+Pick a run. The **estimated** cost (compute, accelerator, storage) is always shown, from the prices
+in `config.yaml`. The **actual** cost, the difference and the % error appear only when
+`billing_table` is set. Below are daily and monthly trends and cost per pipeline, with CSV export.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+### Log Viewer
+Pick a run to see its recent log entries. Filter by task and minimum severity, or search the
+messages. Click a row to see its structured JSON payload (and stack trace). "Open in Cloud
+Logging" opens the same logs in the Console.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+### Model Registry
+**Method 1 (model file):** upload a `.pkl` / `.joblib` and fill in the metadata. Only Scikit-Learn
+and XGBoost are offered, because only those have Google prebuilt serving containers that load
+`.pkl` / `.joblib` files. Uploads are **never unpickled** on the server (the file is checked
+without loading it), and a registered version can't be overwritten.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+**Method 2 (custom predictor):** upload `predictor.py` (with top-level `load(artifacts_dir)` and
+`predict(model, instances)`), a `requirements.txt` with exact `==` pins, and the model file.
+Leave the image empty and Cloud Build builds one, or give your own Artifact Registry image.
+A working sample is in [examples/custom_model/](examples/custom_model/).
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### Model Deployment
+Choose the model, then the version, then type an endpoint name (new or existing). Set the machine
+type, replicas, autoscaling, optional GPU, traffic split, service account and request-response
+logging, then press Deploy. The deployment starts, then the page polls its status; Vertex AI
+needs about 10–20 minutes. The table shows every endpoint with its estimated hourly, daily and
+monthly cost. **Endpoints are billed per hour even with no traffic.**
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### Endpoint Management
+Open an endpoint's details: deployed models, traffic split, cost and active predictions (last
+60 minutes). Undeploy a model (the dialog shows the new traffic split for the models that stay).
+Delete an endpoint only when it has no models left. Each action asks you to **type the endpoint
+name** to confirm.
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+## Logging SDK
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Install it into any Python environment:
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```bash
+pip install ./sdk          # package mlops-logger, then: import mlops_logger
+```
 
-## License
-For open source projects, say how it is licensed.
+Use it inside a KFP component (shortened from `pipelines/sample_pipeline.py`):
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```python
+@dsl.component(base_image=BASE_IMAGE, embedded_artifact_path=SDK_FILE)
+def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
+              run_id: str, task_name: str, task_id: str, project_id: str):
+    import mlops_logger
+    mlops_logger.initialize_logger(                    # once per step
+        component_name="load_data", task_name=task_name, task_id=task_id,
+        job_resource_name=job_resource_name, pipeline_run_id=run_id,
+        pipeline_name="sample-training-pipeline", project_id=project_id, level=log_level)
+    try:
+        ...
+        mlops_logger.log_info("Loaded iris dataset", rows=len(table))
+        mlops_logger.log_warning("Something looks odd")
+    except Exception:
+        mlops_logger.log_exception("Loading data failed")   # ERROR + stack trace
+        raise
+```
+
+Every entry is one JSON line with: `severity`, `message`, `gcp` (project, region),
+`pipeline` (name, run ID, job ID, template, experiment), `component` (name, ID, task),
+`execution` (timestamp, log level, duration, container image), `correlation` (correlation ID,
+trace ID, request ID), `metadata` (your own key/values) and, for exceptions, `stack_trace`.
+Vertex AI sends stdout to Cloud Logging, where the Log Viewer reads it back.
+
+**Delivery.** The sample pipeline copies `sdk/mlops_logger.py` into each step with KFP's
+`embedded_artifact_path` (needs `kfp>=2.17.3`). In production, publish the package to an Artifact
+Registry Python repo and install it with `packages_to_install` + `pip_index_urls`, or bake it
+into a shared base image.
+
+**Sample pipeline** (needs a real `config.yaml`; **each command starts a paid run**):
+
+```bash
+uv pip install -r pipelines/requirements.txt
+.venv/bin/python pipelines/sample_pipeline.py                 # normal run
+.venv/bin/python pipelines/sample_pipeline.py --fail          # run that fails on purpose
+.venv/bin/python pipelines/sample_pipeline.py --debug         # also write DEBUG logs
+.venv/bin/python pipelines/sample_pipeline.py --fail --debug  # failing run with DEBUG logs
+```
+
+## Tests and CI
+
+**197 tests** (181 backend, 16 SDK): unit tests of the rules and maths, mock-mode API tests for
+every module, and a test that mock mode works with no Google credentials at all. None of them
+call Google.
+
+```bash
+.venv/bin/pytest backend sdk -q
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+[.gitlab-ci.yml](.gitlab-ci.yml) runs the same checks in mock mode with no credentials (a
+`frontend` job and a `backend-tests` job). The GitLab group has no runner yet, so the same
+commands are run locally. Details: [DEPLOYMENT.md section 8](DEPLOYMENT.md#8-ci-gitlab-ciyml).
+
+## Sample configuration files
+
+| File | What it is |
+|---|---|
+| [config.example.yaml](config.example.yaml) | Every setting with placeholder values; copy it to `config.yaml` |
+| `config.mock.yaml` | Made from the example with the `sed` line above; for the mock container (git-ignored) |
+| [backend/mock_data.json](backend/mock_data.json) | Sample data for mock mode; all IDs are fake |
+| [examples/custom_model/](examples/custom_model/) | Sample Method 2 predictor (LightGBM iris model) |
+
+## Repository layout
+
+```
+backend/           FastAPI app: main.py, one file per module, config.py, mock_data.json, tests/
+frontend/          React + Vite app: App.jsx, api.js, format.js, sections/ (one per module)
+sdk/               mlops_logger.py (logging SDK), its tests, pyproject.toml
+pipelines/         sample_pipeline.py (3-step KFP pipeline that uses the SDK)
+serving/           server.py: prediction server inside Method 2 images
+examples/          custom_model/: sample predictor for Method 2
+docs/              DEV_NOTES.md: build log, connections map, test records
+setup.sh           One-time Google Cloud setup (bucket, repo, service accounts, roles)
+config.example.yaml  All settings, with placeholders
+Dockerfile         One container: built frontend + API on port 8080
+.gitlab-ci.yml     Lint, build and mock-mode tests
+DEPLOYMENT.md      Infrastructure, IAM, credentials, container, Cloud Run, CI
+```
+
+## Costs
+
+Pipeline runs and Cloud Build builds cost a few cents; **deployed endpoints are billed per hour
+even with no traffic**. Undeploy endpoints after every session
+([DEPLOYMENT.md section 9](DEPLOYMENT.md#9-costs-and-clean-up)).

@@ -143,8 +143,7 @@ export, it is one line:
 billing_table: "<PROJECT>.<DATASET>.gcp_billing_export_resource_v1_<ID>"
 ```
 
-The export must be the **"Detailed usage cost"** export: we tested with the "Detailed usage cost"
-export; the portal finds a run's rows by its billing label.
+Use the 'Detailed usage cost' export; we tested with it, and the portal finds a run's rows by its billing label.
 
 **`pricing` / `prediction_pricing`.** On-demand list prices in USD for `asia-south1`, checked on
 Google's Vertex AI pricing page. Edit them here when prices or the region change. The deploy form
