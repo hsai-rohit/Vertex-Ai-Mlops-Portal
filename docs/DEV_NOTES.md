@@ -4835,6 +4835,18 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     (`.cache/pip`, `frontend/node_modules/`): the cache paths save nothing, so each run downloads its
     packages again (~1 min); harmless, left as is.
 
+47. **CI after Part 2c.**
+    The pipeline GitLab started for `7735d26` (`2c: test IDs and dev notes inventory`) after the
+    push of the three 2c commits (`8c04f92`, `cad776e`, `7735d26`).
+    Meant to prove: the 2c tests (C12–C14, updated P7 / P8 / P10 (pipelines)) also pass in GitLab
+    with no credentials.
+    Ran by Rohit, 4 Nov (read from the GitLab pipeline page):
+    ```
+    pipeline #6545 on 7735d26: passed
+      frontend       lint 0 warnings / 0 errors, build OK
+      backend-tests  213 passed
+    ```
+
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
 |---|---|
@@ -4914,7 +4926,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Sort by latest execution | Done (by creation time) | `sortRuns` |
 | Execution graph (optional) | Done (Part 1d: task boxes in dependency order, coloured by status) | `task_dependencies`, `PipelineGraph.jsx` |
 | Task names, task status | Done | `task_to_dict`, `PipelineDetails.jsx` |
-| Machine type per task | Done | `machine_type_of` |
+| Machine type per task | Done | `machine_spec_of` (one `CustomJob.get` per step returns machine type, GPU type/count and boot disk; `machine_type_of` until 2c) |
 | Runtime per task | Done | `task_to_dict` |
 | Pipeline parameters | Done | `job_details_to_dict`, `ParametersTable` |
 | Links to Cloud Logging | Done (run + each step) | `logging_url` |
@@ -5174,3 +5186,4 @@ Deployment, 24 for Endpoint Management).
 | 4 Nov 2026 | Part 1e CI follow-up: new 6.4 item 46 (pipeline #6539 on `3e9dad0` passed: backend-tests 210 passed with no credentials, frontend lint + build); the 1e build-log "Tests & checks" and the 6.3 row 1e now point to it | `1e: dev notes: CI pipeline #6539 passed` |
 | 4 Nov 2026 | Part 1e fix: the cheat-sheet limitation "No unit tests for `pipelines.py` mapping" was still there (missed in `3e9dad0`); replaced by the narrower "a few `pipelines.py` paths have no unit test" row that matches 6.5 | `1e: dev notes: limitation row now matches the 1e tests` |
 | 4 Nov 2026 | Part 2c: new build-log section "Part 2c: GPU and boot disk per step in the estimate" (placed after 2b; in `cad776e`), PRD checklist rows accelerator type/count and persistent disk size Partial → Done, limitation "Accelerators not read from jobs; disk size fixed; one region" narrowed to "One region". Then: test IDs C12–C14 (the functions were first named `test_c10_`…`test_c12_`, which clashed with C10/C11), test inventory C12–C14 and 210 → 213, fresh 2c outputs in 6.2 (213 passed, lint, :8001 checks). Fixed because the code changed: inventory rows P7, P8, P10 (pipelines) now describe `machine_spec_of` | `2c: dev notes`, `2c: test IDs and dev notes inventory` |
+| 4 Nov 2026 | Part 2c CI follow-up: new 6.4 item 47 (pipeline #6545 on `7735d26` passed: backend-tests 213 passed, frontend lint 0 warnings / 0 errors + build OK). Fixed because the code changed: PRD checklist row "Machine type per task" now names `machine_spec_of`. Part 1c and 1e sections left as they are (they describe the code at that time) | `2c: CI result` |
