@@ -19,6 +19,7 @@ import TableRow from '@mui/material/TableRow'
 import Typography from '@mui/material/Typography'
 import { getPipelineDetails } from '../api.js'
 import { formatDuration, formatTime } from '../format.js'
+import PipelineGraph from './PipelineGraph.jsx'
 import StatusChip from './StatusChip.jsx'
 
 function ParametersTable({ parameters }) {
@@ -115,6 +116,10 @@ function DetailsContent({ details, loading, error }) {
         Parameters
       </Typography>
       <ParametersTable parameters={details.parameters} />
+      <Typography variant="h6" sx={{ mt: 3 }}>
+        Execution graph
+      </Typography>
+      <PipelineGraph tasks={details.tasks} />
       <Typography variant="h6" sx={{ mt: 3 }}>
         Tasks
       </Typography>
