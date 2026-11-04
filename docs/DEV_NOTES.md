@@ -1422,6 +1422,74 @@ CSV; scroll to the trends charts and per-pipeline table; Export CSV.
 - *Why compare in USD?* The estimate is in USD; each billing row is converted with its own day's rate.
 - *Why is the estimate higher than actual?* The fee matches almost exactly ($0.0300 vs $0.03); the gap is machine time: estimated $0.0180 vs billed $0.0068 on the mock run. On a real trial run the portal showed estimate $0.0606 vs actual $0.0368 (+64.9%): the estimate counts about 11.7 machine-minutes (Vertex's step runtimes), billing about 2.6, so most likely billing counts only the time a step's machine is running, not provisioning and tear-down. That is a conclusion from the numbers, not something Google states; the estimate formula was left unchanged on purpose (from qa-prep.md).
 
+### Part 2c: GPU and boot disk per step in the estimate
+**Goal.** Finish the PRD Module 2, Approach 2 inputs "Accelerator type, Accelerator count,
+Persistent disk size": read them from each step's custom job instead of assuming no GPU
+and a fixed 100 GB disk. Backend only.
+
+**Approach we took.**
+1. `pipelines.py`: `machine_spec_of` replaces `machine_type_of`. Still one
+   `aiplatform.CustomJob.get` per step, but it now returns machine type, accelerator type,
+   accelerator count, boot disk type and boot disk size from `workerPoolSpecs[0]`.
+   `task_to_dict` puts all five in the task dict.
+2. `costs.py`: `storage_cost_per_hour` uses the step's own disk; `estimate_task_cost` gets
+   optional `disk_type` / `disk_size_gb`; `estimate_run_cost` passes them and copies
+   `accelerator_type`, `accelerator_count` and `boot_disk_size_gb` into each step's cost row.
+3. `mock_data.json` (`pipeline_details` only): every task that ran gets no GPU and a
+   100 GB pd-ssd disk; NOT_TRIGGERED tasks get null / 0 / null / null.
+
+**Why this way, not another.**
+- Same single `CustomJob.get` as before, so no extra Vertex AI calls.
+- "Older runs or missing data fall back to Vertex's default disk", so old runs and the
+  mock still give the same estimate.
+- `ACCELERATOR_TYPE_UNSPECIFIED` becomes `None`: Vertex writes that placeholder when a
+  step has no GPU.
+- A disk type with no price counts as 0 and sets `price_known` false (confidence Low),
+  the same rule as a missing machine price.
+- A NOT_TRIGGERED step has no custom job, so it gets empty values and never calls
+  Vertex AI (`no_machine_spec()`).
+- New arguments are optional keywords at the end, so existing callers and tests keep working.
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `8c04f92` | 2c: estimated cost reads each step's GPU and boot disk from its custom job (PRD: accelerator type/count, disk size) | `backend/pipelines.py`, `backend/costs.py`, `backend/mock_data.json`, `backend/tests/test_costs.py`, `backend/tests/test_pipelines.py` | `machine_spec_of`; per-step disk in the storage cost; GPU / disk in each cost row; mock fields; 3 new tests, P7 / P8 / P10 (pipelines) updated | One small backend change, checked against the real run before and after |
+
+**Files created or changed.** Changed: `pipelines.py` (232 → 251 lines), `costs.py` (232
+lines), `mock_data.json`, `test_costs.py`, `test_pipelines.py`. No frontend changes.
+
+**Key functions.**
+| Name | File | What it does |
+|---|---|---|
+| `machine_spec_of` | `backend/pipelines.py` | Machine type, GPU type/count, boot disk type/size of one custom job; empty values if the job was deleted |
+| `no_machine_spec` | same | Empty spec (None, GPU count 0) for a step with no custom job |
+| `storage_cost_per_hour` | `backend/costs.py` | Step's disk GB × disk price; default disk if unknown; `None` if the disk type has no price |
+| `estimate_task_cost` | same | Now also takes `disk_type` / `disk_size_gb` |
+
+**Tests & checks.** 210 → 213 passed. New in `test_costs.py`:
+`test_c10_step_with_its_own_50_gb_disk` (50 GB pd-ssd, 1 h e2-highmem-2: storage 0.01605,
+total 0.14089), `test_c11_gpu_step_with_no_disk_uses_default_disk` (n1-standard-4 + 1 T4,
+30 min, default disk: total 0.382875), `test_c12_disk_type_with_no_price_counts_as_zero`
+(pd-balanced: storage 0, total 0.12484, `price_known` false). Updated in `test_pipelines.py`:
+P7, P8, P10 (pipelines) for the five spec fields. Lint clean (4 Nov).
+
+Real read-only check on `sample-training-pipeline-20261028160441` (temporary :8001, 4 Nov):
+load-data and train-model = e2-highmem-2, no GPU (None, 0), pd-ssd 100 GB; save-model
+(NOT_TRIGGERED) = None / 0 / None / None. Estimate before and after the change identical:
+0.070325 (compute 0.062077, accelerator 0, storage 0.008248; steps 0.031475, 0.008850, 0).
+
+**Link to other parts.** Builds on 1c (`task_to_dict`) and 2a (estimate maths). 2b's
+allocation of the actual cost uses the estimated shares, so it follows automatically.
+
+**Be ready to answer.**
+- *Where do GPU and disk come from?* Each step's custom job (`jobSpec.workerPoolSpecs[0]`):
+  `machineSpec` and `diskSpec`.
+- *What if the job has no disk info?* It falls back to the default disk in config (100 GB pd-ssd).
+- *Did the real estimate change?* No: our steps use no GPU and the default 100 GB pd-ssd, so
+  0.070325 stays the same.
+
+---
+
 ### Part 3a: Logging SDK
 **Goal.** PRD Module 3 – Production Logging SDK: "Develop a reusable Python MLOps SDK that
 can be integrated into every Vertex AI pipeline component. The SDK should simplify
@@ -4824,9 +4892,9 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Daily / monthly cost trend | Done | `CostTrends.jsx` |
 | Export to CSV | Done (per-step cost, daily trend) | `csv.js` |
 | Estimate from machine type, CPUs, memory | Done | `compute_cost_per_hour` |
-| Accelerator type and count | Partial: maths done and tested (t3); `pipelines.py` does not yet read accelerators from the custom job | `accelerator_cost_per_hour` |
+| Accelerator type and count | Done: read from each step's custom job (2c) | `machine_spec_of`, `accelerator_cost_per_hour` |
 | Execution duration | Done | `estimate_task_cost` |
-| Persistent disk size | Partial: fixed default disk (100 GB pd-ssd) from config, not read per job | `storage_cost_per_hour` |
+| Persistent disk size | Done: boot disk type and size read from each step's custom job; default disk if missing (2c) | `machine_spec_of`, `storage_cost_per_hour` |
 | Region pricing | Partial: one region's prices (asia-south1) in config | `config.example.yaml` |
 | Configurable pricing tables | Done | `pricing` in `config.yaml` |
 | Estimated / compute / accelerator / storage cost, confidence | Done | `estimate_run_cost`, `CostBreakdown.jsx` |
@@ -4981,7 +5049,7 @@ Deployment, 24 for Endpoint Management).
 | The execution graph has no drawn lines | Built without a graph library (1d): columns in dependency order with `→` between them, and "after: a, b" on a task that waits for two or more, so branching pipelines stay readable. Our sample pipeline is a straight line of three steps. |
 | Per-task actual cost is allocated, not measured | Billing rows have no step name; the screen says the cost is shared by estimated share. |
 | Estimate is above actual (+30.41% on the mock run, +64.9% on a real trial run) | The fee matches exactly and the prices are right; the estimate counts Vertex's step runtime (about 11.7 machine-minutes), billing about 2.6, so most likely billing counts only machine running time, not provisioning and tear-down. Left unchanged on purpose; the Difference / % Error cards show how far to trust it (from qa-prep.md). |
-| Accelerators not read from jobs; disk size fixed; one region | The maths supports GPUs (tested); reading them from the custom job is not done yet. |
+| One region | Prices are for one region (asia-south1) in config; another region needs its own pricing block. |
 | API trigger type depends on our own `trigger: api` label | Vertex AI only records schedules; nothing else marks API runs. |
 | One `CustomJob.get` per step in details | Fine for 3-step pipelines; would be slow for very large pipelines. |
 | `PipelineJob.list` returns all runs, filtering in the browser | Fine for a demo project with few runs; no paging yet. |
