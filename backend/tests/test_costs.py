@@ -111,7 +111,7 @@ def test_unknown_machine_makes_run_low_confidence():
     assert run["confidence"] == "Low"
 
 
-def test_c10_step_with_its_own_50_gb_disk():
+def test_c12_step_with_its_own_50_gb_disk():
     cost = estimate_task_cost("e2-highmem-2", None, 0, 3600, TEST_PRICING,
                               disk_type="pd-ssd", disk_size_gb=50)
     assert cost["compute_cost"] == close(0.12484)
@@ -121,7 +121,7 @@ def test_c10_step_with_its_own_50_gb_disk():
     assert cost["price_known"] is True
 
 
-def test_c11_gpu_step_with_no_disk_uses_default_disk():
+def test_c13_gpu_step_with_no_disk_uses_default_disk():
     cost = estimate_task_cost("n1-standard-4", "NVIDIA_TESLA_T4", 1, 1800, TEST_PRICING)
     assert cost["compute_cost"] == close(0.131075)
     assert cost["accelerator_cost"] == close(0.23575)
@@ -130,7 +130,7 @@ def test_c11_gpu_step_with_no_disk_uses_default_disk():
     assert cost["price_known"] is True
 
 
-def test_c12_disk_type_with_no_price_counts_as_zero():
+def test_c14_disk_type_with_no_price_counts_as_zero():
     cost = estimate_task_cost("e2-highmem-2", None, 0, 3600, TEST_PRICING,
                               disk_type="pd-balanced", disk_size_gb=100)
     assert cost["storage_cost"] == close(0)

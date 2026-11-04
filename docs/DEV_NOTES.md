@@ -1453,7 +1453,7 @@ and a fixed 100 GB disk. Backend only.
 **Commits.**
 | Hash | Message | Files touched | What changed | Why its own step |
 |---|---|---|---|---|
-| `8c04f92` | 2c: estimated cost reads each step's GPU and boot disk from its custom job (PRD: accelerator type/count, disk size) | `backend/pipelines.py`, `backend/costs.py`, `backend/mock_data.json`, `backend/tests/test_costs.py`, `backend/tests/test_pipelines.py` | `machine_spec_of`; per-step disk in the storage cost; GPU / disk in each cost row; mock fields; 3 new tests, P7 / P8 / P10 (pipelines) updated | One small backend change, checked against the real run before and after |
+| `8c04f92` | 2c: estimated cost reads each step's GPU and boot disk from its custom job (PRD: accelerator type/count, disk size) | `backend/pipelines.py`, `backend/costs.py`, `backend/mock_data.json`, `backend/tests/test_costs.py`, `backend/tests/test_pipelines.py` | `machine_spec_of`; per-step disk in the storage cost; GPU / disk in each cost row; mock fields; C12–C14 new, P7 / P8 / P10 (pipelines) updated | One small backend change, checked against the real run before and after |
 
 **Files created or changed.** Changed: `pipelines.py` (232 → 251 lines), `costs.py` (232
 lines), `mock_data.json`, `test_costs.py`, `test_pipelines.py`. No frontend changes.
@@ -1467,10 +1467,10 @@ lines), `mock_data.json`, `test_costs.py`, `test_pipelines.py`. No frontend chan
 | `estimate_task_cost` | same | Now also takes `disk_type` / `disk_size_gb` |
 
 **Tests & checks.** 210 → 213 passed. New in `test_costs.py`:
-`test_c10_step_with_its_own_50_gb_disk` (50 GB pd-ssd, 1 h e2-highmem-2: storage 0.01605,
-total 0.14089), `test_c11_gpu_step_with_no_disk_uses_default_disk` (n1-standard-4 + 1 T4,
-30 min, default disk: total 0.382875), `test_c12_disk_type_with_no_price_counts_as_zero`
-(pd-balanced: storage 0, total 0.12484, `price_known` false). Updated in `test_pipelines.py`:
+C12 (50 GB pd-ssd, 1 h e2-highmem-2: storage 0.01605, total 0.14089), C13 (n1-standard-4 +
+1 T4, 30 min, default disk: total 0.382875), C14 (pd-balanced: storage 0, total 0.12484,
+`price_known` false); hand calculations in [6.1 Test inventory](#61-test-inventory), fresh
+outputs in [6.2](#62-real-outputs). Updated in `test_pipelines.py`:
 P7, P8, P10 (pipelines) for the five spec fields. Lint clean (4 Nov).
 
 Real read-only check on `sample-training-pipeline-20261028160441` (temporary :8001, 4 Nov):
@@ -3017,7 +3017,7 @@ Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 O
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-210 test functions: 194 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+213 test functions: 197 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
 `test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
 named with the file, so they don't mix with the cost API's A1–A14), **MF** = `test_model_files.py`,
@@ -3110,6 +3110,9 @@ on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 
 | C9 | `test_unknown_machine_makes_run_low_confidence` | A missing price lowers confidence | C7 steps + 3600 s on a2-highgpu-1g | confidence Low | Low is checked first: a price is missing |
 | C10 | `test_compare_with_actual_cost` | Difference and % error | estimate 0.0708, actual 0.0650 | difference 0.0058, % error 8.923077 | 0.0708 − 0.0650; 0.0058 / 0.0650 × 100 |
 | C11 | `test_compare_without_actual_cost` | No billing data | estimate 0.0708, actual None | all three None | Nothing to compare with |
+| C12 | `test_c12_step_with_its_own_50_gb_disk` | The step's own disk is used (2c, `8c04f92`) | e2-highmem-2, no GPU, 3600 s, pd-ssd 50 GB | compute 0.12484, accelerator 0, storage 0.01605, total 0.14089, `price_known` True | 50 GB × 0.000321 = 0.01605 per hour; 0.12484 + 0.01605 |
+| C13 | `test_c13_gpu_step_with_no_disk_uses_default_disk` | GPU step, no disk given → default disk (2c) | n1-standard-4 + 1 × T4, 1800 s | compute 0.131075, accelerator 0.23575, storage 0.01605, total 0.382875, `price_known` True | 0.5 h × 0.26215; 0.5 h × 0.4715; 0.5 h × 0.0321 (100 GB pd-ssd) |
+| C14 | `test_c14_disk_type_with_no_price_counts_as_zero` | Disk type missing from the table (2c) | e2-highmem-2, 3600 s, pd-balanced 100 GB | storage 0, total 0.12484, `price_known` False | No pd-balanced price → 0 and flagged, like a missing machine price |
 
 **test_billing.py (part 2b, commit `656718a`)**
 | ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
@@ -3455,10 +3458,10 @@ and `region` = `us-central1` with `monkeypatch.setitem`.
 | P4 (pipelines) | `test_p4_work_out_trigger_type` | Scheduled / API / Manual | `scheduleName` + `trigger: api`; only the label; `labels: None`; `{}` | Scheduled; API; Manual; Manual | A schedule wins over the label; Vertex can send `labels: None` |
 | P5 (pipelines) | `test_p5_job_to_dict_full_run` | Whole row of a full run (settings) | FAILED run `sample-training-pipeline-20261028160441`, billing label `987654321`, `trigger: api`, 16:05:00 → 16:12:30, template and service account | The whole 15-key dict: `run_id` `987654321`, status FAILED, 450 s, region `us-central1`, trigger API, `project_id` `demo-project` | `run_id` is the billing label; region and `project_id` come from settings, not the `123456` project number in the name |
 | P6 (pipelines) | `test_p6_job_to_dict_run_not_started` | Run with almost no fields (settings) | `{name: .../pipelineJobs/run-2, state: PIPELINE_STATE_PENDING}` | `run_id` `run-2`, PENDING, `labels` `{}`, duration / template / service account `None`, Manual | No billing label yet → Job ID; missing fields stay `None` instead of crashing |
-| P7 (pipelines) | `test_p7_task_that_never_ran` | NOT_TRIGGERED step (settings) | `{taskName: save-model, state: NOT_TRIGGERED}`, run 16:05:00 → 16:12:30; `machine_type_of` replaced by a function that fails if called | machine type, custom job ID, log link, duration all `None` | No `mainJob` → nothing to look up, so no Vertex AI call |
-| P8 (pipelines) | `test_p8_task_that_ran` | Ran step and its log link (settings) | train-model FAILED 16:06:00 → 16:07:22, `mainJob` `.../customJobs/444`, run 16:05:00.5 → 16:12:30.2; `machine_type_of` → `e2-highmem-2` | custom job `444`, `e2-highmem-2`, 82 s, URL `...job_id%3D%22444%22;timeRange=2026-10-28T16:05:00Z%2F2026-10-28T16:12:31Z?project=demo-project` | 1 min 22 s = 82 s; start rounded down to 16:05:00, end 16:12:30.2 + 1 s → 16:12:31; filter URL-encoded |
+| P7 (pipelines) | `test_p7_task_that_never_ran` | NOT_TRIGGERED step (settings) | `{taskName: save-model, state: NOT_TRIGGERED}`, run 16:05:00 → 16:12:30; `machine_spec_of` replaced by a function that fails if called (2c) | machine type, accelerator type, boot disk type/size, custom job ID, log link, duration all `None`; accelerator count 0 | No `mainJob` → nothing to look up, so no Vertex AI call |
+| P8 (pipelines) | `test_p8_task_that_ran` | Ran step and its log link (settings) | train-model FAILED 16:06:00 → 16:07:22, `mainJob` `.../customJobs/444`, run 16:05:00.5 → 16:12:30.2; `machine_spec_of` → e2-highmem-2, no GPU, pd-ssd 100 GB (2c) | custom job `444`, `e2-highmem-2`, `None` / 0, `pd-ssd`, 100, 82 s, URL `...job_id%3D%22444%22;timeRange=2026-10-28T16:05:00Z%2F2026-10-28T16:12:31Z?project=demo-project` | 1 min 22 s = 82 s; start rounded down to 16:05:00, end 16:12:30.2 + 1 s → 16:12:31; filter URL-encoded |
 | P9 (pipelines) | `test_p9_oldest_first` | Step order | B 16:08, A 16:05, C `None` | A, B, C | ISO UTC strings sort as text by time; never started last |
-| P10 (pipelines) | `test_p10_machine_type_of` | Machine type lookup | `CustomJob.get` replaced: (a) fake job with `workerPoolSpecs[0].machineSpec.machineType` `e2-highmem-2`; (b) raises `NotFound("gone")` | `e2-highmem-2`; `None` | Read from the custom job's first worker pool; a deleted job must not turn into "Pipeline run not found" |
+| P10 (pipelines) | `test_p10_machine_spec_of` | Machine spec lookup (renamed in 2c) | `CustomJob.get` replaced: (a) n1-standard-4 + 1 × NVIDIA_TESLA_T4, `diskSpec` pd-ssd 100; (b) only `machineType` e2-highmem-2; (c) raises `NotFound("gone")` | (a) all five values; (b) e2-highmem-2, None, 0, None, None; (c) None, None, 0, None, None | Read from the custom job's first worker pool; a deleted job must not turn into "Pipeline run not found" |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -4149,6 +4152,44 @@ Found 0 warnings and 0 errors.
 Finished in 117ms on 37 files with 104 rules using 2 threads.
 ```
 curl: not re-run (no app code changed).
+
+**Fresh outputs for Part 2c (4 Nov 2026, about 19:26 IST, test IDs renamed after `cad776e`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17) with the real `config.yaml` present. No
+Google calls in pytest.
+
+`.venv/bin/pytest backend sdk -q` (last lines)
+```
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+213 passed, 14 warnings in 4.02s
+```
+
+`pytest backend/tests/test_costs.py backend/tests/test_pipelines.py -v -p no:warnings` (new and changed tests)
+```
+backend/tests/test_costs.py::test_c12_step_with_its_own_50_gb_disk PASSED [ 41%]
+backend/tests/test_costs.py::test_c13_gpu_step_with_no_disk_uses_default_disk PASSED [ 45%]
+backend/tests/test_costs.py::test_c14_disk_type_with_no_price_counts_as_zero PASSED [ 50%]
+backend/tests/test_pipelines.py::test_p7_task_that_never_ran PASSED      [ 87%]
+backend/tests/test_pipelines.py::test_p8_task_that_ran PASSED            [ 91%]
+backend/tests/test_pipelines.py::test_p10_machine_spec_of PASSED         [100%]
+============================== 24 passed in 2.74s ==============================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+
+**Real read-only check** (4 Nov, at `8c04f92`, temporary uvicorn on :8001 in real mode; free reads)
+`/api/pipelines/sample-training-pipeline-20261028160441` steps:
+```
+load-data   e2-highmem-2 None 0 pd-ssd 100
+train-model e2-highmem-2 None 0 pd-ssd 100
+save-model  None         None 0 None   None
+```
+`/api/costs/sample-training-pipeline-20261028160441`, before and after 2c (identical):
+estimated 0.07032486, compute 0.06207694, accelerator 0, storage 0.00824792; steps 0.03147519,
+0.00884967, 0.
 
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
@@ -5132,3 +5173,4 @@ Deployment, 24 for Endpoint Management).
 | 4 Nov 2026 | Part 1e: new build-log section "Part 1e: Unit tests for the Module 1 mapping" (decisions D1–D5, commit `6bc951f`, what each test pins down, the `bad interpreter` / lock-file problems, demo line, panel questions), placed after Part 1d. Updated: header (dates, 1e commit), file map (102 files; new row `test_pipelines.py`), part-relations new row 1e, test inventory P1–P10 (pipelines) with the "(pipelines)" naming rule and setup notes (200 → 210), fresh 1e outputs in 6.2 (210 passed on the laptop, the 10 new tests by name, lint), 6.3 row 1e, test gaps (the `pipelines.py` row now lists only what is still untested), cheat sheet (How to run 6, deliverable 7 and walkthrough step 9: 200 → 210 tests; "Module 1 mapping has none yet" removed). Dated 172 / 196 / 197 / 200 counts kept as recorded. No app code changed, so no earlier section was rewritten | `1e: dev notes` |
 | 4 Nov 2026 | Part 1e CI follow-up: new 6.4 item 46 (pipeline #6539 on `3e9dad0` passed: backend-tests 210 passed with no credentials, frontend lint + build); the 1e build-log "Tests & checks" and the 6.3 row 1e now point to it | `1e: dev notes: CI pipeline #6539 passed` |
 | 4 Nov 2026 | Part 1e fix: the cheat-sheet limitation "No unit tests for `pipelines.py` mapping" was still there (missed in `3e9dad0`); replaced by the narrower "a few `pipelines.py` paths have no unit test" row that matches 6.5 | `1e: dev notes: limitation row now matches the 1e tests` |
+| 4 Nov 2026 | Part 2c: new build-log section "Part 2c: GPU and boot disk per step in the estimate" (placed after 2b; in `cad776e`), PRD checklist rows accelerator type/count and persistent disk size Partial → Done, limitation "Accelerators not read from jobs; disk size fixed; one region" narrowed to "One region". Then: test IDs C12–C14 (the functions were first named `test_c10_`…`test_c12_`, which clashed with C10/C11), test inventory C12–C14 and 210 → 213, fresh 2c outputs in 6.2 (213 passed, lint, :8001 checks). Fixed because the code changed: inventory rows P7, P8, P10 (pipelines) now describe `machine_spec_of` | `2c: dev notes`, `2c: test IDs and dev notes inventory` |
