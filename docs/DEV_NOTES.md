@@ -5014,7 +5014,11 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
     server.py
     $ bq query ... --dry_run ...             (trial profile, trial export, project_id = the table's project)
     Query successfully validated. Assuming the tables are not modified, running this query will process 52872 bytes of data.
+    $ sudo docker run --rm --entrypoint python mlops-portal -W ignore -c "... build_context('def load(a): pass', 'numpy==1.26.4', '3.11') ... print(sorted(tarfile.open(...).getnames()))"
+    ['Dockerfile', 'predictor.py', 'requirements.txt', 'server.py']
     ```
+    The last command runs, inside the image and with no Google call, the exact step that used to need
+    the missing file: the Cloud Build context is made with `server.py` in it.
     What this does not prove: a full Method 2 build inside the container (a real Cloud Build, a few cents)
     was not run, and a dry run reads no rows, so the filter's effect on real numbers is untested
     (the trial export holds one project).
@@ -5366,3 +5370,4 @@ Deployment, 25 for Endpoint Management).
 | 4 Nov 2026 | Part 2c CI follow-up: new 6.4 item 47 (pipeline #6545 on `7735d26` passed: backend-tests 213 passed, frontend lint 0 warnings / 0 errors + build OK). Fixed because the code changed: PRD checklist row "Machine type per task" now names `machine_spec_of`. Part 1c and 1e sections left as they are (they describe the code at that time) | `2c: CI result` |
 | 6 Nov 2026 | Part 8a: new build-log section "Part 8a: Fixes from the 6 Nov audit" (decisions D1–D9, nine commits `0c7a203` … `bb5686b`, new tests, demo line, panel questions), placed after Part 7. Updated: header (6 Nov, 8a commits), connections map (BigQuery row), file map (rows Dockerfile, `.dockerignore`, `pipelines.py`, `costs.py`, `billing.py`, `model_files.py`, `models.py`, `custom_models.py`, `endpoints.py`, `App.jsx`), part-relations row 8a, test inventory (213 → 220; C15, B13, MF11, CA10, E14, P11 (pipelines); cost API pricing pinned), fresh 8a outputs in 6.2, 6.3 row 8a, 6.4 items 48 (Rohit's 6 Nov real checks) and 49 (his two pending checks), test gaps (billing row, 502 row, Part 6 row narrowed; new rows for the image contents and the chip), cheat sheet (How to run 6 and deliverable 7: 210 → 220 tests with the new per-module counts, which had also missed the 2c +3; limitations: mock-region row, company email in history, no company billing export, audit items left on purpose). No earlier build-log section was rewritten: the Part 7 and 4b texts describe the code at that time, and 8a lists what changed | `8a: dev notes` |
 | 6 Nov 2026 | Part 8a cloud-check follow-up: 6.4 item 49 now records Rohit's results (image lists `server.py`; BigQuery dry run validated, 52872 bytes) and what they do not prove; Part 8a status, 6.3 row 8a, the two test-gap rows and the Method 2 panel answer updated; GitLab pipeline #6617 on `30e65c3` passed (2 jobs, 1 min 17 s) and the MOCK DATA chip was seen in the browser. No code changed | `8a: dev notes: cloud checks` |
+| 6 Nov 2026 | Part 8a: 6.4 item 49 gained Rohit's in-container `build_context` check (the four files incl. `server.py`); no other section changed, no code changed | `8a: dev notes: in-container check` |
