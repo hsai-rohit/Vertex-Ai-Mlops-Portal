@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import costs
 from config import settings
 from main import app
+from test_costs import TEST_PRICING
 
 client = TestClient(app)
 
@@ -22,6 +23,8 @@ def mock_mode(monkeypatch):
     """Switch on mock mode for every test; monkeypatch puts the old value back afterwards."""
     # All modules share this one settings dict, so changing it here changes it everywhere.
     monkeypatch.setitem(settings, "use_mock_data", True)
+    # The agreed prices, so these numbers don't change if someone edits pricing in config.yaml.
+    monkeypatch.setitem(settings, "pricing", TEST_PRICING)
 
 
 def close(value):
