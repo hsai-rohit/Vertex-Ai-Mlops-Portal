@@ -6,6 +6,7 @@ is GET /api/deployments (shared with Module 5).
 """
 
 import re
+import sys
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException
@@ -55,7 +56,9 @@ def load_prediction_counts(endpoint_id):
             settings["project_id"], settings["region"], endpoint_id, PREDICTION_WINDOW_MINUTES
         )
         return predictions_by_model(series)
-    except Exception:
+    except Exception as error:
+        # Still "Not available" on screen, but the cause is no longer lost: it goes to the server's terminal.
+        print(f"Could not read prediction counts for endpoint {endpoint_id}: {error}", file=sys.stderr)
         return None
 
 

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+import endpoints
 from config import load_mock_data, settings
 from endpoints import endpoint_details
 from main import app
@@ -116,3 +117,14 @@ def test_e12_undeploy_id_must_be_digits():
 def test_e13_delete_needs_confirm_name():
     # FastAPI: confirm_name is a required query parameter.
     assert client.delete("/api/endpoints/3333").status_code == 422
+
+
+def test_monitoring_error_gives_none_and_is_printed(monkeypatch, capsys):
+    # Real mode with a broken Cloud Monitoring read: the screen shows "Not available", the terminal shows why.
+    def broken(project_id, region, endpoint_id, minutes):
+        raise RuntimeError("monitoring is down")
+
+    monkeypatch.setitem(settings, "use_mock_data", False)
+    monkeypatch.setattr(endpoints.vertex_deploy, "prediction_series", broken)
+    assert endpoints.load_prediction_counts("1111") is None
+    assert "monitoring is down" in capsys.readouterr().err
