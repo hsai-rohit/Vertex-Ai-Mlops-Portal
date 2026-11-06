@@ -2,6 +2,7 @@
 
 import collections
 import datetime
+import io
 import pickle
 
 import pytest
@@ -91,3 +92,12 @@ def test_validate_model_file():
     }
     with pytest.raises(ValueError, match="unsafe code: os.system"):
         model_files.validate_model_file("evil.pkl", fake_pickle("os", "system"), "Scikit-Learn")
+
+
+def test_read_capped_stops_one_byte_over_the_limit():
+    upload = io.BytesIO(b"x" * 1000)
+    data = model_files.read_capped(upload, 10)
+    assert len(data) == 11
+    assert upload.tell() == 11  # the rest of the file was never read
+    with pytest.raises(ValueError, match="larger than 100 MB"):
+        model_files.check_size(len(model_files.read_capped(io.BytesIO(b"x" * (model_files.MAX_MODEL_BYTES + 5)), model_files.MAX_MODEL_BYTES)))

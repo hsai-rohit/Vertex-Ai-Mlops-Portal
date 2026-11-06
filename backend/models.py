@@ -220,7 +220,7 @@ def metadata_form(
 @router.post("/api/models")
 def register_model(file: UploadFile = File(...), form: dict = Depends(metadata_form)):
     """Registers one model file (Method 1). Plain def: FastAPI runs it in a thread."""
-    data = file.file.read()
+    data = model_files.read_capped(file.file, model_files.MAX_MODEL_BYTES)
     try:
         plan = prepare_registration(form, file.filename or "", data)
     except ValueError as error:

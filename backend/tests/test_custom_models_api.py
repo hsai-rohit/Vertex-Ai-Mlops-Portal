@@ -116,3 +116,9 @@ class TestCustomModelsApi:
     def test_missing_requirements_file_is_422(self):  # CA9
         response = post_custom(requirements=None)
         assert response.status_code == 422
+
+    def test_oversized_predictor_is_400(self):  # CA10
+        too_big = b"x = 1\n" * 200_000  # about 1.2 MB, over the 1 MB limit
+        response = post_custom(predictor=too_big)
+        assert response.status_code == 400
+        assert "predictor.py is larger than 1 MB" in response.json()["detail"]

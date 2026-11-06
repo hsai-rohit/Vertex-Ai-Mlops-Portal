@@ -11,6 +11,7 @@ from google.api_core.exceptions import PreconditionFailed
 from config import load_mock_data, settings
 import custom_image
 import custom_model_files
+import model_files
 import model_metadata
 import models
 
@@ -201,9 +202,9 @@ def register_custom_model(
 ):
     """Registers a model with a custom predictor (Method 2). Plain def: FastAPI runs it in a thread (a build waits minutes)."""
     files = {
-        "predictor": predictor_file.file.read(),
-        "requirements": requirements_file.file.read(),
-        "artifact": artifact_file.file.read(),
+        "predictor": model_files.read_capped(predictor_file.file, custom_model_files.MAX_PREDICTOR_BYTES),
+        "requirements": model_files.read_capped(requirements_file.file, custom_model_files.MAX_REQUIREMENTS_BYTES),
+        "artifact": model_files.read_capped(artifact_file.file, model_files.MAX_MODEL_BYTES),
     }
     artifact_name = artifact_file.filename or ""
     try:

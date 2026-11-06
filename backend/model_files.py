@@ -33,6 +33,12 @@ NOT_A_PICKLE = (
 )
 
 
+def read_capped(file, max_bytes):
+    """At most max_bytes + 1 bytes of an upload, so a huge file is never read into memory whole."""
+    # One byte over the limit is enough for the size checks to say "too large".
+    return file.read(max_bytes + 1)
+
+
 def file_type_of(filename):
     """'pickle' or 'joblib' from the file extension."""
     name = filename.lower()
