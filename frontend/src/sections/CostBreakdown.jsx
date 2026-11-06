@@ -20,7 +20,7 @@ const CONFIDENCE_COLORS = { High: 'success', Medium: 'warning', Low: 'error' }
 const CONFIDENCE_CAPTIONS = {
   High: 'Run finished and all prices are known',
   Medium: 'Run still going: this is the cost so far',
-  Low: 'A machine type is missing from the pricing table',
+  Low: 'A machine, GPU or disk price is missing from the pricing table',
 }
 
 // One entry per table column. Header and cells are both built from this list.

@@ -1,4 +1,4 @@
-"""Module 4 Method 2: checks the custom predictor, requirements file, model artifact and container image URI without running them; the routes are in custom_models.py (piece 4).
+"""Module 4 Method 2: checks the custom predictor, requirements file, model artifact and container image URI without running them; the routes are in custom_models.py.
 
 predictor.py is only parsed with ast, never imported or run: it runs later inside the
 serving container on Vertex AI, not on this server.

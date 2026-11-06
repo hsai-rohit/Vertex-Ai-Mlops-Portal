@@ -187,7 +187,7 @@ uv pip install -r pipelines/requirements.txt
 
 ## Tests and CI
 
-**197 tests** (181 backend, 16 SDK): unit tests of the rules and maths, mock-mode API tests for
+**200+ tests** (backend and SDK): unit tests of the rules and maths, mock-mode API tests for
 every module, and a test that mock mode works with no Google credentials at all. None of them
 call Google.
 

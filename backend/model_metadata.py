@@ -1,7 +1,7 @@
 """Module 4: rules for model metadata - names, versions, labels, tags, serving container, GCS paths.
 
 Also turns a registered Vertex model's dict into the row shown in the model list.
-Pure functions, no Google Cloud calls (the routes and Google calls are in models.py, piece 3).
+Pure functions, no Google Cloud calls (the routes and Google calls are in models.py).
 """
 
 import re

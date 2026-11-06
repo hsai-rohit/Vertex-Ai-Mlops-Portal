@@ -18,7 +18,7 @@ UNSAFE_MODULES = {
 UNSAFE_BUILTINS = {"eval", "exec", "compile", "open", "__import__", "getattr"}
 
 # Other frameworks have no prebuilt Vertex container for pickle files;
-# models.py rejects them for Method 1 in piece 2.
+# model_metadata.serving_image rejects them for Method 1 (use Method 2 instead).
 FRAMEWORK_MODULES = {"Scikit-Learn": "sklearn", "XGBoost": "xgboost"}
 
 # Opcodes that push a string onto the pickle stack.

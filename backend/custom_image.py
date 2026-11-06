@@ -1,7 +1,7 @@
 """Module 4 Method 2: everything about the model image - Python version, Dockerfile, build context, image name, GCS paths, and the Cloud Build call that builds and pushes it.
 
 Used when the user gives no container image: the portal builds one with Cloud Build
-from the build context made here (piece 4).
+from the build context made here.
 """
 
 import io
