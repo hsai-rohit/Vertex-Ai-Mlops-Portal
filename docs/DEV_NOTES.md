@@ -6,7 +6,7 @@ without walking through every commit. Everything here comes from the repo itself
 Where the repo doesn't say *why*, the answer comes from Rohit's own notes and is marked
 "(from qa-prep.md)" or "(from build plan)". If neither has it, the text says
 **(reason not recorded, confirm with Rohit)**. Section 6 records every test and check,
-with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b, 5 and 6, 4 Nov 2026 for Parts 7, 1d and 1e).
+with real outputs re-run on 30 Oct 2026 (31 Oct 2026 for Part 3a, 1 Nov 2026 for Parts 3b and 4a, 3 Nov 2026 for Parts 4b, 5 and 6, 4 Nov 2026 for Parts 7, 1d and 1e, 6 Nov 2026 for Part 8a).
 
 Placeholders are used instead of real values: `<PROJECT_ID>`, `<PROJECT_NUMBER>`,
 `<BUCKET>` (= `<PROJECT_ID>-mlops`), `<BILLING_TABLE>`, `<JOB_ID>`, `<RUN_ID>`, `<TASK_ID>`,
@@ -24,6 +24,7 @@ and the GitLab starter commit `bcaebd3` with its `0g:` merge `2761454`, whose se
 real undeploy and delete (3 Nov 2026). Part 1d (the PRD's optional execution graph) was built after
 Part 7, once the deadline moved to 16 Nov: code commits `cdda664` and `327313f`, then `1d: dev notes`.
 Part 1e (unit tests for the Module 1 run and step mapping, tests only) followed: `6bc951f`, then `1e: dev notes`.
+Part 8a (the fixes Rohit approved after a read-only audit on 6 Nov) came last: nine small commits, `0c7a203` … `bb5686b`, then `8a: dev notes`.
 
 ---
 
@@ -234,7 +235,7 @@ about why it beat other options, that is marked.
 | FastAPI → Vertex AI endpoints (Part 5) | `Model.list` + `ModelRegistry(model).list_versions()` (form options); `Model(model_name="<model>@<version>")` (`NotFound` → 400); `Endpoint.list(order_by=…)` → `to_dict()` (dashboard); `Endpoint.list(filter='display_name="…"')`; `Endpoint.create(…, enable_request_response_logging, sampling 1.0, bq://<PROJECT_ID>.<endpoint_logs_dataset>, sync=True)`; `aiplatform_v1.EndpointServiceClient(api_endpoint=<REGION>-aiplatform.googleapis.com).deploy_model(endpoint, deployed_model, traffic_split)` without waiting, `get_operation(request={"name": …})`; every call gets the project and region | ADC of whoever runs uvicorn (Vertex AI User); the deployed model runs as `mlops-pipeline-sa` (or Vertex's default when the field is empty) | `project_id`, `region`, `pipeline_service_account` (form default), `endpoint_logs_dataset`, `prediction_pricing` | `backend/vertex_deploy.py`, called from `backend/deployments.py` | options from `model_versions`, dashboard from `deployments` (Vertex-shaped endpoints through the same `endpoint_to_rows`); POST checks everything and returns `mock-new-endpoint` / `mock-operation`; the poll answers done at once; no Google call |
 | FastAPI → Vertex AI endpoints + Cloud Monitoring (Part 6) | `EndpointServiceClient(api_endpoint=<REGION>-aiplatform.googleapis.com)`: `get_endpoint(name=…)` → `MessageToDict`, `undeploy_model(endpoint, deployed_model_id, traffic_split)` without waiting, `delete_endpoint(name=…).result(timeout=120)`; `monitoring_v3.MetricServiceClient().list_time_series(name=projects/<PROJECT_ID>, filter=prediction_count AND endpoint_id, interval = last 60 min, view FULL)`; the endpoint is always re-read before an undeploy or delete | ADC of whoever runs uvicorn (Vertex AI User; Monitoring read, checked with a direct `timeSeries` read) | `project_id`, `region`, `prediction_pricing` | `backend/vertex_deploy.py`, called from `backend/endpoints.py` | endpoints from `deployments`, counts from `prediction_counts`; undeploy returns `mock-operation`, delete returns `deleted: true`; nothing changes; no Google call |
 | Vertex AI endpoint → BigQuery (Part 5) | Request-response logging set on the endpoint at creation; Vertex creates the table `request_response_logging` in the dataset and writes sampled requests and responses | the Vertex AI service agent (`roles/aiplatform.serviceAgent` on the project) | `endpoint_logs_dataset` | set in `vertex_deploy.create_endpoint` | not used. Real rows (3 Nov, Part 5 piece 7): Vertex created the table (partitioned by hour on `logging_time`) and wrote 1 row for the first prediction, about 5–18 min later |
-| FastAPI → BigQuery billing export | `bigquery.Client(project=...)`, parameterised query, `_PARTITIONTIME` window, `maximum_bytes_billed=100_000_000` | ADC | `project_id`, `billing_table` | `backend/billing.py` `query_billing_rows()`, called from `costs.py` `load_billing_rows()` / `load_all_billing_rows()` | rows from `billing_rows` (no date window); no BigQuery call |
+| FastAPI → BigQuery billing export | `bigquery.Client(project=...)`, parameterised query (run ID, dates and `project_id`: only the portal's own project is counted, `8ef47f5`), `_PARTITIONTIME` window, `maximum_bytes_billed=100_000_000` | ADC | `project_id`, `billing_table` | `backend/billing.py` `query_billing_rows()`, called from `costs.py` `load_billing_rows()` / `load_all_billing_rows()` | rows from `billing_rows` (no date window); no BigQuery call |
 | FastAPI → Cloud Logging (read a run's logs, 3b) | `cloud_logging.Client(project=...)` created inside the function, then `client.list_entries(filter_=..., order_by=DESCENDING, max_results=500, page_size=500)`; each entry → `to_api_repr()` (same JSON as `gcloud logging read --format=json`) | ADC of whoever runs uvicorn; needs log read rights (Logs Viewer) | `project_id` | `backend/logs.py` `read_log_entries()`, called from `load_raw_entries()` / `get_run_logs()` | entries from `mock_data.json` → `logs[job_id]` (stored newest first like the API); no Cloud Logging call |
 | FastAPI → Cloud Storage (model file + metadata, 4a) | `storage.Client(project=...)` created inside the function; `blob.upload_from_string(data, if_generation_match=0)` for `…/artifacts/model.pkl` (or `.joblib`), then `metadata.json`; `blob.delete()` only to undo the upload when Vertex fails | ADC of whoever runs uvicorn; needs write rights on the bucket | `project_id`, `bucket` | `backend/models.py` `upload_model_file()`, `write_metadata()`, `model_blob()` | no Cloud Storage call: mock registration checks everything and writes nothing; the Artifact Location still shows `config.yaml`'s bucket |
 | FastAPI → Vertex AI Model Registry (4a) | `aiplatform.Model(model_name=...)` (does the model exist? `NotFound` → no), `aiplatform.Model.upload(..., parent_model=..., is_default_version=True, sync=True)`, `aiplatform.Model.list(order_by="create_time desc")`; every call passes `project=` and `location=` | ADC (Vertex AI User) | `project_id`, `region` (also picks the `us` / `europe` / `asia` prebuilt image registry) | `backend/models.py` `find_parent_model()`, `register_in_vertex()` (since 4b also called by `custom_models.py`, with the custom container's `/predict`, `/health` and port 8080), `list_models()` | list from `mock_data.json` → `models`; POST returns 409 for a mock version that exists, else steps "SKIPPED (mock mode)" and a fake `vertex_model`; the mock list doesn't change |
@@ -262,8 +263,8 @@ brackets.
 | `.gitignore` | Keeps secrets, venv, node_modules, build output, model files and editor files out of Git | Repo-wide ignore list; `config.yaml` is listed first because it holds real values | `0a17f36` (`81b87e9`, `e403a64` added `sdk/build/` and `*.egg-info/`, `747dd48` `config.mock.yaml`) | none | Git |
 | `README.md` | Project README: use case, six modules, architecture, mock quick start, real setup, usage per module, SDK, tests and CI, sample config files, layout, costs | PRD deliverable "5. README with setup and usage guide"; replaced GitLab's starter text (0g) | `bcaebd3` (merged in `2761454`; replaced in `fa169e1`, `35d664b`) | links to `DEPLOYMENT.md`, `config.example.yaml`, `examples/custom_model/` | readers of the repo |
 | `DEPLOYMENT.md` | Infrastructure (setup.sh table, owner role bindings, user roles), configuration keys, ADC, local run, container, Cloud Run (documented only), CI, costs | PRD deliverables "3. Infrastructure/configuration documentation" and "4. Deployment instructions"; kept out of the README so the README stays a guide | `993a231` (`7cba84d`, `fa169e1`) | none | readers of the repo, `README.md` |
-| `Dockerfile` | Two stages: `node:22-slim` builds the React app, `python:3.11-slim` runs uvicorn on 8080 as non-root UID 1000 with `frontend/dist` copied in | One container serves app + API (Part 7 D2); config and credentials are mounted at run time, never in the image | `747dd48` | `backend/requirements.txt`, `frontend/package*.json` | `docker build` (Rohit, 4 Nov) |
-| `.dockerignore` | Keeps `config.yaml`, `config.*.yaml`, `.env`, `*-key.json`, `.git`, venv, node_modules, old builds and unused folders out of the build context | Secrets never reach the image; no blanket `*.json` rule because `mock_data.json` and `package*.json` are needed | `747dd48` | none | `docker build` |
+| `Dockerfile` | Two stages: `node:22-slim` builds the React app, `python:3.11-slim` runs uvicorn on 8080 as non-root UID 1000 with `frontend/dist` and (since `0c7a203`) `serving/` copied in | One container serves app + API (Part 7 D2); config and credentials are mounted at run time, never in the image | `747dd48` (`0c7a203`) | `backend/requirements.txt`, `frontend/package*.json`, `serving/` | `docker build` (Rohit, 4 Nov) |
+| `.dockerignore` | Keeps `config.yaml`, `config.*.yaml`, `.env`, `*-key.json`, `.git`, venv, node_modules, old builds and unused folders out of the build context (`serving/` is not ignored: Method 2 builds read `serving/server.py`, `0c7a203`) | Secrets never reach the image; no blanket `*.json` rule because `mock_data.json` and `package*.json` are needed | `747dd48` (`0c7a203`) | none | `docker build` |
 | `.gitlab-ci.yml` | Two jobs: `frontend` (npm ci, lint, build) and `backend-tests` (pip install, mock `config.yaml` from the example, `pytest backend sdk -q`), `needs: []` | CI in mock mode with no credentials (Part 7 D3); the sed / grep lines are quoted because of `: ` | `88c0e7a` | none | GitLab shared runners (pipeline #6535 passed); same commands can run locally |
 | `CLAUDE.md` | Project rules: coding rules, stack, GCP rules, workflow | Rules the AI pair programmer reads at the start of each session (reason for the file name: Claude Code reads `CLAUDE.md` automatically) | `0a17f36` (`8321aee`, `eafa0df`, `9a655e3`, `3c2b7fa`, `81b87e9`, `ea65c94`, `b97503c`; `ad31cad` added the company-ADC line, `1e83d07` "costs" in the shared-helpers rule) | none | Claude Code sessions, Rohit |
 | `docs/DEV_NOTES.md` | These development notes | Replaces the commit-by-commit walkthrough; updated after every part (rule in `CLAUDE.md`) | `ea65c94` (`b97503c`, `daec022`, `c50fa68`, `4881f94`, `82f1f9e`, `3f99361`, `2bf0467`, `4a: dev notes`, `4b: dev notes`, `5: dev notes`, `6: dev notes`, `7: dev notes`) | none | Rohit, for study and the demo |
@@ -273,22 +274,22 @@ brackets.
 | `backend/config.py` | Loads `config.yaml` into `settings`; `load_mock_data()`; optional `MLOPS_CONFIG` path (Part 7) | One place for settings; mock loader "lives here, next to the settings, because every module (2-6) will reuse it" | `8245e94` (`bb4e62a`, `7cba84d`) | `yaml`, `json`, `os`, `pathlib` | `main.py`, `pipelines.py`, `costs.py`, `logs.py`, `models.py`, `custom_models.py`, `deployments.py`, `endpoints.py`, `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py`, `test_endpoints_api.py`, `test_mock_mode.py` |
 | `backend/main.py` | Creates the FastAPI app, includes routers, `/api/health`, hides the FutureWarning; serves the built `frontend/dist` at `/` when it exists (Part 7) | App entry point; module routers are added here | `8245e94` (`bb4e62a`, `6782bf3`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`, `3863e6a`, `6390423`) | `config`, `pipelines`, `costs`, `logs`, `models`, `custom_models`, `deployments`, `endpoints`, `fastapi`, `fastapi.staticfiles`, `pathlib` | uvicorn (`main:app`), `test_costs_api.py`, `test_logs_api.py`, `test_models_api.py`, `test_custom_models_api.py`, `test_deployments_api.py`, `test_endpoints_api.py`, `test_mock_mode.py` |
 | `backend/requirements.txt` | Backend Python packages | One install list for the backend venv; 4a added `python-multipart` ("lets FastAPI read file uploads and form fields (Module 4)"), 4b `google-cloud-build` ("Cloud Build: builds Method 2 model images (Module 4)"), Part 6 `google-cloud-monitoring>=2.22` ("Cloud Monitoring: prediction counts per deployed model (Module 6)") | `8245e94` (`6782bf3`, `4442488`, `59872e7`, `3863e6a`) | none | `uv pip install -r` |
-| `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs; `task_dependencies` for the execution graph (Part 1d) | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `cdda664`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`) (`models.py` used `last_part` until `59872e7`) |
+| `backend/pipelines.py` | Module 1 routes: list runs, one run's details; job → dict mapping; Cloud Logging URLs; `task_dependencies` for the execution graph (Part 1d); a missing or badly written Job ID → 404 (8a) | "One PRD module = one backend file" (`CLAUDE.md`) | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `cdda664`, `e6e2c45`) | `config`, `aiplatform`, `fastapi` | `main.py`, `costs.py` (calls `get_pipeline_details`), `logs.py` (`get_pipeline_details`, `logging_url`, `short_status`) (`models.py` used `last_part` until `59872e7`) |
 | `backend/mock_data.json` | Sample runs, run details, billing rows, (since 3b) Cloud Logging entries and (since 4a) registered models for mock mode | Data, not code; read by `load_mock_data()`. 3b added `logs` (15 / 5 / 3 entries for the FAILED / SUCCEEDED / RUNNING mock runs, newest first) and `_logs_note`: "Shapes copied from a real run's Cloud Logging entries (31 Oct); all IDs, project, hostnames and times are fake." 4a added `models` (`iris-classifier` v1, `churn-xgb` v2, shaped like `GET /api/models`) and `_models_note`; 4b added a third model `lgbm-iris` v1 (custom image, older create time so newest-first order stays); Part 5 added `_deployments_note` ("Vertex-shaped endpoints as endpoint.to_dict() gives them; they go through endpoint_to_rows like real ones. All IDs are fake."), `deployments` (the IRIS, CHURN and OLD endpoints of `test_deployment_rows.py`) and `model_versions` (`iris-classifier` 1–2, `churn-xgb` 1–2, `lgbm-iris` 1); Part 6 added `_prediction_counts_note` (made-up counts) and `prediction_counts` (`{"2001": 14, "3001": 120, "3002": 0}`); Part 1d added `depends_on` to every task in `pipeline_details` | `bb4e62a` (`2a77b69`, `6782bf3`, `cad4326`, `21faff2`, `4442488`, `b69cff8`, `ad31cad`, `3863e6a`, `cdda664`) | none | `config.load_mock_data()` |
-| `backend/costs.py` | Module 2: estimate maths (Approach 2), compare, the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py`, `deployment_rules.py` (`compute_cost_per_hour`, `accelerator_cost_per_hour`, since `3375973`) |
-| `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring). Agreed exception to "one module = one backend file": the PRD splits Module 2 into two independent approaches, so `costs.py` = Approach 2 + routes and `billing.py` = Approach 1; "one file per approach" is easier to explain than an extra glue file (from build plan) | `656718a` (`cad4326`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
+| `backend/costs.py` | Module 2: estimate maths (Approach 2), compare (no % error when the actual cost is 0, 8a), the two cost routes | Module 2's backend file; estimate functions take `pricing` as an argument "so the tests can use fixed agreed prices" | `5faf9b1` (`6782bf3`, `abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`, `787b626`) | `billing`, `config`, `pipelines`, `fastapi` | `main.py`, `test_costs.py`, `test_costs_api.py`, `deployment_rules.py` (`compute_cost_per_hour`, `accelerator_cost_per_hour`, since `3375973`) |
+| `backend/billing.py` | Module 2 Approach 1: SKU categories, INR→USD per row, per-task allocation, trends, partition windows, the BigQuery query (limited to the portal's `project.id`, 8a) | Kept apart from `costs.py` so "the plain functions ... do the maths, so pytest can check them without Google" (docstring). Agreed exception to "one module = one backend file": the PRD splits Module 2 into two independent approaches, so `costs.py` = Approach 2 + routes and `billing.py` = Approach 1; "one file per approach" is easier to explain than an extra glue file (from build plan) | `656718a` (`cad4326`, `8ef47f5`) | `google.cloud.bigquery`, `datetime` | `costs.py`, `test_billing.py` |
 | `backend/logs.py` | Module 3 Log Viewer: run filter, API filter, task names by custom job, readable messages for Vertex events, entry → row, the Cloud Logging read, `GET /api/logs/{job_id}` | "One PRD module = one backend file" (`CLAUDE.md`); docstring "Module 3: Logging Viewer - recent Cloud Logging entries of one pipeline run." Pure functions first (`d0b35d9`), route later | `d0b35d9` (`21faff2`, `ff2c2da`) | `json`, `config`, `pipelines`, `google.cloud.logging`, `fastapi` | `main.py`, `test_logs.py`, `test_logs_api.py` |
-| `backend/model_files.py` | Module 4: checks an uploaded `.pkl` / `.joblib` without loading it: extension, size, pickle header, every class it would import (`pickletools`), unsafe imports, framework classes | Docstring: "The server never unpickles uploads; Vertex AI loads the model in its own serving container." Standard library only, so the security check is tested on its own (D1, D7) | `afb450f` | `pickletools` | `models.py`, `test_model_files.py` |
+| `backend/model_files.py` | Module 4: checks an uploaded `.pkl` / `.joblib` without loading it: extension, size, pickle header, every class it would import (`pickletools`), unsafe imports, framework classes; `read_capped` (8a) reads an upload with a size cap | Docstring: "The server never unpickles uploads; Vertex AI loads the model in its own serving container." Standard library only, so the security check is tested on its own (D1, D7) | `afb450f` (`83f9f23`) | `pickletools` | `models.py`, `test_model_files.py` |
 | `backend/model_metadata.py` | Module 4 metadata rules: name / version / label / tag rules, prebuilt serving container per framework, GCS paths, version description, form check, metadata record; since `59872e7` also `model_to_dict` (a Vertex model's dict → list row) | "Pure functions, no Google Cloud calls (the routes and Google calls are in models.py)"; agreed exception to one backend file per module (D7) | `fdaf314` (`59872e7`) | `re` | `models.py`, `custom_models.py`, `test_model_metadata.py` |
-| `backend/models.py` | Module 4 Method 1: `POST /api/models` (check → GCS upload without overwrite → `Model.upload` → `metadata.json`), `GET /api/models`, mock mode; since `59872e7` also the code Method 2 shares: `metadata_form` (the 11 form fields via `Depends`), `version_folder_used`, custom container routes in `register_in_vertex`, `registration_method` | Routes and the Cloud Storage / Vertex AI calls only; "The file check is in model_files.py, the metadata rules in model_metadata.py" (docstring) | `4442488` (`59872e7`) | `config`, `model_files`, `model_metadata`, `google.cloud.aiplatform`, `google.cloud.storage`, `fastapi` | `main.py`, `custom_models.py`, `test_models_api.py` |
+| `backend/models.py` | Module 4 Method 1: `POST /api/models` (check → GCS upload without overwrite → `Model.upload` → `metadata.json`), `GET /api/models`, mock mode; since `59872e7` also the code Method 2 shares: `metadata_form` (the 11 form fields via `Depends`), `version_folder_used`, custom container routes in `register_in_vertex`, `registration_method` | Routes and the Cloud Storage / Vertex AI calls only; "The file check is in model_files.py, the metadata rules in model_metadata.py" (docstring) | `4442488` (`59872e7`, `83f9f23`) | `config`, `model_files`, `model_metadata`, `google.cloud.aiplatform`, `google.cloud.storage`, `fastapi` | `main.py`, `custom_models.py`, `test_models_api.py` |
 | `backend/custom_model_files.py` | Module 4 Method 2 checks: `predictor.py` parsed with `ast` (top-level `load` / `predict`), `requirements.txt` exact pins, framework pin, artifact name and size (pickles: 4a's scan), Artifact Registry image URI | Docstring: "predictor.py is only parsed with ast, never imported or run"; checks kept apart like `model_files.py` (Part 4b D3, D6) | `b417330` | `ast`, `re`, `model_files` | `custom_models.py`, `test_custom_model_files.py` |
 | `backend/custom_image.py` | Module 4 Method 2 image: Python version, Dockerfile, build context (`.tar.gz`), image name, GCS paths, and the Cloud Build call (`build_image`, `wait_for_build`) | Docstring: "everything about the model image … and the Cloud Build call that builds and pushes it"; no `settings` import, values come as arguments (Part 4b D1, D6, D8) | `9a1cc44` (`b1f66fb` moved `build_image` in, `7807fd4` polling) | `io`, `tarfile`, `time`, `google.cloud.devtools.cloudbuild_v1`, reads `serving/server.py` | `custom_models.py`, `test_custom_image.py`, `test_custom_image_build.py` |
-| `backend/custom_models.py` | Module 4 Method 2 route `POST /api/models/custom`: checks, GCS uploads, Cloud Build (or own image), Vertex registration, `metadata.json`, mock mode, six steps | Docstring: "custom predictor route, Cloud Storage uploads, Cloud Build and Vertex AI. Checks are in custom_model_files.py, the image recipe in custom_image.py, shared registration code in models.py." | `b69cff8` (`b1f66fb`) | `config`, `custom_image`, `custom_model_files`, `model_metadata`, `models`, `fastapi` | `main.py`, `test_custom_models_api.py` |
+| `backend/custom_models.py` | Module 4 Method 2 route `POST /api/models/custom`: checks, GCS uploads, Cloud Build (or own image), Vertex registration, `metadata.json`, mock mode, six steps | Docstring: "custom predictor route, Cloud Storage uploads, Cloud Build and Vertex AI. Checks are in custom_model_files.py, the image recipe in custom_image.py, shared registration code in models.py." | `b69cff8` (`b1f66fb`, `83f9f23`) | `config`, `custom_image`, `custom_model_files`, `model_files`, `model_metadata`, `models`, `fastapi` | `main.py`, `test_custom_models_api.py` |
 | `backend/deployment_rules.py` | Module 5 pure rules: `deployment_cost` (hourly / daily / monthly / accelerator / so far), `traffic_split_after_deploy` (Vertex SDK's rule, key `"0"`), `check_deploy_form` with `check_replicas` / `check_accelerator`; Part 6 `traffic_split_after_undeploy` | Docstring: "pure rules (cost maths, traffic split, deploy form checks). No Google calls." Pricing and region passed in "like costs.py"; "The dashboard rows and the cost per endpoint live in deployment_rows.py" (Part 5 D9) | `3375973` (`dffd5fd`, `8035744` moved the rows out, `8b40b0c`) | `re`, `costs` (`compute_cost_per_hour`, `accelerator_cost_per_hour`) | `deployment_rows.py`, `deployments.py`, `endpoints.py`, `test_deployment_rules.py`, `test_deployment_checks.py` |
 | `backend/deployment_rows.py` | `seconds_since`, `endpoint_to_rows` (one Vertex endpoint → one row per deployed model or one "NO MODEL DEPLOYED" row), `endpoint_costs` (cost per endpoint); Part 6 `predictions_by_model` (Monitoring series → count per deployed model) | Docstring: "one Vertex endpoint (endpoint.to_dict()) -> dashboard rows, and the cost per endpoint. Pure, no Google calls." Split out of `deployment_rules.py` at 293 lines (~200-line rule) | `8035744` (code written in `dffd5fd`; `8b40b0c`) | `datetime`, `deployment_rules` (`deployment_cost`) | `deployments.py`, `endpoints.py`, `test_deployment_rows.py` |
 | `backend/deployments.py` | Module 5 routes: `GET /api/deployments/options`, `GET /api/deployments`, `POST /api/deployments` (`DeployRequest`), `GET /api/deployments/operations/{endpoint_id}/{operation_id}`; mock mode; each step's 400 / 502 message | Docstring: "routes, mock mode and the error message of each step. The rules are in deployment_rules.py, the dashboard rows in deployment_rows.py, and the Vertex AI calls in vertex_deploy.py" | `ad31cad` | `re`, `datetime`, `fastapi`, `pydantic`, `config`, `deployment_rows`, `deployment_rules`, `vertex_deploy` | `main.py`, `test_deployments_api.py` |
 | `backend/vertex_deploy.py` | Every Vertex AI call of Module 5: `model_versions`, `endpoint_dicts`, `model_version_exists`, `endpoints_called`, `create_endpoint`, `build_deployed_model`, `start_deploy` (`deploy_model` without waiting), `operation_status`, `endpoint_client`; Module 6 (Part 6): `endpoint_dict` (`get_endpoint`), `prediction_series` (Cloud Monitoring), `start_undeploy`, `delete_endpoint` | Docstring (since `3863e6a`): "Modules 5 and 6: the Vertex AI and Cloud Monitoring calls … deployments.py / endpoints.py turn them into the step's 400 / 404 / 502 message"; split out so `deployments.py` stays near 200 lines (`ad31cad` commit body) | `ad31cad` (`3863e6a`, `3ea4e3d`) | `datetime`, `google.cloud.aiplatform`, `aiplatform_v1`, `monitoring_v3`, `google.protobuf.json_format`, `google.api_core.exceptions.NotFound` | `deployments.py`, `endpoints.py` |
-| `backend/endpoints.py` | Module 6 routes: `GET /api/endpoints/{endpoint_id}`, `DELETE /api/endpoints/{endpoint_id}/deployed-models/{deployed_model_id}`, `DELETE /api/endpoints/{endpoint_id}` (both with `confirm_name`); `check_id`, `load_endpoint`, `load_prediction_counts`, `endpoint_details`, `check_confirmation`, `find_deployed_model`, `check_endpoint_empty`; mock mode | Docstring: "routes, mock mode and safety checks. The rules are in deployment_rules.py, the rows in deployment_rows.py, and the Vertex AI / Cloud Monitoring calls in vertex_deploy.py. The endpoint list itself is GET /api/deployments (shared with Module 5)." (Part 6 D4–D6) | `3863e6a` (`3ea4e3d`) | `re`, `datetime`, `fastapi`, `google.api_core.exceptions` (`FailedPrecondition`, `NotFound`), `config`, `deployment_rows`, `deployment_rules`, `vertex_deploy` | `main.py`, `test_endpoints_api.py` |
+| `backend/endpoints.py` | Module 6 routes: `GET /api/endpoints/{endpoint_id}`, `DELETE /api/endpoints/{endpoint_id}/deployed-models/{deployed_model_id}`, `DELETE /api/endpoints/{endpoint_id}` (both with `confirm_name`); `check_id`, `load_endpoint`, `load_prediction_counts`, `endpoint_details`, `check_confirmation`, `find_deployed_model`, `check_endpoint_empty`; mock mode | Docstring: "routes, mock mode and safety checks. The rules are in deployment_rules.py, the rows in deployment_rows.py, and the Vertex AI / Cloud Monitoring calls in vertex_deploy.py. The endpoint list itself is GET /api/deployments (shared with Module 5)." (Part 6 D4–D6) | `3863e6a` (`3ea4e3d`, `80378de`) | `re`, `sys`, `datetime`, `fastapi`, `google.api_core.exceptions` (`FailedPrecondition`, `NotFound`), `config`, `deployment_rows`, `deployment_rules`, `vertex_deploy` | `main.py`, `test_endpoints_api.py` |
 | `backend/conftest.py` | Empty file | "its presence makes pytest put backend/ on the import path, so tests can 'import costs'" | `5faf9b1` | none | pytest |
 | `backend/tests/test_costs.py` | 11 unit tests for the estimate maths and `compare_costs` | Hand-checked expected values, agreed 29 Oct | `5faf9b1` (`1cf1701`) | `costs` | pytest |
 | `backend/tests/test_costs_api.py` | 14 mock-mode API tests for `/api/costs/{job_id}`, `/api/cost-trends`, `/api/pipelines/{job_id}` | API tests with `TestClient`, no Google calls (workflow rule in `CLAUDE.md` / 0e) | `6782bf3` (`abeb3d8`, `cad4326`, `f6e1a3d`, `1cf1701`) | `main.app`, `costs`, `config.settings` | pytest |
@@ -316,7 +317,7 @@ brackets.
 | `frontend/package.json` | npm packages and scripts (`dev`, `build`, `lint`) | Frontend dependency list | `be5656f` (`423196c` added recharts) | none | npm |
 | `frontend/vite.config.js` | React plugin + `/api` proxy to port 8000 | Proxy avoids CORS | `be5656f` | `@vitejs/plugin-react` | Vite |
 | `frontend/src/main.jsx` | Mounts `<App />` with `CssBaseline` in `StrictMode` | React entry point | `be5656f` | `App.jsx`, MUI | `index.html` |
-| `frontend/src/App.jsx` | Top bar (project + region from `/api/health`), side menu, swaps sections | The single page; menu and main area built from one `SECTIONS` list | `be5656f` (`9d6a886`) | `api.js` (`getHealth`), all 6 section files, MUI | `main.jsx` |
+| `frontend/src/App.jsx` | Top bar (project + region from `/api/health`, and a MOCK DATA chip when `use_mock_data` is true, 8a), side menu, swaps sections | The single page; menu and main area built from one `SECTIONS` list | `be5656f` (`9d6a886`, `059c1b5`) | `api.js` (`getHealth`), all 6 section files, MUI | `main.jsx` |
 | `frontend/src/api.js` | Every backend call: `readJson` (shared error handling), `getJson`, `postForm`, `postJson` (5), `getHealth`, `getPipelines`, `getPipelineDetails`, `getRunCost`, `getCostTrends`, `getRunLogs`, `getModels`, `registerModel`, `registerCustomModel` (4b), `getDeployments`, `getDeploymentOptions`, `startDeployment`, `getDeploymentStatus` (5), `deleteJson`, `getEndpointDetails`, `undeployModel`, `deleteEndpoint` (6) | "All calls to the backend live in this file"; 4a moved the error handling into `readJson` so the multipart `postForm` shares it (`getJson` behaves the same); `postJson` sends a JSON body through the same `readJson` | `be5656f` (`9d6a886`, `0e5ea06`, `abeb3d8`, `423196c`, `b201000`, `f8b989a`, `8389536`, `2fa55d9`, `2ddc371`, `d947774`, `a43239f`) | `fetch`, `FormData`, `JSON.stringify`, `URLSearchParams` | `App.jsx`, `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostAnalysis.jsx`, `LogViewer.jsx`, `ModelRegistry.jsx`, `ModelDeployment.jsx`, `EndpointManagement.jsx`, `EndpointDetails.jsx` |
 | `frontend/src/format.js` | `formatTime`, `formatDuration`, `formatLabels`, `formatCost` (since `1e83d07`), `orDash` and `machineText` (moved from `DeploymentTable.jsx` in `d947774`), `formatSplit` (`a43239f`) | Shared display helpers "for reuse across sections" (`eafa0df`, `CLAUDE.md` rule); `formatCost` moved here from `CostAnalysis.jsx` when Model Deployment became its second user ("Shared by Cost Analysis and Model Deployment") | `eafa0df` (`1e83d07`, `d947774`, `a43239f`) | `Intl.NumberFormat` | `PipelineDashboard.jsx`, `PipelineDetails.jsx`, `CostBreakdown.jsx`, `ActualCostCards.jsx`, `CostTrends.jsx`, `LogTable.jsx`, `LogPayloadDialog.jsx`, `RegistrationStatus.jsx`, `ModelTable.jsx`, `DeploymentForm.jsx`, `DeployProgress.jsx`, `DeploymentTable.jsx`, `DeploymentCostTable.jsx`, `EndpointTable.jsx`, `EndpointDetails.jsx`, `EndpointModelsTable.jsx`, `ConfirmDialog.jsx`, `EndpointActionStatus.jsx` |
 | `frontend/src/csv.js` | `toCsv`, `downloadCsv` (browser download) | "shared by the per-step cost table and the daily cost trend" | `423196c` | `Blob`, `URL` | `CostBreakdown.jsx`, `CostTrends.jsx` |
@@ -2982,6 +2983,89 @@ baked in"; "CI runs in mock mode with no credentials, and a test makes any Googl
 
 ---
 
+### Part 8a: Fixes from the 6 Nov audit
+**Status of this section.** Code and text pieces complete (nine commits, 220 tests pass, lint clean,
+real-mode curl checks on 6 Nov). Two checks are still Rohit's: `docker build` + `ls /app/serving`
+for piece 1, and the `bq` dry run of the new `project.id` filter (6.4 items 48–49).
+
+**Goal.** On 6 Nov Claude audited the whole repo read-only for hardcoded values, fixed or fake outputs
+and redundancy, to prepare for the panel on 16 Nov. Rohit approved part of the fix list; 8a is exactly
+that part, nothing more. Not approved, so not done: rewriting Git history, changing the pickle
+denylist, making Region read-only, trend date inputs, a config key check, splitting
+`requirements.txt`, and the duplicate-helper refactors (see the limitations in section 7).
+
+**Approach we took.** Nine small pieces, one commit each with the prefix `8a:`. After every piece:
+`.venv/bin/pytest backend sdk -q` and `npm --prefix frontend run lint`. Nothing was pushed.
+
+**Why this way, not another.**
+| Decision | What we did | Not chosen | Why |
+|---|---|---|---|
+| Docker image (D1) | `COPY serving/ serving/` in the `Dockerfile`; `serving/` removed from `.dockerignore` | Moving `server.py` into `backend/` | `custom_image.SERVER_FILE` reads `<repo>/serving/server.py` when it builds the context for Cloud Build (test CI3 pins it). From reading the code, a Method 2 build inside the container would have failed with a misleading "Upload to Cloud Storage failed" (the context is built inside the upload step); mock mode returns before that step, so no test could notice. Not run with Docker yet |
+| Mock mode visible (D2) | A "MOCK DATA" chip in the top bar when `/api/health` says `use_mock_data` is true | A banner, or a note in each section | One place, always on screen, and the backend already sent the flag; sample numbers can't be taken for real ones |
+| Bad Job ID (D3) | `get_pipeline_details` catches `InvalidArgument` as well as `NotFound` → the same 404 | A new error text | Vertex says `NotFound` for a deleted run but `InvalidArgument` for a badly written ID (real: the word `JOB_ID` gave a 502 before, 404 now), and mock mode already answered 404 |
+| Billing project (D4) | `AND project.id = @project_id` in `BILLING_QUERY`, new STRING parameter | Formatting the project into the SQL | A billing export can hold several projects (an organisation-wide table); a parameter keeps the "all values are parameters" rule. The test fakes the BigQuery client and checks the SQL and every parameter |
+| Upload cap (D5) | `model_files.read_capped(file, max_bytes)` reads at most limit + 1 bytes; both routes use it with the existing limits (100 MB model, 1 MB predictor, 100 KB requirements) | A new limit, or a middleware | One byte over is enough for the existing size checks to answer 400, and the rest of the file is never read into memory; the messages and limits are unchanged |
+| Zero actual cost (D6) | `compare_costs` returns `percent_error` None when the actual cost is 0; the difference is still given | Raising an error | Dividing by 0 would crash the route (e.g. a run fully covered by credits); the screen already shows "Not available" for None |
+| Swallowed error (D7) | `load_prediction_counts` prints the error to stderr and still returns None | A logging setup | Same screen as before ("Not available"), but the cause shows in the terminal; `print(..., file=sys.stderr)` is the simplest thing to explain |
+| Test prices (D8) | `test_costs_api.py` sets `settings["pricing"]` to `test_costs.TEST_PRICING` in its autouse fixture | Leaving the real config prices | The numbers no longer change if `config.yaml` pricing is edited; proved by running the 14 tests with the run fee changed to 9.99 (14 passed) |
+| Text (D9) | README says "200+ tests"; the Low confidence caption says "A machine, GPU or disk price is missing"; "piece N" wording removed from four docstrings | Keeping an exact count | An exact number goes stale at every test |
+
+**Commits.**
+| Hash | Message | Files touched | What changed | Why its own step |
+|---|---|---|---|---|
+| `0c7a203` | 8a: include serving/ in the Docker image | `Dockerfile`, `.dockerignore` | `COPY serving/ serving/`; `serving/` no longer ignored | Container only |
+| `059c1b5` | 8a: MOCK DATA chip in the top bar | `frontend/src/App.jsx` | `TopBar` takes `isMock` and shows an MUI `Chip` | Frontend only |
+| `e6e2c45` | 8a: a badly written Job ID gives 404 | `backend/pipelines.py`, `backend/tests/test_pipelines.py` | `except (NotFound, InvalidArgument)`; test P11 | One route |
+| `8ef47f5` | 8a: billing query only counts the portal's own project | `backend/billing.py`, `backend/tests/test_billing.py` | `project.id = @project_id`, new parameter; test B13 | One query |
+| `83f9f23` | 8a: read uploads with a size cap | `backend/model_files.py`, `models.py`, `custom_models.py`, two test files | `read_capped`; tests MF11, CA10 | Both upload routes share it |
+| `787b626` | 8a: compare_costs gives no percent error when the actual cost is 0 | `backend/costs.py`, `backend/tests/test_costs.py` | `percent_error` None for 0; test C15 | One function |
+| `80378de` | 8a: print the swallowed Cloud Monitoring error | `backend/endpoints.py`, `backend/tests/test_endpoints_api.py` | stderr line; test E14 | One function |
+| `d35ddf0` | 8a: cost API tests pin the agreed pricing | `backend/tests/test_costs_api.py` | one fixture line | Tests only |
+| `bb5686b` | 8a: text fixes | `README.md`, four backend docstrings, `CostBreakdown.jsx` | wording only | No behaviour change |
+
+**Files created or changed.** No new file. Line counts after the pieces: `billing.py` 226, `costs.py` 234,
+`models.py` 230, `custom_models.py` 218, `pipelines.py` 252, `endpoints.py` 182, `model_files.py` 141
+(the files already over ~200 lines were over it before; see their limitation rows).
+
+**What each new test pins down.**
+| Test | Function | Behaviour |
+|---|---|---|
+| P11 (pipelines) | `get_pipeline_details` | `NotFound` and `InvalidArgument` from Vertex both become HTTP 404 (run twice, once per error) |
+| B13 | `query_billing_rows` | A fake BigQuery client sees `project.id = @project_id` in the SQL and exactly the parameters project_id, run_id, from_date, to_date; the client is made for that project; the time is turned into text |
+| MF11 | `read_capped` | 1000 bytes with a limit of 10 → 11 bytes read and the file position is 11; a file over 100 MB is rejected by `check_size` |
+| CA10 | `POST /api/models/custom` | A predictor of about 1.2 MB → 400 "predictor.py is larger than 1 MB" |
+| C15 | `compare_costs` | Actual cost 0 → difference 0.0708, `percent_error` None |
+| E14 | `load_prediction_counts` | A broken Monitoring read returns None and the message reaches stderr |
+
+**Tests & checks.** P11 (pipelines), B13, MF11, CA10, C15, E14 ([6.1](#61-test-inventory)); fresh pytest
+(220 passed) and lint in [6.2](#62-real-outputs); real-mode curl checks and Rohit's cloud checks in 6.4
+items 48–49; see [6.3 Checks per part](#63-checks-per-part), row 8a.
+
+**Problems we hit & fixes.**
+- P11 is one function with two cases, so pytest counts 220 tests for 219 test functions. The inventory says both.
+- `npm run build` (run once to check the chip) wrote `frontend/dist`. It is git-ignored; once uvicorn restarts, the backend serves it at `/` as in the container, which is harmless on :8000.
+- A first read-only `bq ls` for the billing export looked in the wrong project: the company project has no billing export (the owner confirmed on 28 Oct) and the trial project does. That is why real-mode Cost Analysis with the company profile shows only the estimate (item 48).
+
+**Cost.** Nothing: the tests use fakes and the curl checks were free reads.
+
+**Link to other parts.** Touches Part 7 (image), 1c (details route), 2a / 2b (compare, billing query),
+4a / 4b (uploads), 6 (prediction counts) and 0b (top bar); it closes most of the "fixed or fake output"
+findings of the audit, and shrinks two rows of [6.5 Test gaps](#65-test-gaps).
+
+**Demo script.** Mock mode: start the backend with `use_mock_data: true` → the orange MOCK DATA chip
+sits next to the project text. Real mode: no chip. `curl -s localhost:8000/api/pipelines/JOB_ID` → 404
+"Pipeline run not found: JOB_ID".
+
+**Be ready to answer.**
+- *Is the data on screen real?* A MOCK DATA chip is shown whenever the backend runs on `mock_data.json`; without it the numbers come from Vertex AI and BigQuery.
+- *Does Method 2 work inside the container?* The code now copies `serving/` into the image, but I have not yet proved it: `docker run --rm --entrypoint ls mlops-portal /app/serving` is the check (6.4 item 49), and no test can see it because CI has no Docker.
+- *What if someone uploads a 5 GB file?* The route reads at most limit + 1 bytes, so it answers 400 "larger than 100 MB" without loading the file.
+- *What if the actual cost is 0?* The difference is shown and the percentage says "Not available" instead of crashing.
+- *Why does the cost screen show only an estimate on the company project?* The company has no billing export (confirmed 28 Oct); Approach 2 is the PRD's answer for that case, and the trial project's export showed +64.9% against the estimate.
+- *Why does the billing query filter by project?* An export can hold several projects; without the filter another project's Vertex AI cost could be added to a run's total.
+
+---
+
 ## 5. How the parts relate
 
 | Part | Depends on | Reused by |
@@ -3006,6 +3090,7 @@ baked in"; "CI runs in mock mode with no credentials, and a test makes any Googl
 | 5 Model Deployment | 2a (`compute_cost_per_hour`, `accelerator_cost_per_hour`), 2b (`formatCost`), 1a/1b/1c (`StatusChip`, columns array, Refresh, `formatTime`, `formatDuration`), 4a/4b (the registered models and versions: `iris-classifier` with its prebuilt container, `lgbm-iris` with the Cloud Build image; `mlops-pipeline-sa`; route patterns: mock check first, Google calls in their own file like `custom_image.py`, temporary uvicorn :8001), 0a (`setup.sh` service account, ADC) | Part 6 Endpoint Management: the shared `GET /api/deployments` list, `endpoint_to_rows`, `endpoint_costs`, `endpoint_client`, the operation poll route and start-then-poll; piece 7's lesson became `traffic_split_after_undeploy` (D3) and the 409 for an endpoint that still has models (D4) |
 | 6 Endpoint Management | 5 (list route, rows, costs, `vertex_deploy.py`, operation route, start-then-poll, the deploy split's loop, `DeploymentTable` helpers now in `format.js`), 1c (details dialog that loads its own item), 1a/1b (Refresh, columns array), 2b (`formatCost`), `StatusChip` | The demo's clean-up (cheat sheet How to run 14) now runs in the portal; Part 7: README usage guide and DEPLOYMENT.md section 9 describe it |
 | 7 Final deliverables | All modules (mock routes for `test_mock_mode.py` and the docs), 0a (`setup.sh`, `config.example.yaml` → DEPLOYMENT.md), 0b (`main.py`, Vite proxy), 0e (the checks CI repeats), 0g (GitLab remote, shared runners) | The demo: the container is a second way to run it; the docs are what evaluators read |
+| 8a Audit fixes | 7 (Dockerfile, `.dockerignore`, CI checks), 1c (`get_pipeline_details`), 2a (`compare_costs`), 2b (`billing.py` query), 4a / 4b (upload routes, `model_files.py`), 6 (`load_prediction_counts`), 0b (`App.jsx`, `/api/health`), the 6 Nov audit | The demo: the MOCK DATA chip tells the panel which mode is on, and Method 2 can now build inside the container; nothing else depends on it |
 
 ---
 
@@ -3017,7 +3102,7 @@ Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 O
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-213 test functions: 197 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+220 tests (219 test functions: P11 (pipelines) runs twice): 204 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
 `test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
 named with the file, so they don't mix with the cost API's A1–A14), **MF** = `test_model_files.py`,
@@ -3043,7 +3128,7 @@ on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 
   the expected values. `test_billing.py` builds rows with `make_row()`, mostly at a round rate
   of 88 INR/USD so the sums are easy to check by hand.
 - `test_costs_api.py` calls the real FastAPI app with `TestClient` (needs `httpx`). An
-  autouse fixture runs `monkeypatch.setitem(settings, "use_mock_data", True)` before every test:
+  autouse fixture also sets `settings["pricing"]` to `TEST_PRICING` from `test_costs.py` (8a, `d35ddf0`), so the numbers don't depend on `config.yaml`, and runs `monkeypatch.setitem(settings, "use_mock_data", True)` before every test:
   all modules share that one `settings` dict, so every route uses `mock_data.json` and no
   Google call happens; monkeypatch puts the old value back after each test.
 - A few tests use monkeypatch to go further: switch mock mode off and blank `billing_table`
@@ -3113,6 +3198,7 @@ on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 
 | C12 | `test_c12_step_with_its_own_50_gb_disk` | The step's own disk is used (2c, `8c04f92`) | e2-highmem-2, no GPU, 3600 s, pd-ssd 50 GB | compute 0.12484, accelerator 0, storage 0.01605, total 0.14089, `price_known` True | 50 GB × 0.000321 = 0.01605 per hour; 0.12484 + 0.01605 |
 | C13 | `test_c13_gpu_step_with_no_disk_uses_default_disk` | GPU step, no disk given → default disk (2c) | n1-standard-4 + 1 × T4, 1800 s | compute 0.131075, accelerator 0.23575, storage 0.01605, total 0.382875, `price_known` True | 0.5 h × 0.26215; 0.5 h × 0.4715; 0.5 h × 0.0321 (100 GB pd-ssd) |
 | C14 | `test_c14_disk_type_with_no_price_counts_as_zero` | Disk type missing from the table (2c) | e2-highmem-2, 3600 s, pd-balanced 100 GB | storage 0, total 0.12484, `price_known` False | No pd-balanced price → 0 and flagged, like a missing machine price |
+| C15 | `test_compare_with_zero_actual_cost_has_no_percentage` | Actual cost 0 (8a, `787b626`) | estimate 0.0708, actual 0 | actual 0, difference 0.0708, `percent_error` None | Difference is 0.0708 − 0; a percentage of 0 would divide by zero, so there is none |
 
 **test_billing.py (part 2b, commit `656718a`)**
 | ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
@@ -3129,8 +3215,9 @@ on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 
 | B10 | `test_t10_cost_per_pipeline` | Cost and run count per pipeline | run-a 3.52 + 1.76, run-b 1.76 (sample-training); run-c 0.88 (other-pipeline) | other-pipeline 1 run 0.88 ($0.01); sample-training 2 runs 7.04 ($0.08) | Sums per `pipeline` label, distinct run IDs counted, sorted by name |
 | B11 | `test_t11_partition_windows` | Dates of the billing table to read | created 2026-10-27T08:00:30Z; created 2026-10-31T22:00Z; today 2026-10-29 | (2026-10-26, 2026-11-01); (2026-10-30, 2026-11-05); (2026-08-01, 2026-10-30) | One run: −1 day to +5 days, end exclusive; trends: today − 89 days to today + 1 = last 90 days |
 | B12 | `test_t12_billing_period_label` | Invoice month text | "202610" | "October 2026" | `strptime("%Y%m")` → `strftime("%B %Y")` |
+| B13 | `test_t13_query_is_limited_to_the_portal_project` | The billing query's SQL and parameters, with a fake BigQuery client (8a, `8ef47f5`) | `query_billing_rows("my-project", "p.d.t", "2026-10-01", "2026-11-01", "1")`; one fake row at 2026-10-27 10:00 → 11:00 | SQL contains `project.id = @project_id`; parameters `project_id` my-project, `run_id` 1, `from_date`, `to_date`; client made for `my-project`; `usage_start` "2026-10-27T10:00:00Z" | The project filter must be a parameter, and every other parameter must still be sent |
 
-**test_costs_api.py (mock mode; A1–A5 and A10 in part 2a `6782bf3`, A6–A9 in 2b `cad4326`, A11–A14 in 2b `f6e1a3d`)**
+**test_costs_api.py (mock mode; A1–A5 and A10 in part 2a `6782bf3`, A6–A9 in 2b `cad4326`, A11–A14 in 2b `f6e1a3d`; pricing pinned to `TEST_PRICING` in 8a `d35ddf0`)**
 Mock runs: SUCCEEDED `…20261020143000` (steps 142 / 195 / 75 s), FAILED `…20261021170000`
 (132 / 82 s / never ran), RUNNING `…20261022073000` (150 / 139 s). All steps on e2-highmem-2.
 Mock billing rows use the real trial rate 95.98874999870618 INR/USD.
@@ -3217,6 +3304,7 @@ unpickled. `SKLEARN` below = `fake_pickle("sklearn.linear_model._logistic", "Log
 | MF8 | `test_unsafe_imports` | Unsafe imports, INST | `["os.system"]`, `["builtins.eval"]`, `["builtins.slice", "numpy.dtype"]`; `b"\x80\x02(ios\nsystem\n."` | "unsafe code: os.system", "unsafe code: builtins.eval", passes; INST file → `(["os.system"], True)` and `validate_model_file` raises "unsafe code: os.system" | `os` is in `UNSAFE_MODULES`, `eval` in `UNSAFE_BUILTINS`; `slice` is allowed (numpy pickles use it); `INST` imports like `GLOBAL` |
 | MF9 | `test_framework_check` | Framework classes inside | Scikit-Learn + `["collections.OrderedDict"]`; XGBoost + `["sklearn.svm._classes.SVC"]`; LightGBM + `[]` | "does not look like a Scikit-Learn model (no sklearn classes inside)", "XGBoost", passes | No name starts with `sklearn.` / `xgboost.`; LightGBM is not in `FRAMEWORK_MODULES` (Method 2) |
 | MF10 | `test_validate_model_file` | All checks together | `model.pkl` + `SKLEARN` + Scikit-Learn; `evil.pkl` + `fake_pickle("os", "system")` | `{"file_type": "pickle", "size_bytes": 58, "modules": ["sklearn"], "scan_complete": True}`; "unsafe code: os.system" | 3 + 50 + 5 = 58 bytes; top-level module of the one class |
+| MF11 | `test_read_capped_stops_one_byte_over_the_limit` | An upload is read with a cap (8a, `83f9f23`) | 1000 bytes with limit 10; a file of limit + 5 bytes with the real 100 MB limit | 11 bytes returned and the file position is 11; `check_size` raises "larger than 100 MB" | limit + 1 bytes are enough to see "too large"; the rest is never read |
 
 **test_model_metadata.py (part 4a, commit `fdaf314`)**
 `valid_form(**changes)` = Model Name `iris-classifier`, Display Name "Iris classifier",
@@ -3312,6 +3400,7 @@ iris", "Custom predictor sample", LightGBM 4.6.0, Python 3.11, `team=fraud`, tag
 | CA7 | `test_non_artifact_registry_image_is_400` | Wrong registry | `container_image="gcr.io/p/i:1"` | 400, "must be an Artifact Registry image" | `check_image_uri` |
 | CA8 | `test_old_python_needs_own_image` | Python 3.8 | `python_version="3.8"`; same + `OWN_IMAGE` | 400 "To build an image, Python Version must be one of"; 200 | Only a build needs a known base image |
 | CA9 | `test_missing_requirements_file_is_422` | No requirements file | request without `requirements_file` | 422 | FastAPI's own validation: the file is required |
+| CA10 | `test_oversized_predictor_is_400` | Predictor over 1 MB (8a, `83f9f23`) | `predictor.py` of about 1.2 MB | 400, "predictor.py is larger than 1 MB" | `read_capped` stops at 1 MB + 1 byte, `read_text` rejects it |
 
 **Prices used (TEST_PREDICTION_PRICING, USD per hour, Part 5):** e2-standard-2 = 2 × 0.0301288 +
 8 × 0.0040376 = **0.0925584**; e2-standard-4 = 4 × 0.0301288 + 16 × 0.0040376 = **0.1851168**;
@@ -3434,6 +3523,7 @@ query parameter.
 | E10 | `test_e10_delete_wrong_name` | Wrong name | `…/3333`, `wrong` | 400 | `check_confirmation` |
 | E12 | `test_e12_undeploy_id_must_be_digits` | Bad model ID | `…/deployed-models/abc` | 400 | `check_id` |
 | E13 | `test_e13_delete_needs_confirm_name` | No name | `DELETE /api/endpoints/3333` | 422 | FastAPI: required query parameter |
+| E14 | `test_monitoring_error_gives_none_and_is_printed` | Swallowed Monitoring error (8a, `80378de`) | real mode, `prediction_series` raises "monitoring is down" | `load_prediction_counts` → None; stderr contains "monitoring is down" | The screen still says "Not available", the cause is no longer lost |
 
 **test_mock_mode.py (mock mode, no credentials; Part 7, commit `6390423`)**
 | ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
@@ -3462,6 +3552,7 @@ and `region` = `us-central1` with `monkeypatch.setitem`.
 | P8 (pipelines) | `test_p8_task_that_ran` | Ran step and its log link (settings) | train-model FAILED 16:06:00 → 16:07:22, `mainJob` `.../customJobs/444`, run 16:05:00.5 → 16:12:30.2; `machine_spec_of` → e2-highmem-2, no GPU, pd-ssd 100 GB (2c) | custom job `444`, `e2-highmem-2`, `None` / 0, `pd-ssd`, 100, 82 s, URL `...job_id%3D%22444%22;timeRange=2026-10-28T16:05:00Z%2F2026-10-28T16:12:31Z?project=demo-project` | 1 min 22 s = 82 s; start rounded down to 16:05:00, end 16:12:30.2 + 1 s → 16:12:31; filter URL-encoded |
 | P9 (pipelines) | `test_p9_oldest_first` | Step order | B 16:08, A 16:05, C `None` | A, B, C | ISO UTC strings sort as text by time; never started last |
 | P10 (pipelines) | `test_p10_machine_spec_of` | Machine spec lookup (renamed in 2c) | `CustomJob.get` replaced: (a) n1-standard-4 + 1 × NVIDIA_TESLA_T4, `diskSpec` pd-ssd 100; (b) only `machineType` e2-highmem-2; (c) raises `NotFound("gone")` | (a) all five values; (b) e2-highmem-2, None, 0, None, None; (c) None, None, 0, None, None | Read from the custom job's first worker pool; a deleted job must not turn into "Pipeline run not found" |
+| P11 (pipelines) | `test_p11_unknown_or_badly_written_job_id_is_404` | Both Vertex errors for a wrong ID (8a, `e6e2c45`) | real mode, `PipelineJob.get` raises `NotFound`; then `InvalidArgument` ("Invalid PipelineJob resource name"); ID `JOB_ID` | HTTP 404 both times | Vertex says `InvalidArgument` for a badly written name; it is still the user's mistake, not Google's |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -4191,6 +4282,45 @@ save-model  None         None 0 None   None
 estimated 0.07032486, compute 0.06207694, accelerator 0, storage 0.00824792; steps 0.03147519,
 0.00884967, 0.
 
+**Fresh outputs for Part 8a (6 Nov 2026, about 17:43 IST, at `bb5686b`)**
+**Where:** the laptop's own `.venv` (Python 3.11.17) with the real `config.yaml` (`use_mock_data: false`
+at the time of the curl checks). No Google calls in pytest.
+
+`.venv/bin/pytest backend sdk -q` (last line)
+```
+220 passed, 14 warnings in 4.10s
+```
+
+The seven new test cases by name (`pytest ... -v -p no:warnings`)
+```
+backend/tests/test_pipelines.py::test_p11_unknown_or_badly_written_job_id_is_404[error0] PASSED [ 14%]
+backend/tests/test_pipelines.py::test_p11_unknown_or_badly_written_job_id_is_404[error1] PASSED [ 28%]
+backend/tests/test_billing.py::test_t13_query_is_limited_to_the_portal_project PASSED [ 42%]
+backend/tests/test_model_files.py::test_read_capped_stops_one_byte_over_the_limit PASSED [ 57%]
+backend/tests/test_custom_models_api.py::TestCustomModelsApi::test_oversized_predictor_is_400 PASSED [ 71%]
+backend/tests/test_costs.py::test_compare_with_zero_actual_cost_has_no_percentage PASSED [ 85%]
+backend/tests/test_endpoints_api.py::test_monitoring_error_gives_none_and_is_printed PASSED [100%]
+======================= 7 passed, 9 deselected in 2.88s ========================
+```
+
+`npm --prefix frontend run lint`
+```
+> frontend@0.0.0 lint
+> oxlint
+```
+(exit code 0; `vite build` also ran once after the chip: built in about 1 s.)
+
+**Real-mode curl checks** (uvicorn on :8000 with `--reload`, free read calls; `/api/health` → `use_mock_data` false)
+```
+GET /api/pipelines                 -> 200 (5 real runs; the mock list has 3)
+GET /api/pipelines/JOB_ID          -> 404 {"detail":"Pipeline run not found: JOB_ID"}   (502 before e6e2c45)
+GET /api/costs/JOB_ID              -> 404
+GET /api/endpoints/abc             -> 400
+```
+Mock-mode comparison done before the fixes (audit, 6 Nov): different IDs gave different responses on
+the pipeline-details, cost, log and endpoint routes; query parameters such as `?status=FAILED` are not
+read by any list route (filtering is in the browser).
+
 ### 6.3 Checks per part
 "re-run 30 Oct" = run again for these notes (6.2). Other entries are from Rohit's notes
 (from build plan); their outputs were not saved in the repo.
@@ -4215,6 +4345,7 @@ estimated 0.07032486, compute 0.06207694, accelerator 0, storage 0.00824792; ste
 | 7 | M1 (197 in total; all pass, 4 Nov, `35d664b`; also with no ADC) | lint clean; `vite build` OK, 910.05 kB (4 Nov) | Temporary uvicorn :8001 with `frontend/dist`: `/api/health` 200, `/` 200 `text/html` (index.html), `/api/does-not-exist` 404, `/docs` 200 (4 Nov, 6.2) | n/a (no UI change) | Rohit, 4 Nov ~13:20: `docker build` 20/20 steps, mock and real container runs, image 567 MB; local CI run in a scratchpad copy of `88c0e7a`: 197 passed, lint, build; 6.4 items 42–44 |
 | 1d | G1–G3 (200 in total; all pass, 4 Nov, `327313f`) | lint clean after both pieces (4 Nov) | Temporary uvicorn :8001 in real mode after `cdda664`: the company FAILED run's tasks with `depends_on` (4 Nov, 6.2) | Rohit, 4 Nov, mock FAILED run `demo-training-pipeline-20261021170000`: load-data SUCCEEDED → train-model FAILED → save-model NOT_TRIGGERED | Free read only: a print-only script read `pipelineSpec.root.dag.tasks` of `sample-training-pipeline-20261028160441` (4 Nov, 6.2) |
 | 1e | P1–P10 (pipelines) (210 in total; all pass, 4 Nov, `6bc951f`, also on the laptop `.venv` and in GitLab CI pipeline #6539, 6.4 item 46) | lint clean (4 Nov) | n/a (tests only, no app change) | n/a | n/a (no Google calls) |
+| 8a | P11 (pipelines), B13, MF11, CA10, C15, E14 (220 in total; all pass, 6 Nov, `bb5686b`) | lint clean; `vite build` OK once, after the chip (6 Nov) | Real mode on :8000: `/api/pipelines` 200 (5 runs), a wrong Job ID → 404 (was 502), wrong endpoint ID → 400 (6 Nov, 6.2) | Rohit: the MOCK DATA chip (to be checked on screen) | Free reads only; Rohit's `docker` and `bq` dry-run checks are 6.4 item 49 |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -4847,14 +4978,41 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
       backend-tests  213 passed
     ```
 
+48. **Real-mode checks on 6 Nov (cost estimate and billing export).**
+    Ran by Rohit, 6 Nov, in his own terminal (read-only calls only):
+    - `curl -s localhost:8000/api/health` → `use_mock_data` false; `/api/pipelines` → 5 runs (mock: 3).
+    - `curl -s localhost:8000/api/costs/sample-training-pipeline-20261031125538`: FAILED run,
+      `billing_export_configured` false, estimated 0.0636985 (compute 0.0568059 incl. the 0.03 fee,
+      storage 0.0068926). Claude re-did the maths by hand from `config.yaml` prices: load-data 539 s on
+      e2-highmem-2 = 0.12484 × 539 / 3600 = 0.018691 compute and 0.0321 × 539 / 3600 = 0.004806 storage;
+      train-model 234 s = 0.008115 compute; compute total 0.018691 + 0.008115 + 0.03 = 0.056806: all match.
+    - `bq ls --project_id=<the config.yaml project> billing_export` → "Not found: Dataset"; `bq ls` of that
+      project (company profile active) → only the dataset `endpoint_logs`. This agrees with 6.4 item 8
+      (the company owner confirmed there is no billing export); the export lives in the trial project, so
+      real-mode Cost Analysis on the company profile shows the estimate only.
+
+49. **To run by Rohit (not done yet): the two 8a cloud checks.**
+    (a) Container: `docker build -t mlops-portal .` then
+    `docker run --rm --entrypoint ls mlops-portal /app/serving` → expected `server.py`.
+    (b) The new project filter, as a free BigQuery dry run on the trial export (trial profile active,
+    `config.yaml`'s commented trial `billing_table` line is read by the command):
+    ```bash
+    T=$(sed -n 's/^# billing_table: *"\(.*\)".*$/\1/p' config.yaml); TP=${T%%.*}
+    bq query --project_id="$TP" --dry_run --use_legacy_sql=false \
+      --parameter=project_id:STRING:"$TP" --parameter=run_id:STRING: \
+      --parameter=from_date:STRING:2026-10-01 --parameter=to_date:STRING:2026-11-01 \
+      "$(.venv/bin/python -W ignore -c "import sys; sys.path.insert(0,'backend'); import billing; print(billing.BILLING_QUERY.format(table='$T'))" 2>/dev/null)"
+    ```
+    Expected: "Query successfully validated" with a byte estimate. Output not recorded yet.
+
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
 |---|---|
 | `pipelines.py` leftovers: the still-running branches of `duration_seconds` / `logging_url` (they use the current time), the run-level `logging_url` and `job_details_to_dict` on a full job (skipping the run's own "task", parameters) | Part 1e (`6bc951f`) unit-tests the rest of the Module 1 mapping (P1–P10 (pipelines)), and `task_dependencies` has G1–G2. These leftovers are checked by the real :8001 curl and the details dialog (6.2); a frozen clock or a `FakeJob` with `jobDetail.taskDetails` would be the next tests. |
 | Execution graph frontend (`PipelineGraph.jsx`, `taskLevels`) | No frontend tests, like the other sections; checked on screen in mock mode (4 Nov). `taskLevels` is pure and would be a cheap first JS test (a branching pipeline in particular, which our 3-step sample doesn't have). |
 | `GET /api/pipelines` (list route) and `GET /api/health` | Covered by curl in mock and real mode; they only pass data through, the logic is in the parsing helpers above. |
-| 502 paths when Vertex AI fails (list and details routes) | Seen by hand (expired login, backend stopped); an automated test would need a fake Vertex client. |
-| `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. |
+| 502 paths when Vertex AI fails (list and details routes) | Seen by hand (expired login, backend stopped); an automated test would need a fake Vertex client. A wrong or malformed Job ID (404) has a test since 8a (P11 (pipelines)). |
+| `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. Since 8a the SQL text and the parameters (including `project_id`) are checked with a fake BigQuery client (B13); real BigQuery is still checked by hand, and the dry run of the new `project.id` filter is 6.4 item 49. |
 | `logs.read_log_entries` (the real Cloud Logging call) | No automated test: it needs real Cloud Logging. Covered by the real curl checks (169 entries on the 31 Oct run, 119 on an older run; 6.2) and the `gcloud` count (6.4 item 14); every function around it is unit-tested (L1–L12) and the route runs in mock mode (A1–A7 (logs)), including its 502 path. |
 | Log Viewer browser logic (`filterEntries`, `severityRank`, `uniqueTaskNames`) | Frontend, like the row below; the expected counts were checked once in node with the real functions on the real run's 169 entries, and again by hand in the browser. A small JS test runner would be the next step if the frontend gets tests. |
 | `models.py` real Google calls: `upload_model_file`, `find_parent_model`, `register_in_vertex`, `write_metadata`, `real_registration` (409 / clean-up / 502 paths), `version_folder_used`, `model_to_dict` (now a pure function in `model_metadata.py`, still without a unit test) and the real `list_models` | Like 2b's BigQuery query, they need real Cloud Storage and Vertex AI; checked live (6.4 items 17–19: v1, the 409, v2, each confirmed with `gcloud`; 6.2 curl of the real list). Every rule around them is unit-tested (MF, MM) and the routes run in mock mode (MA1–MA8). Fakes for `storage` / `aiplatform` would be the next tests, mainly for the clean-up path. |
@@ -4863,7 +5021,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | `serving/server.py` (the prediction server inside the image) | Runs only inside the container; checked by the local Docker run (6.4 item 21: `/health` ok, predictions [0, 1, 2]). `read_instances` is a pure function and the cheap next unit test. |
 | A user's own container image | Checked by URI format only; Vertex pulls it at deploy time. Part 5's real deploy (3 Nov, 6.4 items 32–33) pulled `lgbm-iris:v1`, the image both registered versions use, and it served `[0, 1, 2]`; a wrong image would still show up only at deploy. |
 | `vertex_deploy.py` real calls (`model_versions`, `endpoint_dicts`, `model_version_exists`, `endpoints_called`, `create_endpoint`, `start_deploy`, `operation_status`) and `deployments.py`'s real path (`existing_endpoint`, `real_deployment`, the 502 messages, the digits-only check of `deployment_status`) | They need real Vertex AI. The two list calls were checked live on :8001 (6.2); creating, deploying and polling were checked by the real deploy on 3 Nov (6.4 items 32 and 35: a new endpoint, an existing one at 50%, two operations polled until done). Every rule around them is unit-tested (P, T, V, R) and the four routes run in mock mode (A1–A10 (deploy)). A fake `EndpointServiceClient`, like CB1–CB3's fake Cloud Build client, is the next test (`build_deployed_model` is pure and the cheapest one to add). |
-| Part 6 real calls: `endpoint_dict`, `prediction_series`, `start_undeploy`, `delete_endpoint` and `endpoints.py`'s real path (`load_endpoint`'s 404 / 502, `load_prediction_counts` turning any error into `None`, the 409 for Vertex's `FailedPrecondition`) | They need a real endpoint and Monitoring; checked live by Rohit on 3 Nov (6.4 items 38–41) and with unknown IDs on :8001 (6.2); every rule around them is unit-tested (U1–U9, P1 (predictions)) and the routes run in mock mode (E1–E13). The `FailedPrecondition` → 409 path was never triggered, because the portal always sends the split. |
+| Part 6 real calls: `endpoint_dict`, `prediction_series`, `start_undeploy`, `delete_endpoint` and `endpoints.py`'s real path (`load_endpoint`'s 404 / 502, `load_prediction_counts` turning any error into `None`, the 409 for Vertex's `FailedPrecondition`) | They need a real endpoint and Monitoring; checked live by Rohit on 3 Nov (6.4 items 38–41) and with unknown IDs on :8001 (6.2); every rule around them is unit-tested (U1–U9, P1 (predictions)) and the routes run in mock mode (E1–E13). The `FailedPrecondition` → 409 path was never triggered, because the portal always sends the split. Since 8a the swallowed Monitoring error is printed to stderr and tested (E14). |
 | Endpoint Management frontend (`groupByEndpoint`, the polling effect, `ConfirmDialog`'s exact-name rule, `formatSplit`) | No frontend tests, like the other sections; clicked through in mock mode (Part 6 "Browser checks") and used for the real undeploys and delete (6.4 items 40–41). |
 | Model Deployment frontend (`changedForm` rules, the polling effect, `splitText`, `DeploymentForm.jsx`, the two tables) | No frontend tests, like the other sections; clicked through in mock mode (Part 5 "Browser checks") and used for the two real deploys (6.4 items 32 and 35). `changedForm` and `splitText` are pure and would be the first JS tests. |
 | Method 2 frontend (`CustomModelFiles.jsx`, the method switch, the new status rows) | No frontend tests, like the other sections; used for the real registrations (6.4 items 22–26). |
@@ -4877,7 +5035,9 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Tests need a `config.yaml` to exist (`config.py` reads it at import) | CI makes one from `config.example.yaml` with `use_mock_data: true` (Part 7, `.gitlab-ci.yml`); the local CI run proved the same steps (6.4 item 44). |
 | The Docker image in CI | CI has no Docker-in-Docker build step; the image was built and run by hand (6.4 items 42–43). |
 | The `StaticFiles` mount at `/` | pytest doesn't need `frontend/dist`; the mount was checked with curl on :8001 (`/` → index.html, `/api/does-not-exist` 404, `/docs` 200; 6.2) and in the container (6.4 item 42). |
+| The Docker image's contents (`serving/` copied in, 8a) | CI has no Docker; Rohit checks `ls /app/serving` in the image (6.4 item 49). Mock mode can't notice a missing `serving/` because it returns before the build step. |
 | `MLOPS_CONFIG` on Cloud Run | Cloud Run is documented, not deployed; the override was checked with a one-line Python read of `config.example.yaml` (6.2). |
+| The MOCK DATA chip (`App.jsx`) and the other 8a frontend text | No frontend tests, like the other sections; `vite build` and lint pass, and the chip is checked on screen in mock mode. |
 
 ---
 
@@ -4900,7 +5060,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (210 tests: 194 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (220 tests: 204 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
 7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing; a mock deploy checks everything, creates nothing and is "done" at the first poll); `false` → Vertex AI, BigQuery, Cloud Logging, Cloud Storage and Cloud Build via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug]`. `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
 9. Read a run's logs: in the portal, **Log Viewer** → pick the run (or `curl -s http://localhost:8000/api/logs/<JOB_ID>`); "Open in Cloud Logging" opens Logs Explorer with the same filter. Only the SDK lines, with gcloud (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. Saving gcloud output: `| cat > file` (snap gcloud can't write with `> file`).
@@ -5041,9 +5201,9 @@ config docs: Done (`DEPLOYMENT.md` sections 1–3, `setup.sh`, `config.example.y
 instructions: Done (`DEPLOYMENT.md` sections 4–9, `Dockerfile`, `.gitlab-ci.yml`). 5 README: Done
 (`README.md`, `fa169e1`). 6 Sample config: Done (`config.example.yaml`, `config.mock.yaml` made
 from it, `backend/mock_data.json`, `examples/custom_model/`). 7 Unit tests: Done for core backend
-functionality (210 tests: 1 no-credentials mock-mode test, 10 for the Module 1 run and step mapping, 3 for the Module 1 execution graph, 37 for Module 2, 16 for the SDK,
-19 for the Log Viewer backend, 57 for Model Registration (30 Method 1, 27 Method 2), 43 for Model
-Deployment, 24 for Endpoint Management).
+functionality (220 tests: 1 no-credentials mock-mode test, 11 for the Module 1 run and step mapping, 3 for the Module 1 execution graph, 42 for Module 2, 16 for the SDK,
+19 for the Log Viewer backend, 59 for Model Registration (31 Method 1, 28 Method 2), 43 for Model
+Deployment, 25 for Endpoint Management).
 
 ### Numbers and design decisions to know by heart
 - **Pricing (asia-south1, USD/h, checked 29 Oct 2026):** e2-highmem-2 and e2-standard-4: $0.0301 per vCPU, $0.00404 per GB; n1-standard-4: $0.0436 per vCPU, $0.00585 per GB; NVIDIA T4 $0.4715; pd-ssd $0.000321 per GB; default disk 100 GB pd-ssd; run fee $0.03 per run.
@@ -5111,7 +5271,7 @@ Deployment, 24 for Endpoint Management).
 | Cloud Run is documented, not deployed | DEPLOYMENT.md section 7 has the commands (image push, portal service account, config as a secret with `MLOPS_CONFIG`); the demo runs locally. |
 | No Docker build in CI | It would need Docker-in-Docker; the image was built and run by hand (mock and real). |
 | Portal has no login of its own | Runs locally; it acts with the ADC of whoever starts the backend. |
-| Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. |
+| Mock data region differs from the real region | Mock data is invented (`demo-project`); only billing amounts come from a real export. Since 8a the top bar shows a MOCK DATA chip whenever mock data is on, so the difference can't be mistaken for real data. |
 | SDK `machine_type` is null inside Vertex steps | The metadata server returns nothing there (steps run on a GKE node); the portal's details view shows the machine type from the step's custom job. |
 | SDK `task_retry_count` always null | Vertex doesn't tell a step its attempt number; the field is kept so the schema matches the PRD. |
 | Log Viewer loads only the newest 500 entries of a run | Enough for our runs (the real failed run has 169); the screen says when the cap is hit and "Open in Cloud Logging" shows the rest. |
@@ -5151,6 +5311,9 @@ Deployment, 24 for Endpoint Management).
 | Endpoints are found by display name | Vertex allows the same display name twice; the portal then answers 400 "use another name" instead of guessing. |
 | `ModelDeployment.jsx` 209 lines, `deployments.py` 207 | Slightly over the ~200-line rule on purpose (Part 5 D9): the progress alerts and every Google call already moved out; the rest is the section's state and the routes' messages. |
 | The first commit `0a17f36` contains the trial project ID | Removed from all current files in `8321aee`; it is still in Git history. It's an ID, not a credential. |
+| The company email was in `CLAUDE.md` in Git history (commit `ad31cad`, replaced by a placeholder in `2e45a0c`) | Both commits are on GitLab and GitHub; not rewritten (Rohit's decision on 6 Nov). It is an address, not a credential. A full-history search on 6 Nov found no project ID, bucket, service account, billing table, key or token in any commit. |
+| The company project has no billing export | The owner confirmed it on 28 Oct and `bq ls` on 6 Nov shows only `endpoint_logs`; real-mode Cost Analysis there shows the estimate (Approach 2). The trial project's export gave the +64.9% comparison. |
+| The pickle scan is a denylist; Region is one fixed value; trends cover a fixed 90 days | Raised in the 6 Nov audit and left as they are on purpose (not approved for change): the portal never loads the file and serving runs as a least-privilege account; the model's own region is the only valid one; the PRD's "time window" is the 90-day trend. |
 
 ### 2-minute walkthrough script
 1. **Problem (15 s):** MLOps engineers jump between Console pages to see pipeline runs and what they cost. This portal puts runs, details, logs and costs on one page.
@@ -5187,3 +5350,4 @@ Deployment, 24 for Endpoint Management).
 | 4 Nov 2026 | Part 1e fix: the cheat-sheet limitation "No unit tests for `pipelines.py` mapping" was still there (missed in `3e9dad0`); replaced by the narrower "a few `pipelines.py` paths have no unit test" row that matches 6.5 | `1e: dev notes: limitation row now matches the 1e tests` |
 | 4 Nov 2026 | Part 2c: new build-log section "Part 2c: GPU and boot disk per step in the estimate" (placed after 2b; in `cad776e`), PRD checklist rows accelerator type/count and persistent disk size Partial → Done, limitation "Accelerators not read from jobs; disk size fixed; one region" narrowed to "One region". Then: test IDs C12–C14 (the functions were first named `test_c10_`…`test_c12_`, which clashed with C10/C11), test inventory C12–C14 and 210 → 213, fresh 2c outputs in 6.2 (213 passed, lint, :8001 checks). Fixed because the code changed: inventory rows P7, P8, P10 (pipelines) now describe `machine_spec_of` | `2c: dev notes`, `2c: test IDs and dev notes inventory` |
 | 4 Nov 2026 | Part 2c CI follow-up: new 6.4 item 47 (pipeline #6545 on `7735d26` passed: backend-tests 213 passed, frontend lint 0 warnings / 0 errors + build OK). Fixed because the code changed: PRD checklist row "Machine type per task" now names `machine_spec_of`. Part 1c and 1e sections left as they are (they describe the code at that time) | `2c: CI result` |
+| 6 Nov 2026 | Part 8a: new build-log section "Part 8a: Fixes from the 6 Nov audit" (decisions D1–D9, nine commits `0c7a203` … `bb5686b`, new tests, demo line, panel questions), placed after Part 7. Updated: header (6 Nov, 8a commits), connections map (BigQuery row), file map (rows Dockerfile, `.dockerignore`, `pipelines.py`, `costs.py`, `billing.py`, `model_files.py`, `models.py`, `custom_models.py`, `endpoints.py`, `App.jsx`), part-relations row 8a, test inventory (213 → 220; C15, B13, MF11, CA10, E14, P11 (pipelines); cost API pricing pinned), fresh 8a outputs in 6.2, 6.3 row 8a, 6.4 items 48 (Rohit's 6 Nov real checks) and 49 (his two pending checks), test gaps (billing row, 502 row, Part 6 row narrowed; new rows for the image contents and the chip), cheat sheet (How to run 6 and deliverable 7: 210 → 220 tests with the new per-module counts, which had also missed the 2c +3; limitations: mock-region row, company email in history, no company billing export, audit items left on purpose). No earlier build-log section was rewritten: the Part 7 and 4b texts describe the code at that time, and 8a lists what changed | `8a: dev notes` |
