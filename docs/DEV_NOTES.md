@@ -2985,8 +2985,9 @@ baked in"; "CI runs in mock mode with no credentials, and a test makes any Googl
 
 ### Part 8a: Fixes from the 6 Nov audit
 **Status of this section.** Code and text pieces complete (nine commits, 220 tests pass, lint clean,
-real-mode curl checks on 6 Nov). Two checks are still Rohit's: `docker build` + `ls /app/serving`
-for piece 1, and the `bq` dry run of the new `project.id` filter (6.4 items 48–49).
+real-mode curl checks on 6 Nov, GitLab pipeline #6617 on `30e65c3` passed). Rohit's two cloud checks
+passed on 6 Nov: `docker build` + `ls /app/serving` for piece 1, and the `bq` dry run of the new
+`project.id` filter (6.4 items 48–49).
 
 **Goal.** On 6 Nov Claude audited the whole repo read-only for hardcoded values, fixed or fake outputs
 and redundancy, to prepare for the panel on 16 Nov. Rohit approved part of the fix list; 8a is exactly
@@ -3058,7 +3059,7 @@ sits next to the project text. Real mode: no chip. `curl -s localhost:8000/api/p
 
 **Be ready to answer.**
 - *Is the data on screen real?* A MOCK DATA chip is shown whenever the backend runs on `mock_data.json`; without it the numbers come from Vertex AI and BigQuery.
-- *Does Method 2 work inside the container?* The code now copies `serving/` into the image, but I have not yet proved it: `docker run --rm --entrypoint ls mlops-portal /app/serving` is the check (6.4 item 49), and no test can see it because CI has no Docker.
+- *Does Method 2 work inside the container?* The image now contains `serving/server.py` (checked with `docker run --rm --entrypoint ls mlops-portal /app/serving`, 6 Nov, 6.4 item 49), which is the file the build reads. A full build inside the container has not been run (it is a real Cloud Build), and CI has no Docker.
 - *What if someone uploads a 5 GB file?* The route reads at most limit + 1 bytes, so it answers 400 "larger than 100 MB" without loading the file.
 - *What if the actual cost is 0?* The difference is shown and the percentage says "Not available" instead of crashing.
 - *Why does the cost screen show only an estimate on the company project?* The company has no billing export (confirmed 28 Oct); Approach 2 is the PRD's answer for that case, and the trial project's export showed +64.9% against the estimate.
@@ -4345,7 +4346,7 @@ read by any list route (filtering is in the browser).
 | 7 | M1 (197 in total; all pass, 4 Nov, `35d664b`; also with no ADC) | lint clean; `vite build` OK, 910.05 kB (4 Nov) | Temporary uvicorn :8001 with `frontend/dist`: `/api/health` 200, `/` 200 `text/html` (index.html), `/api/does-not-exist` 404, `/docs` 200 (4 Nov, 6.2) | n/a (no UI change) | Rohit, 4 Nov ~13:20: `docker build` 20/20 steps, mock and real container runs, image 567 MB; local CI run in a scratchpad copy of `88c0e7a`: 197 passed, lint, build; 6.4 items 42–44 |
 | 1d | G1–G3 (200 in total; all pass, 4 Nov, `327313f`) | lint clean after both pieces (4 Nov) | Temporary uvicorn :8001 in real mode after `cdda664`: the company FAILED run's tasks with `depends_on` (4 Nov, 6.2) | Rohit, 4 Nov, mock FAILED run `demo-training-pipeline-20261021170000`: load-data SUCCEEDED → train-model FAILED → save-model NOT_TRIGGERED | Free read only: a print-only script read `pipelineSpec.root.dag.tasks` of `sample-training-pipeline-20261028160441` (4 Nov, 6.2) |
 | 1e | P1–P10 (pipelines) (210 in total; all pass, 4 Nov, `6bc951f`, also on the laptop `.venv` and in GitLab CI pipeline #6539, 6.4 item 46) | lint clean (4 Nov) | n/a (tests only, no app change) | n/a | n/a (no Google calls) |
-| 8a | P11 (pipelines), B13, MF11, CA10, C15, E14 (220 in total; all pass, 6 Nov, `bb5686b`) | lint clean; `vite build` OK once, after the chip (6 Nov) | Real mode on :8000: `/api/pipelines` 200 (5 runs), a wrong Job ID → 404 (was 502), wrong endpoint ID → 400 (6 Nov, 6.2) | Rohit: the MOCK DATA chip (to be checked on screen) | Free reads only; Rohit's `docker` and `bq` dry-run checks are 6.4 item 49 |
+| 8a | P11 (pipelines), B13, MF11, CA10, C15, E14 (220 in total; all pass, 6 Nov, `bb5686b`) | lint clean; `vite build` OK once, after the chip (6 Nov) | Real mode on :8000: `/api/pipelines` 200 (5 runs), a wrong Job ID → 404 (was 502), wrong endpoint ID → 400 (6 Nov, 6.2) | MOCK DATA chip seen in the built-in browser on `http://localhost:8000/` in mock mode (6 Nov) | Free reads only; GitLab pipeline #6617 on `30e65c3` passed; Rohit's `docker` and `bq` dry-run checks passed (6.4 item 49) |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -4991,7 +4992,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
       (the company owner confirmed there is no billing export); the export lives in the trial project, so
       real-mode Cost Analysis on the company profile shows the estimate only.
 
-49. **To run by Rohit (not done yet): the two 8a cloud checks.**
+49. **The two 8a cloud checks.** Ran by Rohit, 6 Nov (both passed).
     (a) Container: `docker build -t mlops-portal .` then
     `docker run --rm --entrypoint ls mlops-portal /app/serving` → expected `server.py`.
     (b) The new project filter, as a free BigQuery dry run on the trial export (trial profile active,
@@ -5003,7 +5004,20 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
       --parameter=from_date:STRING:2026-10-01 --parameter=to_date:STRING:2026-11-01 \
       "$(.venv/bin/python -W ignore -c "import sys; sys.path.insert(0,'backend'); import billing; print(billing.BILLING_QUERY.format(table='$T'))" 2>/dev/null)"
     ```
-    Expected: "Query successfully validated" with a byte estimate. Output not recorded yet.
+    Meant to prove: (a) the image holds `serving/server.py`, so a Method 2 build can read it;
+    (b) BigQuery accepts the SQL with the new `project_id` parameter.
+    Output (6 Nov 2026; Docker daemon started with `sudo systemctl start docker`, commands run with `sudo`):
+    ```
+    $ sudo docker build -t mlops-portal .
+    [+] Building 2.1s (21/21) FINISHED      (step "[stage-1 6/9] COPY serving/ serving/" present; layers CACHED)
+    $ sudo docker run --rm --entrypoint ls mlops-portal /app/serving
+    server.py
+    $ bq query ... --dry_run ...             (trial profile, trial export, project_id = the table's project)
+    Query successfully validated. Assuming the tables are not modified, running this query will process 52872 bytes of data.
+    ```
+    What this does not prove: a full Method 2 build inside the container (a real Cloud Build, a few cents)
+    was not run, and a dry run reads no rows, so the filter's effect on real numbers is untested
+    (the trial export holds one project).
 
 ### 6.5 Test gaps
 | No automated test yet | One-line answer if asked "why not?" |
@@ -5012,7 +5026,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Execution graph frontend (`PipelineGraph.jsx`, `taskLevels`) | No frontend tests, like the other sections; checked on screen in mock mode (4 Nov). `taskLevels` is pure and would be a cheap first JS test (a branching pipeline in particular, which our 3-step sample doesn't have). |
 | `GET /api/pipelines` (list route) and `GET /api/health` | Covered by curl in mock and real mode; they only pass data through, the logic is in the parsing helpers above. |
 | 502 paths when Vertex AI fails (list and details routes) | Seen by hand (expired login, backend stopped); an automated test would need a fake Vertex client. A wrong or malformed Job ID (404) has a test since 8a (P11 (pipelines)). |
-| `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. Since 8a the SQL text and the parameters (including `project_id`) are checked with a fake BigQuery client (B13); real BigQuery is still checked by hand, and the dry run of the new `project.id` filter is 6.4 item 49. |
+| `billing.query_billing_rows` and `BILLING_QUERY` | It needs a real BigQuery table; the exact SQL was run by hand on the trial export (6.4 items 9–10), and all maths around it is unit-tested. Since 8a the SQL text and the parameters (including `project_id`) are checked with a fake BigQuery client (B13); real BigQuery is still checked by hand, and the BigQuery dry run of the new `project.id` filter passed on 6 Nov (6.4 item 49; it reads no rows). |
 | `logs.read_log_entries` (the real Cloud Logging call) | No automated test: it needs real Cloud Logging. Covered by the real curl checks (169 entries on the 31 Oct run, 119 on an older run; 6.2) and the `gcloud` count (6.4 item 14); every function around it is unit-tested (L1–L12) and the route runs in mock mode (A1–A7 (logs)), including its 502 path. |
 | Log Viewer browser logic (`filterEntries`, `severityRank`, `uniqueTaskNames`) | Frontend, like the row below; the expected counts were checked once in node with the real functions on the real run's 169 entries, and again by hand in the browser. A small JS test runner would be the next step if the frontend gets tests. |
 | `models.py` real Google calls: `upload_model_file`, `find_parent_model`, `register_in_vertex`, `write_metadata`, `real_registration` (409 / clean-up / 502 paths), `version_folder_used`, `model_to_dict` (now a pure function in `model_metadata.py`, still without a unit test) and the real `list_models` | Like 2b's BigQuery query, they need real Cloud Storage and Vertex AI; checked live (6.4 items 17–19: v1, the 409, v2, each confirmed with `gcloud`; 6.2 curl of the real list). Every rule around them is unit-tested (MF, MM) and the routes run in mock mode (MA1–MA8). Fakes for `storage` / `aiplatform` would be the next tests, mainly for the clean-up path. |
@@ -5035,7 +5049,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
 | Tests need a `config.yaml` to exist (`config.py` reads it at import) | CI makes one from `config.example.yaml` with `use_mock_data: true` (Part 7, `.gitlab-ci.yml`); the local CI run proved the same steps (6.4 item 44). |
 | The Docker image in CI | CI has no Docker-in-Docker build step; the image was built and run by hand (6.4 items 42–43). |
 | The `StaticFiles` mount at `/` | pytest doesn't need `frontend/dist`; the mount was checked with curl on :8001 (`/` → index.html, `/api/does-not-exist` 404, `/docs` 200; 6.2) and in the container (6.4 item 42). |
-| The Docker image's contents (`serving/` copied in, 8a) | CI has no Docker; Rohit checks `ls /app/serving` in the image (6.4 item 49). Mock mode can't notice a missing `serving/` because it returns before the build step. |
+| The Docker image's contents (`serving/` copied in, 8a) | CI has no Docker; Rohit checked on 6 Nov that `ls /app/serving` in the image prints `server.py` (6.4 item 49). A full Method 2 build inside the container is not tested. Mock mode can't notice a missing `serving/` because it returns before the build step. |
 | `MLOPS_CONFIG` on Cloud Run | Cloud Run is documented, not deployed; the override was checked with a one-line Python read of `config.example.yaml` (6.2). |
 | The MOCK DATA chip (`App.jsx`) and the other 8a frontend text | No frontend tests, like the other sections; `vite build` and lint pass, and the chip is checked on screen in mock mode. |
 
@@ -5351,3 +5365,4 @@ Deployment, 25 for Endpoint Management).
 | 4 Nov 2026 | Part 2c: new build-log section "Part 2c: GPU and boot disk per step in the estimate" (placed after 2b; in `cad776e`), PRD checklist rows accelerator type/count and persistent disk size Partial → Done, limitation "Accelerators not read from jobs; disk size fixed; one region" narrowed to "One region". Then: test IDs C12–C14 (the functions were first named `test_c10_`…`test_c12_`, which clashed with C10/C11), test inventory C12–C14 and 210 → 213, fresh 2c outputs in 6.2 (213 passed, lint, :8001 checks). Fixed because the code changed: inventory rows P7, P8, P10 (pipelines) now describe `machine_spec_of` | `2c: dev notes`, `2c: test IDs and dev notes inventory` |
 | 4 Nov 2026 | Part 2c CI follow-up: new 6.4 item 47 (pipeline #6545 on `7735d26` passed: backend-tests 213 passed, frontend lint 0 warnings / 0 errors + build OK). Fixed because the code changed: PRD checklist row "Machine type per task" now names `machine_spec_of`. Part 1c and 1e sections left as they are (they describe the code at that time) | `2c: CI result` |
 | 6 Nov 2026 | Part 8a: new build-log section "Part 8a: Fixes from the 6 Nov audit" (decisions D1–D9, nine commits `0c7a203` … `bb5686b`, new tests, demo line, panel questions), placed after Part 7. Updated: header (6 Nov, 8a commits), connections map (BigQuery row), file map (rows Dockerfile, `.dockerignore`, `pipelines.py`, `costs.py`, `billing.py`, `model_files.py`, `models.py`, `custom_models.py`, `endpoints.py`, `App.jsx`), part-relations row 8a, test inventory (213 → 220; C15, B13, MF11, CA10, E14, P11 (pipelines); cost API pricing pinned), fresh 8a outputs in 6.2, 6.3 row 8a, 6.4 items 48 (Rohit's 6 Nov real checks) and 49 (his two pending checks), test gaps (billing row, 502 row, Part 6 row narrowed; new rows for the image contents and the chip), cheat sheet (How to run 6 and deliverable 7: 210 → 220 tests with the new per-module counts, which had also missed the 2c +3; limitations: mock-region row, company email in history, no company billing export, audit items left on purpose). No earlier build-log section was rewritten: the Part 7 and 4b texts describe the code at that time, and 8a lists what changed | `8a: dev notes` |
+| 6 Nov 2026 | Part 8a cloud-check follow-up: 6.4 item 49 now records Rohit's results (image lists `server.py`; BigQuery dry run validated, 52872 bytes) and what they do not prove; Part 8a status, 6.3 row 8a, the two test-gap rows and the Method 2 panel answer updated; GitLab pipeline #6617 on `30e65c3` passed (2 jobs, 1 min 17 s) and the MOCK DATA chip was seen in the browser. No code changed | `8a: dev notes: cloud checks` |
