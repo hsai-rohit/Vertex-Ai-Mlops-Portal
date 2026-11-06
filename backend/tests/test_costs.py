@@ -150,3 +150,10 @@ def test_compare_with_actual_cost():
 def test_compare_without_actual_cost():
     result = compare_costs(0.0708, None)
     assert result == {"actual_cost": None, "difference": None, "percent_error": None}
+
+
+def test_compare_with_zero_actual_cost_has_no_percentage():
+    result = compare_costs(0.0708, 0)
+    assert result["actual_cost"] == 0
+    assert result["difference"] == close(0.0708)
+    assert result["percent_error"] is None

@@ -132,14 +132,16 @@ def estimate_run_cost(tasks, run_status, pricing):
 
 
 def compare_costs(estimated_cost, actual_cost):
-    """Difference and % error between estimate and actual billing (None if no actual)."""
+    """Difference and % error between estimate and actual billing (% error is None if there is no actual or it is 0)."""
     if actual_cost is None:
         return {"actual_cost": None, "difference": None, "percent_error": None}
     difference = estimated_cost - actual_cost
+    # An actual cost of 0 (e.g. fully covered by credits) has no percentage: dividing by 0 would crash.
+    percent_error = None if actual_cost == 0 else difference / actual_cost * 100
     return {
         "actual_cost": actual_cost,
         "difference": difference,
-        "percent_error": difference / actual_cost * 100,
+        "percent_error": percent_error,
     }
 
 
