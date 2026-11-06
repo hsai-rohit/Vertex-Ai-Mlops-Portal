@@ -30,10 +30,9 @@ frontend/dist/
 sdk/build/
 *.egg-info/
 
-# Folders the portal container does not use
+# Folders the portal container does not use (serving/ is NOT here: Method 2 builds need it)
 pipelines/
 examples/
-serving/
 sdk/
 docs/
 .vscode/

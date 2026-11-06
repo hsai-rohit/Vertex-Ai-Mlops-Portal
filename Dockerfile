@@ -32,6 +32,8 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 
 # Backend code, plus the built frontend from stage 1 (main.py serves frontend/dist)
 COPY backend/ backend/
+# serving/server.py is read at run time: custom_image.build_context copies it into every Method 2 image
+COPY serving/ serving/
 COPY --from=frontend /app/frontend/dist frontend/dist
 
 # Run as non-root; UID 1000 matches the laptop user, so a mounted ADC file with 600 permissions stays readable
