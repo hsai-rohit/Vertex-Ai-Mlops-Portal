@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
-from google.api_core.exceptions import NotFound
+from google.api_core.exceptions import InvalidArgument, NotFound
 from google.cloud import aiplatform
 
 from config import load_mock_data, settings
@@ -241,8 +241,9 @@ def get_pipeline_details(job_id: str):
     try:
         job = aiplatform.PipelineJob.get(job_id)
         return job_details_to_dict(job)
-    except NotFound:
+    except (NotFound, InvalidArgument):
         # A wrong or deleted Job ID is the user's mistake (404), not Google's (502).
+        # Vertex answers a badly written ID (e.g. "JOB_ID") with InvalidArgument, not NotFound.
         raise HTTPException(status_code=404, detail=f"Pipeline run not found: {job_id}")
     except Exception as error:
         raise HTTPException(

@@ -1,6 +1,8 @@
 """Tests for the Module 1 run and step mapping in pipelines.py. No Google Cloud calls."""
 
-from google.api_core.exceptions import NotFound
+import pytest
+from fastapi import HTTPException
+from google.api_core.exceptions import InvalidArgument, NotFound
 
 import pipelines
 from config import settings
@@ -204,3 +206,16 @@ def test_p10_machine_spec_of(monkeypatch):
         "machine_type": None, "accelerator_type": None,
         "accelerator_count": 0, "boot_disk_type": None, "boot_disk_size_gb": None,
     }
+
+
+@pytest.mark.parametrize("error", [NotFound("gone"), InvalidArgument("Invalid PipelineJob resource name")])
+def test_p11_unknown_or_badly_written_job_id_is_404(monkeypatch, error):
+    # Vertex says NotFound for a deleted run but InvalidArgument for a badly written ID.
+    def fail(job_id):
+        raise error
+
+    monkeypatch.setitem(settings, "use_mock_data", False)
+    monkeypatch.setattr(pipelines.aiplatform.PipelineJob, "get", fail)
+    with pytest.raises(HTTPException) as caught:
+        pipelines.get_pipeline_details("JOB_ID")
+    assert caught.value.status_code == 404
