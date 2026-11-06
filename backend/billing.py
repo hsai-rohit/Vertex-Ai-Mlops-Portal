@@ -162,6 +162,8 @@ MAX_BYTES_BILLED = 100_000_000
 # - _PARTITIONTIME: BigQuery reads only the days asked for, not the whole table.
 # - Grouping by rate and day keeps rows with different exchange rates apart
 #   and keeps the daily trend correct.
+# - project.id = @project_id: an export can hold several projects (e.g. an organisation-wide
+#   table), so only this portal's project is counted.
 # - run_id '' means all runs (used by the trends).
 BILLING_QUERY = """
 WITH billing AS (
@@ -178,6 +180,7 @@ WITH billing AS (
   WHERE _PARTITIONTIME >= TIMESTAMP(@from_date)
     AND _PARTITIONTIME < TIMESTAMP(@to_date)
     AND service.description = 'Vertex AI'
+    AND project.id = @project_id
 )
 SELECT run_id, pipeline, sku_description, currency, currency_conversion_rate, invoice_month,
   SUM(cost) AS cost, SUM(credits) AS credits,
@@ -198,6 +201,7 @@ def query_billing_rows(project_id, table, from_date, to_date, run_id=""):
     client = bigquery.Client(project=project_id)
     job_config = bigquery.QueryJobConfig(
         query_parameters=[
+            bigquery.ScalarQueryParameter("project_id", "STRING", project_id),
             bigquery.ScalarQueryParameter("run_id", "STRING", run_id),
             bigquery.ScalarQueryParameter("from_date", "STRING", from_date),
             bigquery.ScalarQueryParameter("to_date", "STRING", to_date),

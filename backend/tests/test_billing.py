@@ -3,10 +3,11 @@
 Most rows use a round rate of 88 INR per USD so the sums are easy to check.
 """
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
+import billing
 from billing import (
     allocate_to_tasks,
     billing_period_label,
@@ -204,3 +205,33 @@ def test_t11_partition_windows():
 
 def test_t12_billing_period_label():
     assert billing_period_label("202610") == "October 2026"
+
+
+def test_t13_query_is_limited_to_the_portal_project(monkeypatch):
+    # A fake BigQuery client records the query and its parameters; no Google call is made.
+    sent = {}
+
+    class FakeClient:
+        def __init__(self, project):
+            sent["client_project"] = project
+
+        def query(self, sql, job_config):
+            sent["sql"] = sql
+            sent["parameters"] = {p.name: p.value for p in job_config.query_parameters}
+            return self
+
+        def result(self):
+            return [{
+                "run_id": "1", "pipeline": None, "sku_description": "x", "currency": "USD",
+                "cost": 2, "currency_conversion_rate": 1, "credits": 0, "invoice_month": "202610",
+                "usage_start": datetime(2026, 10, 27, 10), "usage_end": datetime(2026, 10, 27, 11),
+            }]
+
+    monkeypatch.setattr(billing.bigquery, "Client", FakeClient)
+    rows = billing.query_billing_rows("my-project", "p.d.t", "2026-10-01", "2026-11-01", "1")
+    assert "project.id = @project_id" in sent["sql"]
+    assert sent["parameters"] == {
+        "project_id": "my-project", "run_id": "1", "from_date": "2026-10-01", "to_date": "2026-11-01",
+    }
+    assert sent["client_project"] == "my-project"
+    assert rows[0]["usage_start"] == "2026-10-27T10:00:00Z"
