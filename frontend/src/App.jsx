@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AppBar from '@mui/material/AppBar'
 import Box from '@mui/material/Box'
+import Chip from '@mui/material/Chip'
 import Drawer from '@mui/material/Drawer'
 import List from '@mui/material/List'
 import ListItemButton from '@mui/material/ListItemButton'
@@ -34,7 +35,7 @@ function getStatusText(health, healthError) {
   return `Project: ${health.project_id} | Region: ${health.region}`
 }
 
-function TopBar({ statusText }) {
+function TopBar({ statusText, isMock }) {
   return (
     // zIndex puts the bar above the drawer, so the drawer starts below it.
     <AppBar position="fixed" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}>
@@ -42,6 +43,8 @@ function TopBar({ statusText }) {
         <Typography variant="h6" sx={{ flexGrow: 1 }}>
           MLOps Portal
         </Typography>
+        {/* Shown whenever the backend runs on mock_data.json, so sample numbers are never taken for real ones. */}
+        {isMock && <Chip label="MOCK DATA" color="warning" size="small" sx={{ mr: 2, fontWeight: 'bold' }} />}
         <Typography variant="body2">{statusText}</Typography>
       </Toolbar>
     </AppBar>
@@ -87,7 +90,7 @@ function App() {
 
   return (
     <Box sx={{ display: 'flex' }}>
-      <TopBar statusText={getStatusText(health, healthError)} />
+      <TopBar statusText={getStatusText(health, healthError)} isMock={health !== null && health.use_mock_data} />
       <SideMenu selectedSection={selectedSection} onSelect={setSelectedSection} />
       {/* minWidth 0: flex items don't shrink below their content without it,
           so only a wide table scrolls sideways, not the whole page */}
