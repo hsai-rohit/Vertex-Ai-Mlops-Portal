@@ -7,8 +7,8 @@
 #   - Cloud Run: the service's attached service account is used automatically
 #
 # Build: docker build -t mlops-portal .
-# Mock:  docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
-# Real:  docker run --rm -p 8080:8080 -v "$PWD/config.yaml:/app/config.yaml:ro" -v "$HOME/.config/gcloud/application_default_credentials.json:/adc.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/adc.json mlops-portal
+# Mock:  docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
+# Real:  docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/config.yaml:/app/config.yaml:ro" -v "$HOME/.config/gcloud/application_default_credentials.json:/adc.json:ro" -e GOOGLE_APPLICATION_CREDENTIALS=/adc.json mlops-portal
 
 # --- Stage 1: build the React app (Node is only needed here, not in the final image) ---
 FROM node:22-slim AS frontend

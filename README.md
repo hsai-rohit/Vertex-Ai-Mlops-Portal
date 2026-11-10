@@ -74,7 +74,7 @@ Open http://localhost:5173. Vite forwards `/api` to the backend on port 8000.
 ```bash
 sed 's/^use_mock_data: false/use_mock_data: true/' config.example.yaml > config.mock.yaml
 docker build -t mlops-portal .
-docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
 ```
 
 Open http://localhost:8080.

@@ -216,13 +216,13 @@ Mock mode (no credentials needed). Make `config.mock.yaml` (git-ignored) from th
 
 ```bash
 sed 's/^use_mock_data: false/use_mock_data: true/' config.example.yaml > config.mock.yaml
-docker run --rm -p 8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
+docker run --rm -p 127.0.0.1:8080:8080 -v "$PWD/config.mock.yaml:/app/config.yaml:ro" mlops-portal
 ```
 
 Real mode (your `config.yaml` and your ADC file, both mounted read-only):
 
 ```bash
-docker run --rm -p 8080:8080 \
+docker run --rm -p 127.0.0.1:8080:8080 \
   -v "$PWD/config.yaml:/app/config.yaml:ro" \
   -v "$HOME/.config/gcloud/application_default_credentials.json:/adc.json:ro" \
   -e GOOGLE_APPLICATION_CREDENTIALS=/adc.json \
@@ -234,6 +234,8 @@ Open http://localhost:8080.
 Notes:
 - The container user is UID 1000, so the ADC file (permissions 600) of a UID-1000 laptop user is
   readable. On a machine with another UID, add `--user "$(id -u)"` to `docker run`.
+- `-p 127.0.0.1:8080:8080` publishes the port on this machine only. Plain `-p 8080:8080` listens on
+  every network interface, so anyone on the same network could open the portal (it has no login).
 - Image size: about 570 MB on disk (about 105 MB compressed).
 
 ## 7. Deploy to Cloud Run (documented only)
