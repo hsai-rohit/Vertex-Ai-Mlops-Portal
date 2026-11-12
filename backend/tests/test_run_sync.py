@@ -40,7 +40,7 @@ class FakeVertex:
     def list_jobs(self, filter=None, order_by=None):
         self.list_filters.append(filter)
         newest = filter.split('"')[1] if filter else ""
-        return [FakeJob(job_id) for job_id, run in self.runs.items() if run["create_time"] > newest]
+        return [FakeJob(job_id) for job_id, run in self.runs.items() if run["create_time"] >= newest]
 
     def fetch(self, job_id):
         self.fetched.append(job_id)
@@ -75,10 +75,24 @@ def test_finished_run_is_not_fetched_again_and_unfinished_is_updated(monkeypatch
     vertex.fetched = []
 
     result = client.post("/api/pipeline-runs/refresh").json()
-    assert vertex.list_filters[-1] == 'create_time>"2026-11-02T10:00:00.000000Z"'
+    assert vertex.list_filters[-1] == 'create_time>="2026-11-02T10:00:00.000000Z"'
     assert sorted(vertex.fetched) == ["job-02", "job-03"]  # job-01 finished: never asked again
     assert result == {"new_runs": 1, "updated_runs": 1, "skipped_finished": 1, "vertex_calls": 1}
     assert stored_runs()["job-02"]["status"] == "SUCCEEDED"
+
+
+def test_run_created_in_the_same_second_is_not_skipped(monkeypatch):
+    vertex = FakeVertex(monkeypatch, [make_run(1)])
+    client.post("/api/pipeline-runs/refresh")
+    # A second run with exactly the same creation time as the newest stored run appears.
+    twin = {**make_run(1), "job_id": "job-01-twin"}
+    vertex.runs["job-01-twin"] = twin
+    vertex.fetched = []
+
+    result = client.post("/api/pipeline-runs/refresh").json()
+    assert vertex.fetched == ["job-01-twin"]  # job-01 came back from the list but was skipped
+    assert result["new_runs"] == 1
+    assert sorted(stored_runs()) == ["job-01", "job-01-twin"]
 
 
 def test_loading_pages_makes_zero_vertex_ai_calls(monkeypatch):

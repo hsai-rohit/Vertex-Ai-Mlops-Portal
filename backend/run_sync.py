@@ -63,10 +63,12 @@ def new_job_ids(connection):
     """Job IDs of runs in Vertex AI that are newer than the newest stored run (one list call)."""
     newest = run_store.newest_create_time(connection)
     # Vertex AI filters on its side, so only new runs come back. No filter = first Refresh, get all.
-    filter_text = f'create_time>"{newest}"' if newest else None
+    # ">=" not ">": a run created at the same moment as the newest stored one must not be skipped
+    # forever. The newest stored run itself comes back too, and the check below skips it.
+    filter_text = f'create_time>="{newest}"' if newest else None
     pipelines.note_vertex_call(f"PipelineJob.list filter={filter_text}")
     jobs = aiplatform.PipelineJob.list(filter=filter_text, order_by="create_time desc")
-    # Safety net: skip any run that is already stored, in case Vertex compares times less exactly.
+    # Skip runs that are already stored (the newest one always comes back because of ">=").
     return [job.name for job in jobs if run_store.get_details(connection, job.name) is None]
 
 
