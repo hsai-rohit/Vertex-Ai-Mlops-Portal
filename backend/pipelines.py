@@ -1,5 +1,6 @@
 """Module 1: Vertex AI Pipeline Dashboard - lists pipeline runs and one run's details."""
 
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -7,12 +8,28 @@ from fastapi import APIRouter, HTTPException
 from google.api_core.exceptions import InvalidArgument, NotFound
 from google.cloud import aiplatform
 
-from config import load_mock_data, settings
+from config import load_mock_data, runs_database_path, settings
+import run_store
 
 router = APIRouter()
 
 # Tell the Vertex AI library which project and region to use, once at startup.
 aiplatform.init(project=settings["project_id"], location=settings["region"])
+
+# How many Vertex AI calls this server has made since it started (a dict so functions can change it).
+VERTEX_CALLS = {"count": 0}
+
+
+def note_vertex_call(what):
+    """Count and print every Vertex AI call, so the demo can show exactly when the portal calls Google."""
+    VERTEX_CALLS["count"] += 1
+    print(f"[Vertex AI call #{VERTEX_CALLS['count']}] {what}", flush=True)
+
+
+def fetch_pipeline_job(job_id):
+    """Get one pipeline run from Vertex AI (counted)."""
+    note_vertex_call(f"PipelineJob.get {job_id}")
+    return aiplatform.PipelineJob.get(job_id)
 
 
 def last_part(resource_name):
@@ -84,20 +101,15 @@ def job_to_dict(job):
 
 @router.get("/api/pipelines")
 def list_pipelines():
-    """Return all pipeline runs in the project, newest first."""
+    """Return all stored pipeline runs, newest first (for the run pickers; no Vertex AI call)."""
     # Mock mode: return sample runs, so the demo works without calling GCP.
     if settings["use_mock_data"]:
         return load_mock_data("pipelines")
-    try:
-        jobs = aiplatform.PipelineJob.list(order_by="create_time desc")
-    except Exception as error:
-        # A clear 502 ("problem talking to Google") instead of a bare 500,
-        # so the frontend can show it, e.g. when the gcloud login has expired.
-        raise HTTPException(
-            status_code=502,
-            detail=f"Could not load pipelines from Vertex AI: {error}",
-        )
-    return [job_to_dict(job) for job in jobs]
+    # Part 9b: read from the local database; the dashboard's Refresh fills it.
+    # closing() closes the database connection at the end of the with block.
+    with closing(run_store.open_store(runs_database_path())) as connection:
+        # SQLite reads LIMIT -1 as "no limit": the pickers need every run.
+        return run_store.list_runs(connection, {}, limit=-1)
 
 
 # The Console only accepts whole seconds in timeRange (fractions make it hang).
@@ -134,6 +146,7 @@ def machine_spec_of(custom_job_name):
     """Machine type, GPUs and boot disk that one step's custom job ran on."""
     # The pipeline run doesn't store these; each step's custom job does.
     try:
+        note_vertex_call(f"CustomJob.get {last_part(custom_job_name)}")
         job_data = aiplatform.CustomJob.get(custom_job_name).to_dict()
     except NotFound:
         # Custom job was deleted: without this, the route would wrongly say "Pipeline run not found".
@@ -238,8 +251,14 @@ def get_pipeline_details(job_id: str):
         if job_id not in details:
             raise HTTPException(status_code=404, detail=f"Pipeline run not found: {job_id}")
         return details[job_id]
+    # Part 9b: a finished run never changes, so its stored details are used (no Vertex AI call).
+    # A run that is still going, or not stored yet, is asked live so its steps are up to date.
+    with closing(run_store.open_store(runs_database_path())) as connection:
+        stored = run_store.get_details(connection, job_id)
+    if stored and stored["status"] in run_store.FINISHED_STATUSES:
+        return stored
     try:
-        job = aiplatform.PipelineJob.get(job_id)
+        job = fetch_pipeline_job(job_id)
         return job_details_to_dict(job)
     except (NotFound, InvalidArgument):
         # A wrong or deleted Job ID is the user's mistake (404), not Google's (502).

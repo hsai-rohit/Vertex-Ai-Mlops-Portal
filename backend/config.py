@@ -36,3 +36,9 @@ def load_mock_data(section):
 
 # Load once at startup; other files use: from config import settings
 settings = load_config()
+
+
+def runs_database_path():
+    """Where the local run database file lives (Part 9b); a relative path counts from the repo root."""
+    # .get with a default, so an older config.yaml without the key still works.
+    return Path(__file__).parent.parent / settings.get("runs_database", "runs.db")

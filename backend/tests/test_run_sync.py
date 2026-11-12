@@ -1,0 +1,123 @@
+"""Part 9b: Refresh and the paged route, with Vertex AI replaced by fakes (no GCP calls)."""
+
+from contextlib import closing
+
+import pytest
+from fastapi.testclient import TestClient
+
+import pipelines
+import run_store
+import run_sync
+from config import runs_database_path, settings
+from main import app
+from test_run_store import make_run
+
+client = TestClient(app)
+
+
+class FakeJob:
+    """Stands in for a Vertex AI PipelineJob: only .name (the Job ID) is used."""
+
+    def __init__(self, job_id):
+        self.name = job_id
+
+
+class FakeVertex:
+    """Pretends to be Vertex AI: holds the 'cloud' runs and records what was asked."""
+
+    def __init__(self, monkeypatch, runs):
+        self.runs = {run["job_id"]: run for run in runs}
+        self.fetched = []
+        self.list_filters = []
+        monkeypatch.setattr(run_sync.aiplatform.PipelineJob, "list", self.list_jobs)
+        monkeypatch.setattr(pipelines, "fetch_pipeline_job", self.fetch)
+        monkeypatch.setattr(pipelines, "job_to_dict", lambda job_id: self.runs[job_id])
+        monkeypatch.setattr(pipelines, "job_details_to_dict",
+                            lambda job_id: {"job_id": job_id, "status": self.runs[job_id]["status"]})
+
+    def list_jobs(self, filter=None, order_by=None):
+        self.list_filters.append(filter)
+        newest = filter.split('"')[1] if filter else ""
+        return [FakeJob(job_id) for job_id, run in self.runs.items() if run["create_time"] > newest]
+
+    def fetch(self, job_id):
+        self.fetched.append(job_id)
+        return job_id  # the faked job_to_dict / job_details_to_dict look the run up by this
+
+
+@pytest.fixture(autouse=True)
+def real_mode(monkeypatch):
+    monkeypatch.setitem(settings, "use_mock_data", False)
+
+
+def stored_runs():
+    with closing(run_store.open_store(runs_database_path())) as connection:
+        return {run["job_id"]: run for run in run_store.list_runs(connection, {}, limit=-1)}
+
+
+def test_first_refresh_stores_every_run(monkeypatch):
+    vertex = FakeVertex(monkeypatch, [make_run(1), make_run(2, "RUNNING")])
+    result = client.post("/api/pipeline-runs/refresh").json()
+    assert vertex.list_filters == [None]  # empty database: ask for all runs
+    assert sorted(vertex.fetched) == ["job-01", "job-02"]
+    assert result["new_runs"] == 2 and result["updated_runs"] == 0
+    assert sorted(stored_runs()) == ["job-01", "job-02"]
+
+
+def test_finished_run_is_not_fetched_again_and_unfinished_is_updated(monkeypatch):
+    vertex = FakeVertex(monkeypatch, [make_run(1), make_run(2, "RUNNING")])
+    client.post("/api/pipeline-runs/refresh")
+    # In the 'cloud', run 2 finishes and a new run 3 starts.
+    vertex.runs["job-02"] = make_run(2, "SUCCEEDED")
+    vertex.runs["job-03"] = make_run(3, "PENDING")
+    vertex.fetched = []
+
+    result = client.post("/api/pipeline-runs/refresh").json()
+    assert vertex.list_filters[-1] == 'create_time>"2026-11-02T10:00:00.000000Z"'
+    assert sorted(vertex.fetched) == ["job-02", "job-03"]  # job-01 finished: never asked again
+    assert result == {"new_runs": 1, "updated_runs": 1, "skipped_finished": 1, "vertex_calls": 1}
+    assert stored_runs()["job-02"]["status"] == "SUCCEEDED"
+
+
+def test_loading_pages_makes_zero_vertex_ai_calls(monkeypatch):
+    with closing(run_store.open_store(runs_database_path())) as connection:
+        for number in range(1, 8):
+            run_store.save_run(connection, make_run(number), {"job_id": f"job-{number:02d}",
+                                                              "status": "SUCCEEDED"})
+
+    def must_not_call_vertex(*args, **kwargs):
+        raise AssertionError("Vertex AI was called")
+
+    monkeypatch.setattr(pipelines.aiplatform.PipelineJob, "list", must_not_call_vertex)
+    monkeypatch.setattr(pipelines.aiplatform.PipelineJob, "get", must_not_call_vertex)
+    calls_before = pipelines.VERTEX_CALLS["count"]
+
+    page = client.get("/api/pipeline-runs?page=1&page_size=3").json()
+    assert [run["job_id"] for run in page["runs"]] == ["job-04", "job-03", "job-02"]
+    assert page["total"] == 7
+    assert len(client.get("/api/pipelines").json()) == 7  # run pickers read the database too
+    assert client.get("/api/pipelines/job-05").json()["job_id"] == "job-05"  # finished: stored details
+    assert pipelines.VERTEX_CALLS["count"] == calls_before
+
+
+def test_bad_page_size_is_rejected():
+    assert client.get("/api/pipeline-runs?page_size=0").status_code == 422
+    assert client.get("/api/pipeline-runs?page_size=101").status_code == 422
+
+
+def test_vertex_error_on_refresh_is_502(monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("login expired")
+
+    monkeypatch.setattr(run_sync.aiplatform.PipelineJob, "list", broken)
+    response = client.post("/api/pipeline-runs/refresh")
+    assert response.status_code == 502
+    assert "login expired" in response.json()["detail"]
+
+
+def test_mock_mode_uses_sample_runs_and_no_file(monkeypatch):
+    monkeypatch.setitem(settings, "use_mock_data", True)
+    page = client.get("/api/pipeline-runs?status=FAILED").json()
+    assert page["total"] == 1 and page["runs"][0]["status"] == "FAILED"
+    assert client.post("/api/pipeline-runs/refresh").json()["vertex_calls"] == 0
+    assert not runs_database_path().exists()  # mock mode never writes the database file

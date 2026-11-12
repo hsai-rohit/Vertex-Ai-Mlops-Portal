@@ -58,6 +58,11 @@ prediction_pricing:
 # the table request_response_logging in it. Created by the project owner (needs bigquery.datasets.create).
 endpoint_logs_dataset: "endpoint_logs"
 
+# --- Local run database (Part 9b) ---
+# SQLite file where the dashboard stores pipeline runs, so page loads don't call Vertex AI.
+# Relative paths count from the repo root. Git-ignored (*.db). Delete it to start again.
+runs_database: "runs.db"
+
 # --- Mock mode ---
 # true = show sample data from backend/mock_data.json (no Google Cloud calls)
 use_mock_data: false

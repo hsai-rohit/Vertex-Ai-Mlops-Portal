@@ -17,10 +17,12 @@ import endpoints
 import logs
 import models
 import pipelines
+import run_sync
 
 app = FastAPI(title="MLOps Portal")
 
 app.include_router(pipelines.router)
+app.include_router(run_sync.router)
 app.include_router(costs.router)
 app.include_router(logs.router)
 app.include_router(models.router)

@@ -6,6 +6,9 @@ config.mock.yaml
 .env
 *-key.json
 
+# local run database (Part 9b), made by the dashboard's Refresh
+*.db
+
 # --- Python ---
 .venv/
 __pycache__/

@@ -13,11 +13,11 @@ from fastapi import APIRouter, HTTPException
 import billing
 from config import load_mock_data, settings
 import pipelines
+# A run in one of these states will not grow any more, so its cost is final.
+# Defined in run_store, which also uses it to decide which runs Refresh must ask about again.
+from run_store import FINISHED_STATUSES
 
 router = APIRouter()
-
-# A run in one of these states will not grow any more, so its cost is final.
-FINISHED_STATUSES = ["SUCCEEDED", "FAILED", "CANCELLED"]
 
 
 def zero_cost():

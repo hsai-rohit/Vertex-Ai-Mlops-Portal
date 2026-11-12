@@ -51,9 +51,20 @@ export function getHealth() {
   return getJson('/api/health')
 }
 
-// All Vertex AI pipeline runs, newest first (Module 1).
+// All stored pipeline runs, newest first (for the run pickers). Reads the local database since Part 9b.
 export function getPipelines() {
   return getJson('/api/pipelines')
+}
+
+// One page of stored runs plus the total count (Part 9b). params holds page, page_size and the filters;
+// URLSearchParams turns them into "?page=0&page_size=10&..." with every value safely encoded.
+export function getPipelineRuns(params) {
+  return getJson(`/api/pipeline-runs?${new URLSearchParams(params)}`)
+}
+
+// Refresh button: the backend asks Vertex AI only for new and unfinished runs (Part 9b).
+export function refreshPipelineRuns() {
+  return postJson('/api/pipeline-runs/refresh', {})
 }
 
 // One pipeline run's tasks, parameters and Cloud Logging links (Module 1 details).
