@@ -183,6 +183,7 @@ uv pip install -r pipelines/requirements.txt
 .venv/bin/python pipelines/sample_pipeline.py --fail          # run that fails on purpose
 .venv/bin/python pipelines/sample_pipeline.py --debug         # also write DEBUG logs
 .venv/bin/python pipelines/sample_pipeline.py --fail --debug  # failing run with DEBUG logs
+.venv/bin/python pipelines/sample_pipeline.py --name churn-training-pipeline  # same steps under another name
 ```
 
 ## Tests and CI

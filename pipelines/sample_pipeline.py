@@ -16,13 +16,16 @@ How to run (from the repo root, needs config.yaml):
   .venv/bin/python pipelines/sample_pipeline.py --fail          # run that fails on purpose
   .venv/bin/python pipelines/sample_pipeline.py --debug         # also write DEBUG logs
   .venv/bin/python pipelines/sample_pipeline.py --fail --debug  # failing run with DEBUG logs
-Each command compiles the pipeline to pipelines/sample_pipeline.json and
+  .venv/bin/python pipelines/sample_pipeline.py --name churn-training-pipeline  # same steps, another name
+Each command compiles the pipeline to pipelines/<name>.json and
 submits it to Vertex AI (this starts a paid cloud run).
 """
 
 import os
+import re
 import sys
 import warnings
+from datetime import datetime
 
 # Google warns that Python 3.11 support ends in Oct 2027; harmless, hidden for a clean demo terminal
 warnings.filterwarnings("ignore", category=FutureWarning, module="google.api_core")
@@ -42,6 +45,9 @@ SDK_FILE = os.path.normpath(os.path.join(PIPELINES_DIR, "..", "sdk", "mlops_logg
 
 BASE_IMAGE = "python:3.11-slim"
 
+# Used when no --name is given, so old commands still make the same runs as before.
+DEFAULT_PIPELINE_NAME = "sample-training-pipeline"
+
 # Packages for the data and training steps.
 # numpy 1.26 so model.pkl also loads in an older numpy serving container.
 STEP_PACKAGES = ["scikit-learn==1.5.2", "numpy==1.26.4", "pandas==2.2.3"]
@@ -49,19 +55,21 @@ STEP_PACKAGES = ["scikit-learn==1.5.2", "numpy==1.26.4", "pandas==2.2.3"]
 # Note: each step runs in its own container, so every import must be
 # written inside the step function (imports at the top of this file are not there).
 # The logger values below are literals for the same reason: only the function's own
-# code runs in the container (module constants aren't there). They must match the
-# @dsl.pipeline name and BASE_IMAGE.
+# code runs in the container (module constants aren't there). pipeline_template must
+# match the @dsl.pipeline name and container_image BASE_IMAGE; pipeline_name is a
+# step input, because it changes with --name.
 
 
 @dsl.component(base_image=BASE_IMAGE, packages_to_install=STEP_PACKAGES,
                embedded_artifact_path=SDK_FILE)
 def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
-              run_id: str, task_name: str, task_id: str, project_id: str):
+              run_id: str, task_name: str, task_id: str, project_id: str,
+              pipeline_name: str):
     import mlops_logger
     mlops_logger.initialize_logger(
         component_name="load_data", task_name=task_name, task_id=task_id,
         job_resource_name=job_resource_name, pipeline_run_id=run_id,
-        pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
+        pipeline_name=pipeline_name, pipeline_template="sample-training-pipeline",
         container_image="python:3.11-slim", project_id=project_id,
         metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
     try:
@@ -82,12 +90,13 @@ def load_data(dataset: Output[Dataset], log_level: str, job_resource_name: str,
                embedded_artifact_path=SDK_FILE)
 def train_model(dataset: Input[Dataset], fail_on_purpose: bool, model: Output[Model],
                 log_level: str, job_resource_name: str, run_id: str, task_name: str,
-                task_id: str, project_id: str):
+                task_id: str, project_id: str,
+                pipeline_name: str):
     import mlops_logger
     mlops_logger.initialize_logger(
         component_name="train_model", task_name=task_name, task_id=task_id,
         job_resource_name=job_resource_name, pipeline_run_id=run_id,
-        pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
+        pipeline_name=pipeline_name, pipeline_template="sample-training-pipeline",
         container_image="python:3.11-slim", project_id=project_id,
         metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
     try:
@@ -129,12 +138,13 @@ def train_model(dataset: Input[Dataset], fail_on_purpose: bool, model: Output[Mo
 @dsl.component(base_image=BASE_IMAGE, packages_to_install=["google-cloud-storage"],
                embedded_artifact_path=SDK_FILE)
 def save_model(model: Input[Model], bucket: str, log_level: str, job_resource_name: str,
-               run_id: str, task_name: str, task_id: str, project_id: str):
+               run_id: str, task_name: str, task_id: str, project_id: str,
+               pipeline_name: str):
     import mlops_logger
     mlops_logger.initialize_logger(
         component_name="save_model", task_name=task_name, task_id=task_id,
         job_resource_name=job_resource_name, pipeline_run_id=run_id,
-        pipeline_name="sample-training-pipeline", pipeline_template="sample-training-pipeline",
+        pipeline_name=pipeline_name, pipeline_template="sample-training-pipeline",
         container_image="python:3.11-slim", project_id=project_id,
         metadata={"business_unit": "mlops-demo", "model_version": "1"}, level=log_level)
     try:
@@ -152,7 +162,7 @@ def save_model(model: Input[Model], bucket: str, log_level: str, job_resource_na
         raise
 
 
-def logging_inputs(log_level, project_id):
+def logging_inputs(log_level, project_id, pipeline_name):
     # Vertex fills these placeholders in at run time; that's how a step learns
     # its job, run and task IDs.
     # Vertex's CLOUD_ML_PROJECT_ID holds the project number, so the pipeline passes
@@ -160,6 +170,7 @@ def logging_inputs(log_level, project_id):
     return {
         "log_level": log_level,
         "project_id": project_id,
+        "pipeline_name": pipeline_name,
         "job_resource_name": dsl.PIPELINE_JOB_RESOURCE_NAME_PLACEHOLDER,
         "run_id": dsl.PIPELINE_JOB_ID_PLACEHOLDER,
         "task_name": dsl.PIPELINE_TASK_NAME_PLACEHOLDER,
@@ -172,19 +183,20 @@ def logging_inputs(log_level, project_id):
     description="Loads iris data, trains a LogisticRegression model, uploads model.pkl to GCS",
 )
 def sample_training_pipeline(bucket: str, project_id: str, fail_on_purpose: bool = False,
-                             log_level: str = "INFO"):
+                             log_level: str = "INFO",
+                             pipeline_name: str = DEFAULT_PIPELINE_NAME):
     # Small limits so Vertex AI picks a small, cheap machine.
-    load_task = load_data(**logging_inputs(log_level, project_id)).set_display_name("Load data")
+    load_task = load_data(**logging_inputs(log_level, project_id, pipeline_name)).set_display_name("Load data")
     load_task.set_cpu_limit("2").set_memory_limit("4G")
 
     train_task = train_model(
         dataset=load_task.outputs["dataset"], fail_on_purpose=fail_on_purpose,
-        **logging_inputs(log_level, project_id),
+        **logging_inputs(log_level, project_id, pipeline_name),
     ).set_display_name("Train model")
     train_task.set_cpu_limit("2").set_memory_limit("4G")
 
     save_task = save_model(
-        model=train_task.outputs["model"], bucket=bucket, **logging_inputs(log_level, project_id),
+        model=train_task.outputs["model"], bucket=bucket, **logging_inputs(log_level, project_id, pipeline_name),
     ).set_display_name("Save model")
     save_task.set_cpu_limit("2").set_memory_limit("4G")
 
@@ -200,30 +212,49 @@ def load_settings():
         return yaml.safe_load(file)
 
 
-def compile_pipeline():
-    output_path = os.path.join(PIPELINES_DIR, "sample_pipeline.json")
+def compile_pipeline(pipeline_name):
+    # One file per name, so several names can be submitted at the same time
+    # without overwriting each other's compiled file.
+    output_path = os.path.join(PIPELINES_DIR, f"{pipeline_name}.json")
     compiler.Compiler().compile(sample_training_pipeline, output_path)
     print(f"Pipeline compiled to {output_path}")
     return output_path
 
 
-def submit_pipeline(settings, template_path, fail_on_purpose, log_level):
+def name_from_args(args):
+    """The value after --name, or the default name; stops early if it is not a valid name."""
+    if "--name" not in args:
+        return DEFAULT_PIPELINE_NAME
+    position = args.index("--name") + 1
+    name = args[position] if position < len(args) else ""
+    # The name also goes into the Job ID and a label, which allow only these characters.
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,49}", name):
+        sys.exit(f"Bad --name {name!r}: use lowercase letters, digits and '-' (max 50).")
+    return name
+
+
+def submit_pipeline(settings, template_path, pipeline_name, fail_on_purpose, log_level):
     project_id = settings["project_id"]
     region = settings["region"]
     bucket = settings["bucket"]
 
     aiplatform.init(project=project_id, location=region)
     job = aiplatform.PipelineJob(
-        display_name="sample-training-pipeline",
+        display_name=pipeline_name,
+        # Vertex's default Job ID uses the template name + time, so runs of different
+        # names started in the same second would clash; our own ID uses the name.
+        job_id=f"{pipeline_name}-{datetime.now().strftime('%Y%m%d%H%M%S')}",
         template_path=template_path,
         # Vertex AI stores each step's outputs (dataset, model) under this folder
         pipeline_root=f"gs://{bucket}/pipeline-root",
         parameter_values={
             "bucket": bucket, "project_id": project_id, "fail_on_purpose": fail_on_purpose,
-            "log_level": log_level,
+            "log_level": log_level, "pipeline_name": pipeline_name,
         },
         # Labels tag our runs so the portal can recognise them (shown in the Pipeline Dashboard)
-        labels={"app": "mlops-portal", "pipeline": "sample-training"},
+        # The billing export groups cost by the "pipeline" label, so each name gets its own.
+        # removesuffix keeps the old label "sample-training" for the default name.
+        labels={"app": "mlops-portal", "pipeline": pipeline_name.removesuffix("-pipeline")},
         # No caching, so every run really executes instead of reusing cached results
         enable_caching=False,
     )
@@ -238,8 +269,9 @@ def submit_pipeline(settings, template_path, fail_on_purpose, log_level):
 
 
 if __name__ == "__main__":
+    pipeline_name = name_from_args(sys.argv)
     fail_on_purpose = "--fail" in sys.argv
     log_level = "DEBUG" if "--debug" in sys.argv else "INFO"
-    template_path = compile_pipeline()
+    template_path = compile_pipeline(pipeline_name)
     settings = load_settings()
-    submit_pipeline(settings, template_path, fail_on_purpose, log_level)
+    submit_pipeline(settings, template_path, pipeline_name, fail_on_purpose, log_level)
