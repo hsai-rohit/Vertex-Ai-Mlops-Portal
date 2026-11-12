@@ -1,6 +1,6 @@
 # MLOps Portal for Vertex AI (Sigmoid tech demo)
 
-Author: H Sai Rohit (DataOps intern). Deadline: 16 Nov 2026.
+Author: H Sai Rohit (DataOps intern). Code freeze: 15 Nov 2026. Panel demo: 18 Nov 2026.
 Requirements: H_Sai_Rohit.md (follow it strictly, no extra features).
 
 ## Coding rules
