@@ -1,5 +1,7 @@
 """Part 9b: the local run database (run_store.py), with a temporary file and no GCP calls."""
 
+import pytest
+
 import run_store
 
 
@@ -80,3 +82,21 @@ def test_unfinished_runs_and_newest_time(tmp_path):
         run_store.save_run(connection, run, {})
     assert sorted(run_store.get_unfinished_job_ids(connection)) == ["job-02", "job-03"]
     assert run_store.newest_create_time(connection) == "2026-11-05T10:00:00.000000Z"
+
+
+def test_cost_per_pipeline(tmp_path):
+    connection = run_store.open_store(tmp_path / "test.db")
+    # Costs are inputs chosen for the test, so the expected sums are plain arithmetic.
+    run_store.save_run(connection, make_run(1, name="churn-training-pipeline"), {}, 0.10, "High")
+    run_store.save_run(connection, make_run(2, name="churn-training-pipeline"), {}, 0.20, "High")
+    run_store.save_run(connection, make_run(3, name="fraud-detection-pipeline"), {}, 0.50, "High")
+    run_store.save_run(connection, make_run(4, name="fraud-detection-pipeline"), {})  # no estimate
+    churn, fraud = sorted(run_store.cost_per_pipeline(connection), key=lambda row: row["pipeline_name"])
+    assert churn["runs"] == 2 and churn["runs_without_estimate"] == 0
+    assert churn["total_cost"] == pytest.approx(0.30)
+    assert churn["average_cost"] == pytest.approx(0.15)
+    # A run with no estimate is counted as a run, but not in the total or the average.
+    assert fraud["runs"] == 2 and fraud["runs_without_estimate"] == 1
+    assert fraud["total_cost"] == pytest.approx(0.50) and fraud["average_cost"] == pytest.approx(0.50)
+    # Most expensive pipeline first.
+    assert [row["pipeline_name"] for row in run_store.cost_per_pipeline(connection)][0] == "fraud-detection-pipeline"

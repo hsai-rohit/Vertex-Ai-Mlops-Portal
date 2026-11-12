@@ -11,17 +11,24 @@ from fastapi import APIRouter, HTTPException, Query
 from google.cloud import aiplatform
 
 from config import load_mock_data, runs_database_path, settings
+import costs
 import pipelines
 import run_store
 
 router = APIRouter()
 
 
+def save_with_cost(connection, run, details):
+    """Store a run together with its estimated cost (Part 9c), worked out by the unchanged 2a formula."""
+    estimate = costs.estimate_run_cost(details["tasks"], details["status"], settings["pricing"])
+    run_store.save_run(connection, run, details, estimate["estimated_cost"], estimate["confidence"])
+
+
 def load_mock_runs(connection):
     """Copy the sample runs from mock_data.json into a database (mock mode)."""
     details = load_mock_data("pipeline_details")
     for run in load_mock_data("pipelines"):
-        run_store.save_run(connection, run, details.get(run["job_id"]))
+        save_with_cost(connection, run, details[run["job_id"]])
 
 
 def open_runs_db():
@@ -67,7 +74,7 @@ def fetch_and_save(connection, job_id):
     """Ask Vertex AI for one run (and its steps' machines), then store it."""
     job = pipelines.fetch_pipeline_job(job_id)
     details = pipelines.job_details_to_dict(job)
-    run_store.save_run(connection, pipelines.job_to_dict(job), details)
+    save_with_cost(connection, pipelines.job_to_dict(job), details)
 
 
 def sync_runs(connection):
@@ -78,6 +85,14 @@ def sync_runs(connection):
     for job_id in new_ids + unfinished:
         fetch_and_save(connection, job_id)
     return {"new_runs": len(new_ids), "updated_runs": len(unfinished), "skipped_finished": skipped}
+
+
+@router.get("/api/cost-per-pipeline")
+def get_cost_per_pipeline():
+    """Estimated cost per pipeline from the stored runs (works without a billing export; no Vertex AI call)."""
+    with closing(open_runs_db()) as connection:
+        rows = run_store.cost_per_pipeline(connection)
+    return {"currency": settings["pricing"]["currency"], "pipelines": rows}
 
 
 @router.post("/api/pipeline-runs/refresh")

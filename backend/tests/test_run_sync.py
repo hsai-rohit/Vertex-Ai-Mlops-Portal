@@ -9,6 +9,7 @@ import pipelines
 import run_store
 import run_sync
 from config import runs_database_path, settings
+import costs
 from main import app
 from test_run_store import make_run
 
@@ -33,7 +34,8 @@ class FakeVertex:
         monkeypatch.setattr(pipelines, "fetch_pipeline_job", self.fetch)
         monkeypatch.setattr(pipelines, "job_to_dict", lambda job_id: self.runs[job_id])
         monkeypatch.setattr(pipelines, "job_details_to_dict",
-                            lambda job_id: {"job_id": job_id, "status": self.runs[job_id]["status"]})
+                            lambda job_id: {"job_id": job_id, "status": self.runs[job_id]["status"],
+                                            "tasks": []})
 
     def list_jobs(self, filter=None, order_by=None):
         self.list_filters.append(filter)
@@ -121,3 +123,29 @@ def test_mock_mode_uses_sample_runs_and_no_file(monkeypatch):
     assert page["total"] == 1 and page["runs"][0]["status"] == "FAILED"
     assert client.post("/api/pipeline-runs/refresh").json()["vertex_calls"] == 0
     assert not runs_database_path().exists()  # mock mode never writes the database file
+
+
+# --- Part 9c: cost per pipeline ---
+
+def test_refresh_saves_the_same_estimate_as_the_formula(monkeypatch):
+    FakeVertex(monkeypatch, [make_run(1, "SUCCEEDED")])
+    client.post("/api/pipeline-runs/refresh")
+    with closing(run_store.open_store(runs_database_path())) as connection:
+        row = connection.execute("SELECT estimated_cost, cost_confidence FROM runs").fetchone()
+    # Compared with the unchanged 2a function, not with a number worked out by hand.
+    expected = costs.estimate_run_cost([], "SUCCEEDED", settings["pricing"])
+    assert row["estimated_cost"] == expected["estimated_cost"]
+    assert row["cost_confidence"] == expected["confidence"]
+
+
+def test_mock_cost_per_pipeline_matches_the_per_run_costs(monkeypatch):
+    monkeypatch.setitem(settings, "use_mock_data", True)
+    result = client.get("/api/cost-per-pipeline").json()
+    [pipeline] = result["pipelines"]  # mock data has one pipeline with 3 runs
+    run_ids = [run["job_id"] for run in client.get("/api/pipelines").json()]
+    per_run = [client.get(f"/api/costs/{job_id}").json()["estimated_cost"] for job_id in run_ids]
+    # The per-pipeline total is exactly the sum of what the per-run view shows.
+    assert pipeline["runs"] == 3
+    assert pipeline["total_cost"] == pytest.approx(sum(per_run))
+    assert pipeline["average_cost"] == pytest.approx(sum(per_run) / 3)
+    assert result["currency"] == settings["pricing"]["currency"]

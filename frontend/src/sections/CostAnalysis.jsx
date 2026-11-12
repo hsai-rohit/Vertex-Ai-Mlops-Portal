@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import CircularProgress from '@mui/material/CircularProgress'
 import Typography from '@mui/material/Typography'
-import { getCostTrends, getPipelines, getRunCost } from '../api.js'
+import { getCostPerPipeline, getCostTrends, getPipelines, getRunCost } from '../api.js'
 import CostBreakdown from './CostBreakdown.jsx'
+import CostPerPipeline from './CostPerPipeline.jsx'
 import CostTrends from './CostTrends.jsx'
 import RunPicker from './RunPicker.jsx'
 
@@ -35,6 +36,9 @@ function CostAnalysis() {
   // Trends cover all runs, so they have their own state: a trends error never hides the run cost.
   const [trends, setTrends] = useState(null)
   const [trendsError, setTrendsError] = useState(null)
+  // Estimated cost per pipeline (Part 9c): also covers all runs, so it has its own state too.
+  const [perPipeline, setPerPipeline] = useState(null)
+  const [perPipelineError, setPerPipelineError] = useState(null)
 
   // Called from the run picker (and once after the runs load), never directly in useEffect.
   // Clears the old cost first, so the screen never shows one run's name with another's cost.
@@ -64,6 +68,10 @@ function CostAnalysis() {
     getCostTrends()
       .then((data) => setTrends(data))
       .catch((err) => setTrendsError(err.message))
+    // Read from the local run database, so it needs no Vertex AI call and no billing export.
+    getCostPerPipeline()
+      .then((data) => setPerPipeline(data))
+      .catch((err) => setPerPipelineError(err.message))
   }, [])
 
   return (
@@ -85,6 +93,7 @@ function CostAnalysis() {
         error={error}
         cost={cost}
       />
+      <CostPerPipeline data={perPipeline} error={perPipelineError} />
       <CostTrends trends={trends} error={trendsError} />
     </>
   )

@@ -123,6 +123,22 @@ def newest_create_time(connection):
     return connection.execute("SELECT MAX(create_time) FROM runs").fetchone()[0]
 
 
+def cost_per_pipeline(connection):
+    """Number of runs, total and average estimated cost for each pipeline, most expensive first (Part 9c)."""
+    # SUM and AVG skip empty (NULL) costs; COUNT(estimated_cost) counts only runs that have one.
+    sql = """
+        SELECT pipeline_name,
+               COUNT(*) AS runs,
+               COUNT(*) - COUNT(estimated_cost) AS runs_without_estimate,
+               SUM(estimated_cost) AS total_cost,
+               AVG(estimated_cost) AS average_cost
+        FROM runs
+        GROUP BY pipeline_name
+        ORDER BY total_cost DESC
+    """
+    return [dict(row) for row in connection.execute(sql).fetchall()]
+
+
 def get_details(connection, job_id):
     """The stored details (steps, parameters, log links) of one run, or None if it isn't stored."""
     row = connection.execute("SELECT details_json FROM runs WHERE job_id = ?", [job_id]).fetchone()

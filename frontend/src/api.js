@@ -83,6 +83,11 @@ export function getCostTrends() {
   return getJson('/api/cost-trends')
 }
 
+// Estimated cost per pipeline from the stored runs (Part 9c); works without a billing export.
+export function getCostPerPipeline() {
+  return getJson('/api/cost-per-pipeline')
+}
+
 // One run's recent Cloud Logging entries (oldest first) and a link to Cloud Logging (Module 3).
 export function getRunLogs(jobId) {
   return getJson(`/api/logs/${encodeURIComponent(jobId)}`)
