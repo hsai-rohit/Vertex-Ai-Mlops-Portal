@@ -324,7 +324,7 @@ brackets.
 | `backend/tests/test_pipeline_graph.py` | 3 tests G1–G3: `task_dependencies` on a hand-built dict and on a dict without `pipelineSpec`, and the mock details route returning `depends_on` | Part 1d's tests in their own small file, so `test_costs_api.py` (where the old details-route tests live) doesn't grow | `cdda664` | `main.app`, `config.settings`, `pipelines.task_dependencies` | pytest |
 | `backend/tests/test_pipelines.py` | 10 tests P1–P10 (pipelines): `last_part`, `short_status`, `duration_seconds`, `work_out_trigger_type`, `job_to_dict` (full and not-started run), `task_to_dict` (step that never ran, step that ran with its log link), `oldest_first`, `machine_type_of` (found / deleted job) | Module 1's real-mode mapping had no unit tests (it was built before 0e); a `FakeJob` with `to_dict()` stands in for Vertex AI, so no Google calls | `6bc951f` | `pipelines` (the module, to monkeypatch `machine_type_of` and `aiplatform.CustomJob.get`), `config.settings`, `google.api_core.exceptions.NotFound` | pytest |
 | `backend/tests/test_run_store.py` | 7 tests RS1–RS7: save / read back, replace, survives closing, pagination, filters, unfinished IDs, cost per pipeline | Part 9 asked for store tests with a temporary file and no GCP calls | `794f17e` (`16bb666`) | `run_store`, `pytest` | pytest; `make_run` reused by `test_run_sync.py` |
-| `backend/tests/test_run_sync.py` | 9 tests SY1–SY9: first Refresh, finished not re-fetched / unfinished updated, same-second run not skipped (SY9), zero Vertex calls on pages, 422 page size, 502, mock mode, stored estimate, mock cost per pipeline | Proves Refresh's rules and the zero-call claim with a `FakeVertex` | `794f17e` (`16bb666`, `78cce68`) | `main.app`, `run_sync`, `run_store`, `pipelines`, `costs`, `config` | pytest |
+| `backend/tests/test_run_sync.py` | 10 tests SY1–SY10: first Refresh, finished not re-fetched / unfinished updated, same-second run not skipped (SY9), zero Vertex calls on pages, 422 page size, 502, mock mode, stored estimate, mock cost per pipeline, COST_PROOF run against its hand-worked value (SY10) | Proves Refresh's rules and the zero-call claim with a `FakeVertex` | `794f17e` (`16bb666`, `78cce68`, `b258bf8`) | `main.app`, `run_sync`, `run_store`, `pipelines`, `costs`, `config`, `test_costs` (`TEST_PRICING`, `close`, `step`) | pytest |
 | `backend/tests/test_mock_mode.py` | One test: 10 read routes answer 200 in mock mode while `google.auth.default` raises `DefaultCredentialsError` | Proves mock mode needs no Google credentials (Part 7 D5), for CI and the container's mock run | `6390423` | `google.auth`, `main.app`, `config.settings` | pytest, `.gitlab-ci.yml` |
 | `frontend/.gitignore` | Ignores node_modules, dist, logs inside `frontend/` | Part of the Vite React template the frontend was created from; 0b removed the template's extras (from build plan) | `be5656f` | none | Git |
 | `frontend/.oxlintrc.json` | oxlint rules (React hooks rules, `only-export-components`) | Lint settings for `npm run lint` | `be5656f` | none | oxlint |
@@ -3096,10 +3096,10 @@ sits next to the project text. Real mode: no chip. `curl -s localhost:8000/api/p
 
 ### Part 9: PoC feedback from Rakesh (run database, cost per pipeline, cost proof)
 **Status of this section.** Complete. Code and doc pieces `d8d999a` … `37bbfbc`, the same-second fix `78cce68`
-(13 Nov), 236 tests pass, lint clean, real-mode curl and browser checks on 12 and 13 Nov. Pushed to GitLab on 13 Nov.
+(13 Nov), 237 tests pass, lint clean, real-mode curl and browser checks on 12 and 13 Nov. Pushed to GitLab on 13 Nov.
 Rohit's 30 new pipeline runs are done (13 Nov, 6.4 item 50): 35 stored runs, 7 pipelines × 5. `docs/COST_PROOF.md` filled in
-on 13 Nov (`f0601f2`): every price matches Google's Mumbai list price. No expected cost values were given for 9c, so its tests
-check consistency only (see "What each new test pins down").
+on 13 Nov (`f0601f2`): every price matches Google's Mumbai list price. 9c's SY7 and SY8 check consistency; SY10 (`b258bf8`, 13 Nov) checks the stored cost of
+the COST_PROOF run against its hand-worked value (see "What each new test pins down").
 
 **Goal.** Rakesh reviewed the PoC on 12 Nov (panel demo Wed 18 Nov, code freeze Sun 15 Nov) and asked for:
 1. no Vertex AI call on every refresh: store runs in a local database, read from it, page through many runs;
@@ -3203,7 +3203,7 @@ Cost per pipeline (no Vertex AI)
 - *Running runs update.* A run stored while RUNNING has the "cost so far" (confidence Medium). The next Refresh re-fetches
   it; once finished, the stored cost becomes final (churn's batch-8 run: $0.0349 Medium → $0.0376 High).
 
-**What each new test pins down.** See [6.1](#61-test-inventory), `test_run_store.py` (RS1–RS7) and `test_run_sync.py` (SY1–SY9).
+**What each new test pins down.** See [6.1](#61-test-inventory), `test_run_store.py` (RS1–RS7) and `test_run_sync.py` (SY1–SY10).
 In short: save and read back unchanged, replace instead of duplicate, data survives closing, page 1 of
 25 runs = runs 15…6, filters (any-case search, status, a one-day window), unfinished IDs, cost per
 pipeline from chosen inputs; first Refresh asks with no filter, a finished run is never fetched again and
@@ -3211,7 +3211,7 @@ an unfinished one is updated, pages and pickers make zero Vertex calls, page siz
 a Vertex error → 502, mock mode uses the sample runs and never writes the file, the stored estimate equals
 `estimate_run_cost`, the mock per-pipeline total equals the sum of the per-run costs.
 
-**Tests & checks.** RS1–RS7, SY1–SY9 ([6.1](#61-test-inventory)); fresh pytest (236 passed, 13 Nov), lint and
+**Tests & checks.** RS1–RS7, SY1–SY10 ([6.1](#61-test-inventory)); fresh pytest (237 passed, 13 Nov), lint and
 build, real-mode curl in [6.2](#62-real-outputs); row 9 in [6.3](#63-checks-per-part); Rohit's runs in 6.4 item 50.
 
 **Problems we hit & fixes.**
@@ -3282,7 +3282,7 @@ Everything in this section is either **run on 30 Oct 2026** (marked "re-run 30 O
 terminal outputs were not saved, so none are invented here.
 
 ### 6.1 Test inventory
-236 tests (235 test functions: P11 (pipelines) runs twice): 220 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
+237 tests (236 test functions: P11 (pipelines) runs twice): 221 in `backend/tests/` and 16 in `sdk/test_mlops_logger.py`. IDs: **C** =
 `test_costs.py`, **B** = `test_billing.py`, **A** = `test_costs_api.py`, **S** =
 `test_mlops_logger.py`, **L** = `test_logs.py`, **A1–A7 (logs)** = `test_logs_api.py` (always
 named with the file, so they don't mix with the cost API's A1–A14), **MF** = `test_model_files.py`,
@@ -3296,7 +3296,7 @@ named with the file, so they don't mix with the cost API's A1–A14), **MF** = `
 test P1), **E** = `test_endpoints_api.py`, **M** = `test_mock_mode.py`, **G** = `test_pipeline_graph.py`, **P1–P10 (pipelines)** = `test_pipelines.py` (always named with "(pipelines)", so they don't mix with the cost tests P1–P6), **RS** = `test_run_store.py`, **SY** = `test_run_sync.py` (Part 9). Expected values were worked
 out by hand and agreed before each test was written (file docstrings: "agreed on 29 Oct";
 3b: "agreed in the 3b chat on 1 Nov"; 4a: "agreed in the 4a chat on 1 Nov"; 4b: "agreed in the 4b chat
-on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 prompt, 4 Nov; 1e: values given in the 1e prompt, 4 Nov; Part 9: no expected cost values were given, so RS7, SY7 and SY8 check consistency only, with chosen inputs or against the unchanged 2a function).
+on 2 Nov"; Parts 5 and 6: "agreed on 3 Nov"; 1d: values given in the 1d piece 1 prompt, 4 Nov; 1e: values given in the 1e prompt, 4 Nov; Part 9: RS7, SY7 and SY8 check consistency only, with chosen inputs or against the unchanged 2a function; SY10 uses the values in `docs/COST_PROOF.md` section 4, worked out by Rohit on 13 Nov).
 
 **How the tests are set up**
 - `backend/conftest.py`: pytest finds it and puts `backend/` on the import path, so the tests can
@@ -3749,7 +3749,7 @@ and `region` = `us-central1` with `monkeypatch.setitem`.
 | RS6 | `test_unfinished_runs_and_newest_time` | Refresh's inputs | empty, then SUCCEEDED, RUNNING, PENDING, FAILED, CANCELLED | newest None on empty; unfinished = job-02, job-03; newest = run 5's time | Only SUCCEEDED / FAILED / CANCELLED are final |
 | RS7 | `test_cost_per_pipeline` | GROUP BY sums (9c) | churn 0.10 + 0.20; fraud 0.50 + one run without estimate | churn: 2 runs, 0.30, 0.15; fraud: 2 runs, 1 without estimate, 0.50, 0.50; fraud first | Chosen inputs, plain arithmetic; SUM / AVG skip NULL |
 
-**test_run_sync.py (Part 9: SY1–SY6 in `794f17e`, SY7–SY8 in `16bb666`, SY9 in `78cce68`)**
+**test_run_sync.py (Part 9: SY1–SY6 in `794f17e`, SY7–SY8 in `16bb666`, SY9 in `78cce68`, SY10 in `b258bf8`)**
 An autouse fixture switches mock mode off. `FakeVertex` replaces `PipelineJob.list` (records the filter, returns runs created at or after its time, like Vertex with `>=`), `pipelines.fetch_pipeline_job` (records the ID), `job_to_dict` and `job_details_to_dict` (details with `tasks: []`).
 | ID | Test name | What it checks | Input used | Expected value | Why that value is correct |
 |---|---|---|---|---|---|
@@ -3762,6 +3762,7 @@ An autouse fixture switches mock mode off. `FakeVertex` replaces `PipelineJob.li
 | SY7 | `test_refresh_saves_the_same_estimate_as_the_formula` | Cost stored with the run (9c) | one SUCCEEDED run with no steps | stored cost and confidence = `costs.estimate_run_cost([], "SUCCEEDED", pricing)` | Compared with the unchanged 2a function, not a hand value |
 | SY8 | `test_mock_cost_per_pipeline_matches_the_per_run_costs` | Per pipeline = sum of per run (9c) | mock mode, 3 runs of one pipeline | 3 runs; total = sum of the three `/api/costs/<JOB_ID>` estimates; average = total / 3; currency = pricing currency | The table and the per-run view must agree |
 | SY9 | `test_run_created_in_the_same_second_is_not_skipped` | Same-second run (`78cce68`) | job-01 stored; then job-01-twin with exactly job-01's creation time | fetched = job-01-twin only; `new_runs` 1; stored = job-01, job-01-twin | `>=` brings both back; the stored-ID check skips job-01. With the old `>` the twin was never listed |
+| SY10 | `test_stored_cost_of_the_cost_proof_run_matches_the_hand_worked_value` | Stored cost = hand-worked COST_PROOF value (9c) | `TEST_PRICING`; one SUCCEEDED run with steps load-data 732 s, train-model 112 s, save-model 153 s (e2-highmem-2), Refresh, then `/api/cost-per-pipeline` | total 0.0734636611 (to 6 decimals); rounds to 0.0735; within 0.00002 of 0.073478 | COST_PROOF.md section 4 (Rohit, 13 Nov): portal total 0.0734636611 = $0.0735; by hand with Google's unrounded prices 0.073478, the gap is config's rounding |
 
 ### 6.2 Real outputs
 **Taken:** 30 Oct 2026, 13:37–13:50 IST, at commit **`ea65c94`** (the app code is the same as
@@ -4595,6 +4596,14 @@ backend/tests/test_run_sync.py::test_run_created_in_the_same_second_is_not_skipp
 ============================== 9 passed in 3.13s ===============================   (test_run_sync.py)
 ```
 
+**Fresh outputs for SY10 (13 Nov 2026, at `b258bf8`)**
+**Where:** the laptop's `.venv`; uvicorn was not running, so no curl this time (the change is a test only, no route changed).
+```
+.venv/bin/pytest backend/tests/test_run_sync.py -q   → 10 passed, 14 warnings in 4.01s
+.venv/bin/pytest backend sdk -q                      → 237 passed, 14 warnings in 3.93s
+npm run lint (frontend/)                             → oxlint, no warnings or errors
+```
+
 `npm run lint` (inside `frontend/`)
 ```
 > frontend@0.0.0 lint
@@ -4638,7 +4647,7 @@ That Refresh asked `PipelineJob.list filter=create_time>="2026-11-13T06:40:01.75
 | 1d | G1–G3 (200 in total; all pass, 4 Nov, `327313f`) | lint clean after both pieces (4 Nov) | Temporary uvicorn :8001 in real mode after `cdda664`: the company FAILED run's tasks with `depends_on` (4 Nov, 6.2) | Rohit, 4 Nov, mock FAILED run `demo-training-pipeline-20261021170000`: load-data SUCCEEDED → train-model FAILED → save-model NOT_TRIGGERED | Free read only: a print-only script read `pipelineSpec.root.dag.tasks` of `sample-training-pipeline-20261028160441` (4 Nov, 6.2) |
 | 1e | P1–P10 (pipelines) (210 in total; all pass, 4 Nov, `6bc951f`, also on the laptop `.venv` and in GitLab CI pipeline #6539, 6.4 item 46) | lint clean (4 Nov) | n/a (tests only, no app change) | n/a | n/a (no Google calls) |
 | 8a | P11 (pipelines), B13, MF11, CA10, C15, E14 (220 in total; all pass, 6 Nov, `bb5686b`) | lint clean; `vite build` OK once, after the chip (6 Nov) | Real mode on :8000: `/api/pipelines` 200 (5 runs), a wrong Job ID → 404 (was 502), wrong endpoint ID → 400 (6 Nov, 6.2) | MOCK DATA chip seen in the built-in browser on `http://localhost:8000/` in mock mode (6 Nov) | Free reads only; GitLab pipeline #6617 on `30e65c3` passed; Rohit's `docker` and `bq` dry-run checks passed (6.4 item 49) |
-| 9 | RS1–RS7, SY1–SY8 (235 in total; all pass, 12 Nov, `37bbfbc`); SY9 added in `78cce68` (236; all pass, 13 Nov, `b4aa36e`) | lint clean after every piece; `vite build` OK, 952.18 kB (12 Nov) | Real mode on :8000: empty database 0 calls; first Refresh 19 calls; pages, filters, pickers, details, cost 0 calls; second Refresh 1 call; `/api/cost-per-pipeline` total = sum of the per-run estimates; page size 0 → 422 (12 Nov, 6.2) | Dashboard paging and Refresh line, details dialog, Cost Analysis per-pipeline table in estimate mode (Claude, built-in browser, 12 Nov) | 9a: local compile only (no submit); Rohit's 30 runs on 13 Nov, 35 runs stored, last Refresh 1 call (6.4 item 50) |
+| 9 | RS1–RS7, SY1–SY8 (235 in total; all pass, 12 Nov, `37bbfbc`); SY9 added in `78cce68` (236; all pass, 13 Nov, `b4aa36e`); SY10 added in `b258bf8` (237; all pass, 13 Nov) | lint clean after every piece; `vite build` OK, 952.18 kB (12 Nov) | Real mode on :8000: empty database 0 calls; first Refresh 19 calls; pages, filters, pickers, details, cost 0 calls; second Refresh 1 call; `/api/cost-per-pipeline` total = sum of the per-run estimates; page size 0 → 422 (12 Nov, 6.2) | Dashboard paging and Refresh line, details dialog, Cost Analysis per-pipeline table in estimate mode (Claude, built-in browser, 12 Nov) | 9a: local compile only (no submit); Rohit's 30 runs on 13 Nov, 35 runs stored, last Refresh 1 call (6.4 item 50) |
 ### 6.4 Checks I ran myself (cloud)
 Rohit ran these in his own terminal (Claude Code never runs gcloud / bq / gsutil). Commands
 are taken from his shell history (27–29 Oct 2026), with real values replaced by placeholders:
@@ -5399,7 +5408,7 @@ and bucket names replaced by placeholders. Items 12–13 (Part 3a) were run on 3
    cd frontend && npm run dev        # open http://localhost:5173
    ```
    First time only: `npm --prefix frontend install`.
-6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (236 tests: 220 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
+6. Checks (repo root): `.venv/bin/pytest backend sdk -q` (237 tests: 221 backend + 16 SDK, all mock / pure / fake clients, no Google calls), `npm --prefix frontend run build`, `npm --prefix frontend run lint`, `curl -s http://localhost:8000/api/...`.
 7. Mock vs real: `use_mock_data: true` → `mock_data.json`, no Google calls, works offline (a mock registration checks everything and writes nothing; a mock deploy checks everything, creates nothing and is "done" at the first poll); `false` → Vertex AI, BigQuery, Cloud Logging, Cloud Storage and Cloud Build via ADC.
 8. Sample pipeline (costs money, Rohit runs): `.venv/bin/python pipelines/sample_pipeline.py [--fail] [--debug] [--name <name>]` (`--name`, Part 9a: the same steps under another pipeline name, e.g. `churn-prediction-pipeline`). `--fail` makes Train model fail on purpose; `--debug` sets the `log_level` pipeline parameter to DEBUG (default INFO), so the steps also write DEBUG lines. Needs `uv pip install -r pipelines/requirements.txt` (`kfp>=2.17.3`). Compile only, free: `.venv/bin/python -c "import sys; sys.path.insert(0, 'pipelines'); import sample_pipeline; sample_pipeline.compile_pipeline()"`.
 9. Read a run's logs: in the portal, **Log Viewer** → pick the run (or `curl -s http://localhost:8000/api/logs/<JOB_ID>`); "Open in Cloud Logging" opens Logs Explorer with the same filter. Only the SDK lines, with gcloud (Rohit runs): `gcloud logging read 'jsonPayload.pipeline.pipeline_job_id="<JOB_ID>"' --project=<PROJECT_ID>`; add `AND severity=ERROR` for errors only, or `jsonPayload.component.task_name="train-model"` for one task. Saving gcloud output: `| cat > file` (snap gcloud can't write with `> file`).
@@ -5674,7 +5683,7 @@ Deployment, 25 for Endpoint Management).
 6. **Log Viewer (15 s):** pick the failed run: 169 lines oldest first; Minimum severity Error, Task train-model; click "Training failed" for the JSON payload and the readable stack trace; "one Cloud Logging call per run, filters in the browser", "severity, not levelname"; the old run has 28 "errors", none real, because without the SDK a crash is 15 separate lines.
 7. **Model Registry (15 s):** register the sample `model.pkl` as a new version: five DONE steps, Vertex version, File Check "pickle, 999 bytes, modules: numpy, sklearn", the stored metadata; the same version again → 409; then switch to Method 2: `lgbm-iris` with its predictor, requirements and the v1 image → six steps with "SKIPPED (own image)"; "the server never unpickles an upload and never runs a predictor"; "the build runs as its own least-privilege service account".
 8. **Model Deployment + Endpoint Management (15 s):** the dashboard with the 9 PRD columns and the cost per endpoint (hourly, daily, monthly, accelerator, so far) from prediction list prices; deploy into an existing endpoint at 50% → "3001: 40%, 3002: 10%, this model: 50%", the progress box polling every 15 s; "billed per replica every 30 seconds while deployed, so the cheapest machine is the default and every endpoint is undeployed after a session". If asked: deployed for real on 3 Nov (two models at 50 / 50, every prediction [0, 1, 2], the logging row in BigQuery, about $0.10, then removed). Then Endpoint Management: open churn, Undeploy v1 → "Traffic after undeploy: 3001: 100%", type the exact name, green; "the backend re-reads the endpoint and checks the name again".
-9. **Production-minded points (10 s):** least-privilege service accounts, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, nothing deployed until every check passes, 236 tests with hand-checked values.
+9. **Production-minded points (10 s):** least-privilege service accounts, no key files, BigQuery partition filter and 100 MB cap, parameterised SQL, clear 404 / 502 errors, billing problems never hide the estimate, logging never breaks a step, uploads never unpickled, predictors never run, versions never overwritten, nothing deployed until every check passes, 237 tests with hand-checked values.
 
 ---
 
@@ -5708,3 +5717,4 @@ Deployment, 25 for Endpoint Management).
 | 13 Nov 2026 | Part 9 follow-up: the Refresh filter changed from `>` to `>=` (`78cce68`) and CLAUDE.md's dates (`b4aa36e`: code freeze 15 Nov, panel demo 18 Nov); Rohit's 30 runs. Fixed because the code changed: connections map (list-runs row), file map (`test_run_sync.py` row), Part 9 D7, data flow, demo line and the same-moment panel question (answer rewritten), 6.1 (236 tests, SY2's filter, `FakeVertex`, new SY9), 6.5 (time-filter row). Updated: header, Part 9 status and a new "Follow-up on 13 Nov" block, 6.2 (fresh outputs at `b4aa36e`), 6.3 row 9, 6.4 item 50 (done: final names, batches, cost table; the 12 Nov planned names replaced), cheat sheet (How to run 6 and 8, Part 9 numbers), a panel question on the per-pipeline table. Earlier "16 Nov" mentions are dated records and were kept | `9b: dev notes: same-second fix and the 30 runs` |
 | 13 Nov 2026 | Part 9d follow-up: `docs/COST_PROOF.md` filled in (`f0601f2`) with Rohit's prices from the Vertex AI pricing page (Mumbai, Training) and three screenshots in `docs/price-proof/`. Updated: file map (`COST_PROOF.md` row), Part 9 status, demo line, the "where are the prices from" panel answer | `9d: dev notes: cost proof filled in` |
 | 13 Nov 2026 | Cheat sheet walkthrough step 9: stale current total "210 tests" → 236 (220 backend + 16 SDK, `pytest backend sdk`). Dated counts elsewhere kept as recorded | `9: dev notes: walkthrough test count` |
+| 13 Nov 2026 | Part 9c follow-up: new test SY10 (`b258bf8`) checks the stored cost of the COST_PROOF run against Rohit's hand-worked value. Updated: file map (`test_run_sync.py` row), Part 9 status, "What each new test pins down" pointer, Tests & checks, 6.1 (237 tests, expected-values note, new SY10 row), 6.2 (fresh outputs at `b258bf8`), 6.3 row 9, cheat sheet (How to run 6, walkthrough step 9). Dated 236 counts kept as recorded | `9c: dev notes: SY10 test` |
