@@ -11,6 +11,7 @@ import run_sync
 from config import runs_database_path, settings
 import costs
 from main import app
+from test_costs import TEST_PRICING, close, step
 from test_run_store import make_run
 
 client = TestClient(app)
@@ -163,3 +164,22 @@ def test_mock_cost_per_pipeline_matches_the_per_run_costs(monkeypatch):
     assert pipeline["total_cost"] == pytest.approx(sum(per_run))
     assert pipeline["average_cost"] == pytest.approx(sum(per_run) / 3)
     assert result["currency"] == settings["pricing"]["currency"]
+
+
+def test_stored_cost_of_the_cost_proof_run_matches_the_hand_worked_value(monkeypatch):
+    # The real run worked out by hand in docs/COST_PROOF.md section 4:
+    # sample-training-pipeline-20261028160109, three e2-highmem-2 steps of 732, 112 and 153 s.
+    # The agreed prices (TEST_PRICING = config.example.yaml's), not config.yaml, so editing config can't break it.
+    monkeypatch.setitem(settings, "pricing", TEST_PRICING)
+    run = make_run(1, "SUCCEEDED")
+    FakeVertex(monkeypatch, [run])
+    tasks = [step("load-data", 732), step("train-model", 112), step("save-model", 153)]
+    monkeypatch.setattr(pipelines, "job_details_to_dict",
+                        lambda job_id: {"job_id": job_id, "status": "SUCCEEDED", "tasks": tasks})
+    client.post("/api/pipeline-runs/refresh")
+    [pipeline] = client.get("/api/cost-per-pipeline").json()["pipelines"]
+    # Expected values from COST_PROOF.md: the portal's unrounded total 0.0734636611, shown as $0.0735.
+    assert pipeline["total_cost"] == close(0.0734636611)
+    assert round(pipeline["total_cost"], 4) == 0.0735
+    # Within $0.00002 of the by-hand total with Google's unrounded prices (0.073478): only config's rounding differs.
+    assert abs(pipeline["total_cost"] - 0.073478) < 0.00002
