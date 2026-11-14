@@ -1,4 +1,4 @@
-"""Part 9b: pages of pipeline runs from the local database, and Refresh from Vertex AI.
+"""Pages of pipeline runs from the local database, and Refresh from Vertex AI.
 
 - GET  /api/pipeline-runs          reads ONLY the database (zero Vertex AI calls).
 - POST /api/pipeline-runs/refresh  asks Vertex AI only for new runs and for runs that
@@ -19,7 +19,7 @@ router = APIRouter()
 
 
 def save_with_cost(connection, run, details):
-    """Store a run together with its estimated cost (Part 9c), worked out by the unchanged 2a formula."""
+    """Store a run together with its estimated cost, worked out by the same formula as the per-run cost."""
     estimate = costs.estimate_run_cost(details["tasks"], details["status"], settings["pricing"])
     run_store.save_run(connection, run, details, estimate["estimated_cost"], estimate["confidence"])
 
@@ -108,7 +108,7 @@ def refresh_runs():
         with closing(open_runs_db()) as connection:
             result = sync_runs(connection)
     except Exception as error:
-        # Same 502 as before Part 9, e.g. when the gcloud login has expired.
+        # Same 502 as the other Vertex AI routes, e.g. when the gcloud login has expired.
         raise HTTPException(status_code=502, detail=f"Could not refresh runs from Vertex AI: {error}")
     result["vertex_calls"] = pipelines.VERTEX_CALLS["count"] - calls_before
     print(f"[Refresh] {result}", flush=True)

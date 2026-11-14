@@ -51,18 +51,18 @@ export function getHealth() {
   return getJson('/api/health')
 }
 
-// All stored pipeline runs, newest first (for the run pickers). Reads the local database since Part 9b.
+// All stored pipeline runs, newest first (for the run pickers). Reads the local database.
 export function getPipelines() {
   return getJson('/api/pipelines')
 }
 
-// One page of stored runs plus the total count (Part 9b). params holds page, page_size and the filters;
+// One page of stored runs plus the total count. params holds page, page_size and the filters;
 // URLSearchParams turns them into "?page=0&page_size=10&..." with every value safely encoded.
 export function getPipelineRuns(params) {
   return getJson(`/api/pipeline-runs?${new URLSearchParams(params)}`)
 }
 
-// Refresh button: the backend asks Vertex AI only for new and unfinished runs (Part 9b).
+// Refresh button: the backend asks Vertex AI only for new and unfinished runs.
 export function refreshPipelineRuns() {
   return postJson('/api/pipeline-runs/refresh', {})
 }
@@ -83,7 +83,7 @@ export function getCostTrends() {
   return getJson('/api/cost-trends')
 }
 
-// Estimated cost per pipeline from the stored runs (Part 9c); works without a billing export.
+// Estimated cost per pipeline from the stored runs; works without a billing export.
 export function getCostPerPipeline() {
   return getJson('/api/cost-per-pipeline')
 }

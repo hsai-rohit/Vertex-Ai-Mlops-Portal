@@ -22,7 +22,7 @@ ENVIRONMENTS = ["Dev", "QA", "Prod"]
 # Vertex AI prebuilt prediction containers, listed with
 # `gcloud artifacts docker images list asia-docker.pkg.dev/vertex-ai/prediction` on 1 Nov 2026.
 # Only these two load a .pkl/.joblib file; LightGBM and CatBoost have no prebuilt container,
-# PyTorch needs .mar, TensorFlow a SavedModel -> Method 2 (custom predictor, part 4b).
+# PyTorch needs .mar, TensorFlow a SavedModel -> Method 2 (custom predictor).
 SERVING_IMAGES = {
     "Scikit-Learn": ("sklearn-cpu", ["0.20", "0.22", "0.23", "0.24", "1.0", "1.2", "1.3", "1.4", "1.5", "1.6"]),
     "XGBoost": ("xgboost-cpu", ["0.82", "0.90", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "2.0", "2.1"]),

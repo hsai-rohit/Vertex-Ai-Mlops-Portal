@@ -36,7 +36,7 @@ function CostAnalysis() {
   // Trends cover all runs, so they have their own state: a trends error never hides the run cost.
   const [trends, setTrends] = useState(null)
   const [trendsError, setTrendsError] = useState(null)
-  // Estimated cost per pipeline (Part 9c): also covers all runs, so it has its own state too.
+  // Estimated cost per pipeline: also covers all runs, so it has its own state too.
   const [perPipeline, setPerPipeline] = useState(null)
   const [perPipelineError, setPerPipelineError] = useState(null)
 

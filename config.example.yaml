@@ -28,7 +28,7 @@ pricing:
   # lists Compute / Accelerator / Storage and those lines must add up to the total.
   pipeline_run_fee: 0.03
   machine_types:
-    e2-highmem-2:  { vcpus: 2, memory_gb: 16, vcpu_hour: 0.0301, memory_gb_hour: 0.00404 }  # our steps (found in 1c)
+    e2-highmem-2:  { vcpus: 2, memory_gb: 16, vcpu_hour: 0.0301, memory_gb_hour: 0.00404 }  # what our pipeline steps run on
     e2-standard-4: { vcpus: 4, memory_gb: 16, vcpu_hour: 0.0301, memory_gb_hour: 0.00404 }  # Vertex default for steps
     n1-standard-4: { vcpus: 4, memory_gb: 15, vcpu_hour: 0.0436, memory_gb_hour: 0.00585 }  # GPUs only attach to N1
   accelerator_hour:
@@ -58,7 +58,7 @@ prediction_pricing:
 # the table request_response_logging in it. Created by the project owner (needs bigquery.datasets.create).
 endpoint_logs_dataset: "endpoint_logs"
 
-# --- Local run database (Part 9b) ---
+# --- Local run database ---
 # SQLite file where the dashboard stores pipeline runs, so page loads don't call Vertex AI.
 # Relative paths count from the repo root. Git-ignored (*.db). Delete it to start again.
 runs_database: "runs.db"

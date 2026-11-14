@@ -1,4 +1,4 @@
-"""Mock-mode tests for /api/models. No Google Cloud calls. Expected values agreed in the 4a chat on 1 Nov."""
+"""Mock-mode tests for /api/models. No Google Cloud calls. Expected values worked out by hand and agreed beforehand."""
 
 import pytest
 from fastapi.testclient import TestClient

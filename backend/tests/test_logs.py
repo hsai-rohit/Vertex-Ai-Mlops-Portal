@@ -1,4 +1,4 @@
-"""Tests for backend/logs.py. No Google Cloud calls. Expected values agreed in the 3b chat on 1 Nov, shapes copied from a real run."""
+"""Tests for backend/logs.py. No Google Cloud calls. Expected values worked out by hand and agreed beforehand, shapes copied from a real run."""
 
 import logs
 

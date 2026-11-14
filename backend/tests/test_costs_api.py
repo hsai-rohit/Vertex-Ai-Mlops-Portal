@@ -48,7 +48,7 @@ def test_failed_run_cost():
     assert cost["estimated_cost"] == close(0.03932921)
     assert cost["confidence"] == "High"
     assert cost["currency"] == "USD"
-    # Null before 2b on purpose; now the mock billing rows give an actual cost.
+    # The mock billing rows give this run an actual cost.
     assert cost["actual_cost"] == close(0.03573421)
     assert cost["difference"] == close(0.00359500)
     assert cost["percent_error"] == percent(10.0604)

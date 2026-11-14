@@ -1,6 +1,6 @@
-# Cost proof: where the estimate's prices come from (Part 9d)
+# Cost proof: where the estimate's prices come from
 
-Rakesh's question: *"Where do the prices in the cost estimate come from, and can you prove them?"*
+The question: *"Where do the prices in the cost estimate come from, and can you prove them?"*
 
 This page has three parts:
 1. where every price lives in the code;
@@ -11,7 +11,7 @@ Section 3 was filled in from Google's pricing page; everything else is copied fr
 
 ---
 
-## 1. The formula (unchanged since Part 2a/2c)
+## 1. The formula
 
 For each step of a run:
 
@@ -35,7 +35,7 @@ run cost = sum of all step costs + pipeline run fee
 | GPU price per hour | [backend/costs.py:40-43](../backend/costs.py#L40) `accelerator_cost_per_hour` |
 | disk price per hour (falls back to the default disk) | [backend/costs.py:50-55](../backend/costs.py#L50) `storage_cost_per_hour` |
 | adds the run fee once per run | [backend/costs.py:120-122](../backend/costs.py#L120) `estimate_run_cost` |
-| prices come from `settings["pricing"]` (config.yaml) | [backend/costs.py:200](../backend/costs.py#L200) per-run cost route, [backend/run_sync.py:23](../backend/run_sync.py#L23) cost saved with each stored run (9c) |
+| prices come from `settings["pricing"]` (config.yaml) | [backend/costs.py:200](../backend/costs.py#L200) per-run cost route, [backend/run_sync.py:23](../backend/run_sync.py#L23) cost saved with each stored run |
 
 Step runtimes come from Vertex AI (each step's start and end time). The machine type,
 GPUs and boot disk come from each step's custom job ([backend/pipelines.py:145](../backend/pipelines.py#L145) `machine_spec_of`).
@@ -141,13 +141,13 @@ only from the rounding in `config.yaml`.
 
 If a price on the page ever differs from the one in config.yaml, the by-hand total will differ
 from the portal too. The fix is to update `pricing:` in config.yaml (and the copy in
-config.example.yaml), then delete `runs.db` and click Refresh, so the stored costs (9c)
+config.example.yaml), then delete `runs.db` and click Refresh, so the stored costs
 are worked out again with the new prices.
 
 ## 5. Honest limits (good answers to panel questions)
 
 - **List prices only.** Credits, discounts and taxes are not included. The exact billed
-  cost comes from the BigQuery billing export (Approach 1, Part 2b), when it is set up.
+  cost comes from the BigQuery billing export (Approach 1), when it is set up.
 - **Boot disk.** Vertex AI gives each step a 100 GB pd-ssd boot disk by default. The
   estimate counts it for the step's runtime.
 - **Runtime.** The estimate uses each step's start-to-end time from Vertex AI. Google bills

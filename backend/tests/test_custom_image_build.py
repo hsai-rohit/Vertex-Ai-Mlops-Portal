@@ -1,4 +1,4 @@
-"""Tests for custom_image.build_image with a fake Cloud Build client. Expected values agreed in the 4b chat on 2 Nov; no Google calls."""
+"""Tests for custom_image.build_image with a fake Cloud Build client. Expected values worked out by hand and agreed beforehand; no Google calls."""
 
 from types import SimpleNamespace
 

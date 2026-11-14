@@ -7,7 +7,7 @@ import PipelineDetails from './PipelineDetails.jsx'
 import PipelineTable from './PipelineTable.jsx'
 import PipelineToolbar from './PipelineToolbar.jsx'
 
-// Part 9b: filtering, sorting and paging happen in the backend's database, so this
+// Filtering, sorting and paging happen in the backend's database, so this
 // only builds the query. A date filter is a local day; the backend compares UTC
 // times, so each day is turned into its first and last moment in UTC.
 // Adding the time makes JavaScript read the date in local time ("2026-10-27" alone would be UTC).

@@ -1,4 +1,4 @@
-"""Tests for backend/custom_model_files.py. Expected values agreed in the 4b chat on 2 Nov; nothing is imported, run or unpickled."""
+"""Tests for backend/custom_model_files.py. Expected values worked out by hand and agreed beforehand; nothing is imported, run or unpickled."""
 
 import pytest
 

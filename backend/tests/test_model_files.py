@@ -1,4 +1,4 @@
-"""Tests for backend/model_files.py. Expected values agreed in the 4a chat on 1 Nov; no Google Cloud calls, nothing is unpickled."""
+"""Tests for backend/model_files.py. Expected values worked out by hand and agreed beforehand; no Google Cloud calls, nothing is unpickled."""
 
 import collections
 import datetime

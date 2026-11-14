@@ -1,4 +1,4 @@
-"""Tests for backend/custom_image.py. Expected values agreed in the 4b chat on 2 Nov; nothing is built or uploaded."""
+"""Tests for backend/custom_image.py. Expected values worked out by hand and agreed beforehand; nothing is built or uploaded."""
 
 import io
 import tarfile

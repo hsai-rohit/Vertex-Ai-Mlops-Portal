@@ -125,7 +125,7 @@ def load_raw_entries(job_id, log_filter):
 @router.get("/api/logs/{job_id}")
 def get_run_logs(job_id: str):
     """Return one run's recent log entries (run level and every step), oldest first."""
-    # Reuses 1c's mock mode and 404 / 502, like costs.py does.
+    # Reuses the run-details route's mock mode and 404 / 502, like costs.py does.
     details = pipelines.get_pipeline_details(job_id)
     task_names = task_names_by_job(details["tasks"])
     run_filter = run_log_filter(job_id, list(task_names))

@@ -48,7 +48,7 @@ function SelectField({ name, label, options, form, onFieldChange }) {
   )
 }
 
-// Method 1's file picker and where the file is stored (unchanged from 4a).
+// Method 1's file picker and where the file is stored.
 function ModelFileInput({ file, onFileChange }) {
   return (
     <>

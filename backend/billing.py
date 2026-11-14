@@ -35,7 +35,7 @@ def cost_category(sku_description):
         return "network"
     if any(word in text for word in [" pd", "disk", "storage"]):
         return "storage"
-    # Includes the per-run pipeline fee, which 2a also counts as Compute.
+    # Includes the per-run pipeline fee, which the estimate also counts as Compute.
     return "compute"
 
 

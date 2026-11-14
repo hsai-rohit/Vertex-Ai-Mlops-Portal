@@ -1,4 +1,4 @@
-"""Part 9b: the local run database (run_store.py), with a temporary file and no GCP calls."""
+"""The local run database (run_store.py), with a temporary file and no GCP calls."""
 
 import pytest
 
@@ -27,7 +27,7 @@ def store_with_runs(tmp_path, runs):
 def test_save_and_read_back(tmp_path):
     run = make_run(1)
     connection = store_with_runs(tmp_path, [run])
-    # The row comes back exactly as the dashboard got it before Part 9 (labels as a dict again).
+    # The row comes back exactly as job_to_dict makes it (labels as a dict again).
     assert run_store.list_runs(connection, {}, limit=10) == [run]
     assert run_store.get_details(connection, "job-01") == {"job_id": "job-01", "tasks": []}
     assert run_store.get_details(connection, "not-stored") is None

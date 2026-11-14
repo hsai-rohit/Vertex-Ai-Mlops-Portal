@@ -1,4 +1,4 @@
-"""Local SQLite database of pipeline runs (Part 9b).
+"""Local SQLite database of pipeline runs.
 
 The dashboard reads runs from here instead of asking Vertex AI on every page load.
 Only plain SQL through Python's built-in sqlite3: no Vertex AI, no FastAPI, no settings.
@@ -89,7 +89,7 @@ def where_clause(search="", status="ALL", from_time="", to_time=""):
 
 
 def row_to_run(row):
-    """Turn a database row back into the same dict the dashboard got before Part 9."""
+    """Turn a database row back into the same dict job_to_dict makes for the dashboard."""
     run = {column: row[column] for column in ROW_COLUMNS}
     run["labels"] = json.loads(row["labels_json"])
     return run
@@ -124,7 +124,7 @@ def newest_create_time(connection):
 
 
 def cost_per_pipeline(connection):
-    """Number of runs, total and average estimated cost for each pipeline, most expensive first (Part 9c)."""
+    """Number of runs, total and average estimated cost for each pipeline, most expensive first."""
     # SUM and AVG skip empty (NULL) costs; COUNT(estimated_cost) counts only runs that have one.
     sql = """
         SELECT pipeline_name,

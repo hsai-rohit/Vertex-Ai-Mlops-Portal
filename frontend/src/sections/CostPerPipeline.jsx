@@ -1,4 +1,4 @@
-// Display-only: estimated cost per pipeline from the stored runs (Part 9c).
+// Display-only: estimated cost per pipeline from the stored runs.
 // No fetching or state; CostAnalysis loads it once and passes it in.
 import Alert from '@mui/material/Alert'
 import CircularProgress from '@mui/material/CircularProgress'
@@ -46,7 +46,7 @@ function PerPipelineState({ data, error }) {
   if (data.pipelines.length === 0) {
     return <Typography>No runs stored yet. Click Refresh on the Pipeline Dashboard.</Typography>
   }
-  // Runs saved before Part 9c have no estimate; SUM and AVG leave them out, so say so.
+  // Runs stored without an estimate have none; SUM and AVG leave them out, so say so.
   const missing = data.pipelines.some((row) => row.runs_without_estimate > 0)
   return (
     <>

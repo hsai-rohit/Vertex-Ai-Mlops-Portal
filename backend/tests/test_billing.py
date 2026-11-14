@@ -53,7 +53,7 @@ def make_row(sku, cost, rate=88.0, **extra):
 
 
 def three_steps(load, train, save):
-    """Estimated tasks shaped like 2a's estimate_run_cost "tasks" list (USD)."""
+    """Estimated tasks shaped like estimate_run_cost's "tasks" list (USD)."""
     return [
         {"task_name": "load-data", "total_cost": load},
         {"task_name": "train-model", "total_cost": train},

@@ -163,7 +163,7 @@ def check_framework_pin(framework, framework_version, requirements):
 
 
 def check_artifact(filename, data):
-    """Checks the model artifact; pickle files get the 4a scan, other files only size checks."""
+    """Checks the model artifact; pickle files get the Method 1 scan, other files only size checks."""
     if not re.fullmatch(ARTIFACT_NAME_PATTERN, filename):
         raise ValueError(
             "Artifact file name must use only letters, digits, '.', '_' and '-' (max 100 characters)"

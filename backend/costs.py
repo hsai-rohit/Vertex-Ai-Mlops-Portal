@@ -195,7 +195,7 @@ def actual_cost_of_run(details, estimate):
 @router.get("/api/costs/{job_id}")
 def get_run_cost(job_id: str):
     """Estimated and (if available) actual cost of one pipeline run."""
-    # A route is a plain function, so this reuses 1c's mock mode and 404 / 502 handling.
+    # A route is a plain function, so this reuses the run-details route's mock mode and 404 / 502 handling.
     details = pipelines.get_pipeline_details(job_id)
     estimate = estimate_run_cost(details["tasks"], details["status"], settings["pricing"])
     actual, actual_error = actual_cost_of_run(details, estimate)

@@ -1,4 +1,4 @@
-"""Mock-mode tests for POST /api/models/custom (Method 2). No Google Cloud calls. Expected values agreed in the 4b chat on 2 Nov."""
+"""Mock-mode tests for POST /api/models/custom (Method 2). No Google Cloud calls. Expected values worked out by hand and agreed beforehand."""
 
 from pathlib import Path
 

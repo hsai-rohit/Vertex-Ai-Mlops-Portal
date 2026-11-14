@@ -1,4 +1,4 @@
-"""Mock-mode tests for GET /api/logs/{job_id}. No Google Cloud calls. Expected values agreed in the 3b chat on 1 Nov."""
+"""Mock-mode tests for GET /api/logs/{job_id}. No Google Cloud calls. Expected values worked out by hand and agreed beforehand."""
 
 from collections import Counter
 

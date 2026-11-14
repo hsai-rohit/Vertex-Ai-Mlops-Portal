@@ -105,7 +105,7 @@ def list_pipelines():
     # Mock mode: return sample runs, so the demo works without calling GCP.
     if settings["use_mock_data"]:
         return load_mock_data("pipelines")
-    # Part 9b: read from the local database; the dashboard's Refresh fills it.
+    # Read from the local database; the dashboard's Refresh fills it.
     # closing() closes the database connection at the end of the with block.
     with closing(run_store.open_store(runs_database_path())) as connection:
         # SQLite reads LIMIT -1 as "no limit": the pickers need every run.
@@ -251,7 +251,7 @@ def get_pipeline_details(job_id: str):
         if job_id not in details:
             raise HTTPException(status_code=404, detail=f"Pipeline run not found: {job_id}")
         return details[job_id]
-    # Part 9b: a finished run never changes, so its stored details are used (no Vertex AI call).
+    # A finished run never changes, so its stored details are used (no Vertex AI call).
     # A run that is still going, or not stored yet, is asked live so its steps are up to date.
     with closing(run_store.open_store(runs_database_path())) as connection:
         stored = run_store.get_details(connection, job_id)

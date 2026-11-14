@@ -1,4 +1,4 @@
-"""Part 9b: Refresh and the paged route, with Vertex AI replaced by fakes (no GCP calls)."""
+"""Refresh and the paged route, with Vertex AI replaced by fakes (no GCP calls)."""
 
 from contextlib import closing
 
@@ -140,14 +140,14 @@ def test_mock_mode_uses_sample_runs_and_no_file(monkeypatch):
     assert not runs_database_path().exists()  # mock mode never writes the database file
 
 
-# --- Part 9c: cost per pipeline ---
+# --- Cost per pipeline ---
 
 def test_refresh_saves_the_same_estimate_as_the_formula(monkeypatch):
     FakeVertex(monkeypatch, [make_run(1, "SUCCEEDED")])
     client.post("/api/pipeline-runs/refresh")
     with closing(run_store.open_store(runs_database_path())) as connection:
         row = connection.execute("SELECT estimated_cost, cost_confidence FROM runs").fetchone()
-    # Compared with the unchanged 2a function, not with a number worked out by hand.
+    # Compared with the per-run cost function, not with a number worked out by hand.
     expected = costs.estimate_run_cost([], "SUCCEEDED", settings["pricing"])
     assert row["estimated_cost"] == expected["estimated_cost"]
     assert row["cost_confidence"] == expected["confidence"]
